@@ -14,21 +14,28 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    # Workload MAUI .NET 10 terbaru (Mac Catalyst SDK 27.x) membutuhkan Xcode 27;
+    # runner macos-15 hanya sampai Xcode 26.x. Image "xcode-27" = arm64, macOS 27.
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
-      - name: Select newest Xcode on runner
-        run: |
-          ls -d /Applications/Xcode*.app
-          XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
-          echo "Using $XC"
-          sudo xcode-select -s "$XC/Contents/Developer"
-          xcodebuild -version
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
       - name: Install MAUI workload
         run: dotnet workload install maui
+      - name: Select the Xcode version required by the Mac Catalyst SDK
+        run: |
+          PACK=$(ls -d "$DOTNET_ROOT"/packs/Microsoft.MacCatalyst.Sdk.net10.0_* | sort -V | tail -1)
+          REQ=${PACK##*_}
+          echo "Mac Catalyst SDK pack: $PACK (requires Xcode $REQ)"
+          ls -d /Applications/Xcode*.app
+          XC=$(ls -d /Applications/Xcode_${REQ}*.app 2>/dev/null | grep -v beta | sort -V | tail -1)
+          if [ -z "$XC" ]; then
+            echo "::error::Xcode $REQ not found on this runner image"; exit 1
+          fi
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
       - name: Build maccatalyst-arm64 (unsigned dev build)
         run: >
           dotnet build desktop/CiteNalar.Desktop/CiteNalar.Desktop.csproj
