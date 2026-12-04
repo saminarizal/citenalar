@@ -24,6 +24,9 @@
 | R18 | Pemblokiran IP karena pelanggaran rate limit | Eksternal | 2 | 3 | 6 | Rate limiter konservatif; backoff; patuh header | Dev |
 | R19 | Ketergantungan WebView2/WebKit | Teknis | 2 | 3 | 6 | Bootstrap WebView2 di installer | Dev |
 | R20 | Model lisensi tidak mengizinkan redistribusi | Legal | 2 | 3 | 6 | Unduh dari HF oleh pengguna; registry lisensi | Dev |
+| R21 | Konflik OpenMP (duplikat libomp) antara torch dan faiss-cpu di macOS arm64 → proses crash | Teknis | 5 | 4 | **20** | D13: VectorIndex abstraction (exact search torch/numpy untuk korpus per job) atau FAISS di worker terpisah; KMP_DUPLICATE_LIB_OK ditolak | Dev |
+| R22 | Process.Start untuk menjalankan engine dari aplikasi Mac Catalyst belum terbukti | Teknis | 3 | 4 | 12 | Uji di Mac fisik; alternatif helper launcher native | Dev |
+| R23 | Workload MAUI terikat versi Xcode spesifik; runner/Xcode berubah cepat | Teknis | 4 | 2 | 8 | Pemilihan Xcode otomatis di CI; pin workload set saat rilis | Dev |
 
 ## Top-5 untuk ditangani sebelum Phase 1
 1. R02 Novelty → SLR cepat (2–3 minggu) paralel Phase 1.

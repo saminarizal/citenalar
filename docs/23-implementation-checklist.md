@@ -16,14 +16,15 @@
 - [ ] **Persetujuan lanjut ke Phase 1**
 
 ## Phase 1 — Initialization
-- [ ] Repo publik `citenalar`, lisensi Apache-2.0 (D9), branch protection, CODEOWNERS
-- [ ] `.gitignore` (models/, datasets/raw, *.db, .env), `.env.example`
-- [ ] Solution .NET 10: Desktop, Domain, Application, Infrastructure, Shared, Tests
-- [ ] Proyek Python (uv, ruff, mypy, pytest)
-- [ ] Astro skeleton + Tailwind + i18n
-- [ ] Design tokens pipeline
-- [ ] CI: build-windows, build-macos, test-ai-engine, build-website
-- [ ] Spike CN-002/003/004 lulus dan terdokumentasi
+- [x] Repo publik `citenalar`, lisensi Apache-2.0 (D9)
+- [ ] Branch protection, CODEOWNERS
+- [x] `.gitignore` (models/, datasets/raw, *.db, .env), `.env.example`
+- [x] Solution .NET 10: Desktop, Domain, Application, Infrastructure, Shared, Tests (CI: 20 test lulus di 3 OS)
+- [x] Proyek Python (uv, ruff, mypy, pytest)
+- [x] Astro skeleton + Tailwind + i18n
+- [x] Design tokens pipeline
+- [x] CI: build-windows, build-macos, test-ai-engine, build-website, build-dotnet-core
+- [ ] Spike CN-002/003/004: CI Windows ✅, CI macOS build ✅, spike ML macOS ❌ (B5/D13), T470 interaktif ⏳ — lihat phase1-report.md
 - [ ] ADR diperbarui sesuai hasil spike
 
 ## Phase 2 — Academic Retrieval
