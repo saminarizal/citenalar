@@ -1,4 +1,5 @@
 using CiteNalar.Application.Engine;
+using CiteNalar.Application.Providers;
 using CiteNalar.Desktop.Services;
 using CiteNalar.Infrastructure.Engine;
 using CiteNalar.Infrastructure.Persistence;
@@ -35,6 +36,9 @@ public static class MauiProgram
             () => EngineLaunchConfiguration.Resolve(dataDir),
             sp.GetRequiredService<ILogger<EngineProcessManager>>()));
         builder.Services.AddSingleton<IEngineClient, EngineHttpClient>();
+        builder.Services.AddSingleton<IProviderClient, EngineProviderClient>();
+        builder.Services.AddSingleton<ProviderCredentialService>();
+        builder.Services.AddSingleton<EngineCoordinator>();
 
         return builder.Build();
     }

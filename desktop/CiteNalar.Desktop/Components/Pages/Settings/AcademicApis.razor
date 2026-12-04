@@ -1,0 +1,224 @@
+@page "/settings/academic-apis"
+@inject EngineCoordinator Coordinator
+@inject IProviderClient Providers
+@inject ProviderCredentialService Credentials
+@inject ISnackbar Snackbar
+
+<PageTitle>API Akademik — CiteNalar</PageTitle>
+
+<MudText Typo="Typo.h4" tabindex="-1">API Akademik</MudText>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+    API key disimpan di penyimpanan aman sistem operasi (Windows Credential Locker / macOS Keychain) dan
+    hanya dikirim ke AI Engine lokal di memori. Kategori A–D mengikuti referensi Publish or Perish dan
+    <b>bukan</b> jaminan akses; status akses aktual ditampilkan terpisah.
+</MudText>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+}
+
+<MudCard Outlined="true" Class="mb-4">
+    <MudCardContent>
+        <MudText Typo="Typo.h6">Email kontak</MudText>
+        <MudText Typo="Typo.body2" Class="mb-2">
+            Dikirim ke Crossref (parameter <code>mailto</code>, polite pool) dan NCBI (parameter <code>email</code>) sesuai pedoman mereka.
+        </MudText>
+        <MudStack Row="true" AlignItems="AlignItems.Center">
+            <MudTextField @bind-Value="_contactEmail" Label="Email" InputType="InputType.Email" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:420px" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_busy" OnClick="SaveContact">Simpan</MudButton>
+        </MudStack>
+    </MudCardContent>
+</MudCard>
+
+@if (_providers is null && _error is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else if (_providers is not null)
+{
+    <MudGrid>
+        @foreach (var p in _providers)
+        {
+            var form = _forms[p.Id];
+            <MudItem xs="12" lg="6">
+                <MudCard Outlined="true">
+                    <MudCardHeader>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6">@p.DisplayName</MudText>
+                            <MudStack Row="true" Spacing="1" Class="mt-1">
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Kategori @p.ReferenceCategory · @CategoryLabel(p.ReferenceCategory)</MudChip>
+                                <MudChip T="string" Size="Size.Small" Color="@StatusColor(p.Status)" Icon="@StatusIcon(p.Status)">@StatusLabel(p.Status)</MudChip>
+                            </MudStack>
+                        </CardHeaderContent>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        @foreach (var note in p.Notes)
+                        {
+                            <MudText Typo="Typo.body2" Class="mb-1">• @note</MudText>
+                        }
+                        @if (p.AccessMode == "manual_import")
+                        {
+                            <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
+                                Tidak ada API resmi. Gunakan "Buka di Google Scholar" di halaman Pencarian, lalu impor file ekspor.
+                            </MudAlert>
+                        }
+                        else if (ProviderCredentialService.KeyedProviders.Contains(p.Id))
+                        {
+                            <MudTextField @bind-Value="form.ApiKey" Label="@(p.RequiresApiKey ? "API key (wajib)" : "API key (opsional)")"
+                                          InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2"
+                                          HelperText="@(p.HasApiKey ? "Tersimpan. Kosongkan lalu Simpan untuk menghapus." : null)" />
+                            @if (p.Id == "scopus")
+                            {
+                                <MudTextField @bind-Value="form.Insttoken" Label="Institutional Token (opsional)"
+                                              InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
+                            }
+                            @if (p.KeySignupUrl is not null)
+                            {
+                                <MudLink Href="@p.KeySignupUrl" Target="_blank" Typo="Typo.body2">Cara mendapatkan API key</MudLink>
+                            }
+                        }
+                        @if (form.Result is not null)
+                        {
+                            <MudAlert Severity="@(form.Result.Status == "connected" ? Severity.Success : Severity.Warning)" Dense="true" Class="mt-3">
+                                @form.Result.Detail
+                                @if (form.Result.LatencyMs is not null) { <span> (@form.Result.LatencyMs ms)</span> }
+                                @if (form.Result.Quota is { } q) { <div><code>@q.ToString()</code></div> }
+                            </MudAlert>
+                        }
+                        @if (!string.IsNullOrEmpty(p.LastError))
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Error">Error terakhir: @p.LastError</MudText>
+                        }
+                    </MudCardContent>
+                    <MudCardActions>
+                        @if (ProviderCredentialService.KeyedProviders.Contains(p.Id))
+                        {
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_busy" OnClick="() => Save(p.Id)">Simpan</MudButton>
+                        }
+                        @if (p.AccessMode == "api")
+                        {
+                            <MudButton Variant="Variant.Text" Disabled="@_busy" OnClick="() => Test(p.Id)">Test Connection</MudButton>
+                        }
+                    </MudCardActions>
+                </MudCard>
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    private sealed class FormState
+    {
+        public string? ApiKey { get; set; }
+        public string? Insttoken { get; set; }
+        public ConnectionResultDto? Result { get; set; }
+    }
+
+    private IReadOnlyList<ProviderView>? _providers;
+    private readonly Dictionary<string, FormState> _forms = new();
+    private string? _contactEmail;
+    private string? _error;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await Coordinator.EnsureReadyAsync();
+            _contactEmail = await Credentials.GetContactEmailAsync();
+            await Reload();
+        }
+        catch (Exception ex)
+        {
+            _error = $"AI Engine belum siap: {ex.Message}";
+        }
+    }
+
+    private async Task Reload()
+    {
+        _providers = await Providers.GetProvidersAsync();
+        foreach (var p in _providers)
+        {
+            _forms.TryAdd(p.Id, new FormState());
+        }
+    }
+
+    private async Task SaveContact()
+    {
+        await Run(async () =>
+        {
+            await Credentials.SaveContactEmailAsync(_contactEmail);
+            Snackbar.Add("Email kontak disimpan.", Severity.Success);
+        });
+    }
+
+    private async Task Save(string id)
+    {
+        var f = _forms[id];
+        await Run(async () =>
+        {
+            await Credentials.SaveAsync(id, f.ApiKey, f.Insttoken);
+            f.ApiKey = null;
+            f.Insttoken = null;
+            await Reload();
+            Snackbar.Add("Kredensial disimpan di penyimpanan aman.", Severity.Success);
+        });
+    }
+
+    private async Task Test(string id)
+    {
+        await Run(async () =>
+        {
+            _forms[id].Result = await Providers.TestConnectionAsync(id);
+            await Reload();
+        });
+    }
+
+    private async Task Run(Func<Task> action)
+    {
+        _busy = true;
+        try { await action(); }
+        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    private static string CategoryLabel(string c) => c switch
+    {
+        "A" => "Free",
+        "B" => "Free registration",
+        "C" => "Subscription",
+        _ => "Import",
+    };
+
+    private static string StatusLabel(string s) => s switch
+    {
+        "available" => "Available",
+        "connected" => "Connected",
+        "not_configured" => "Not Configured",
+        "authentication_required" => "Authentication Required",
+        "rate_limited" => "Rate Limited",
+        "subscription_required" => "Subscription Required",
+        "unavailable" => "Unavailable",
+        "manual_import_only" => "Manual Import Only",
+        _ => s,
+    };
+
+    private static Color StatusColor(string s) => s switch
+    {
+        "connected" => Color.Success,
+        "available" => Color.Info,
+        "rate_limited" or "subscription_required" or "authentication_required" => Color.Warning,
+        "unavailable" => Color.Error,
+        _ => Color.Default,
+    };
+
+    private static string StatusIcon(string s) => s switch
+    {
+        "connected" => Icons.Material.Filled.CheckCircle,
+        "not_configured" => Icons.Material.Outlined.Key,
+        "manual_import_only" => Icons.Material.Outlined.UploadFile,
+        "unavailable" => Icons.Material.Filled.ErrorOutline,
+        _ => Icons.Material.Outlined.Info,
+    };
+}

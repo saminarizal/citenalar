@@ -61,4 +61,7 @@ public sealed class EngineApiException(int statusCode, string code, string messa
 {
     public int StatusCode { get; } = statusCode;
     public string Code { get; } = code;
+
+    /// <summary>Status provider (mis. "not_configured", "subscription_required") bila error berasal dari provider.</summary>
+    public string? ProviderStatus { get; init; }
 }
