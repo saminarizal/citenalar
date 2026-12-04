@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>CiteNalar.Application</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CiteNalar.Domain\CiteNalar.Domain.csproj" />
+    <ProjectReference Include="..\CiteNalar.Shared\CiteNalar.Shared.csproj" />
+  </ItemGroup>
+</Project>

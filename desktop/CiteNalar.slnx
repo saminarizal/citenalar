@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="CiteNalar.Domain/CiteNalar.Domain.csproj" />
+    <Project Path="CiteNalar.Application/CiteNalar.Application.csproj" />
+    <Project Path="CiteNalar.Infrastructure/CiteNalar.Infrastructure.csproj" />
+    <Project Path="CiteNalar.Shared/CiteNalar.Shared.csproj" />
+    <Project Path="CiteNalar.Desktop/CiteNalar.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="CiteNalar.Tests/CiteNalar.Tests.csproj" />
+  </Folder>
+</Solution>

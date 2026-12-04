@@ -1,0 +1,128 @@
+@page "/"
+@inject IEngineHost Engine
+@inject IEngineClient EngineClient
+
+<PageTitle>Dashboard — CiteNalar</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-1" tabindex="-1">Dashboard</MudText>
+<MudText Typo="Typo.body2" Class="mb-4" Color="Color.Secondary">
+    Phase 1 — pemeriksaan kompatibilitas. Statistik riset muncul setelah ada data nyata.
+</MudText>
+
+<MudGrid>
+    <MudItem xs="12" md="6">
+        <MudCard Outlined="true">
+            <MudCardHeader>
+                <CardHeaderContent><MudText Typo="Typo.h6">AI Engine lokal</MudText></CardHeaderContent>
+            </MudCardHeader>
+            <MudCardContent>
+                @switch (Engine.State)
+                {
+                    case EngineState.NotConfigured:
+                        <MudAlert Severity="Severity.Info" Dense="true">
+                            Engine belum dikonfigurasi. Untuk pengembangan, set variabel lingkungan
+                            <code>CITENALAR_ENGINE_PYTHON</code> dan <code>CITENALAR_ENGINE_DIR</code>
+                            (lihat <code>docs/phase1-spike-guide.md</code>), lalu jalankan ulang aplikasi.
+                        </MudAlert>
+                        break;
+                    case EngineState.Failed:
+                        <MudAlert Severity="Severity.Error" Dense="true">@Engine.LastError</MudAlert>
+                        break;
+                    case EngineState.Starting:
+                        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+                        break;
+                }
+
+                @if (_health is not null)
+                {
+                    <MudSimpleTable Dense="true" Elevation="0">
+                        <tbody>
+                            <tr><td>Status</td><td>@_health.Status</td></tr>
+                            <tr><td>Versi engine / API</td><td>@_health.Version / @_health.Api</td></tr>
+                            <tr><td>Python</td><td>@_health.Python</td></tr>
+                            <tr><td>Uptime</td><td>@_health.UptimeSeconds.ToString("0.0") s</td></tr>
+                        </tbody>
+                    </MudSimpleTable>
+                }
+                @if (_hardware is not null)
+                {
+                    <MudSimpleTable Dense="true" Elevation="0" Class="mt-2">
+                        <tbody>
+                            <tr><td>OS</td><td>@_hardware.Os (@_hardware.Machine)</td></tr>
+                            <tr><td>CPU (logical/physical)</td><td>@_hardware.CpuLogical / @_hardware.CpuPhysical</td></tr>
+                            <tr><td>RAM</td><td>@((_hardware.RamTotalMb / 1024.0).ToString("0.0")) GB</td></tr>
+                            <tr><td>Disk bebas (data dir)</td><td>@((_hardware.DiskFreeMb / 1024.0).ToString("0.0")) GB</td></tr>
+                            <tr><td>PyTorch terpasang</td><td>@(_hardware.TorchInstalled ? "ya" : "belum (ML pack)")</td></tr>
+                            <tr><td>CUDA / MPS</td><td>@Flag(_hardware.CudaAvailable) / @Flag(_hardware.MpsAvailable)</td></tr>
+                        </tbody>
+                    </MudSimpleTable>
+                }
+                @if (_error is not null)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@_error</MudAlert>
+                }
+            </MudCardContent>
+            <MudCardActions>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || Engine.State == EngineState.NotConfigured)"
+                           OnClick="StartAndCheck">
+                    @(Engine.State == EngineState.Running ? "Periksa ulang" : "Jalankan engine")
+                </MudButton>
+                <MudButton Variant="Variant.Text" Disabled="@(_busy || Engine.State != EngineState.Running)" OnClick="Stop">
+                    Hentikan
+                </MudButton>
+            </MudCardActions>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private EngineHealth? _health;
+    private EngineHardware? _hardware;
+    private string? _error;
+    private bool _busy;
+
+    private static string Flag(bool? value) => value switch { true => "ya", false => "tidak", null => "-" };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Engine.State is EngineState.Stopped)
+        {
+            await StartAndCheck();
+        }
+    }
+
+    private async Task StartAndCheck()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Engine.StartAsync();
+            _health = await EngineClient.GetHealthAsync();
+            _hardware = await EngineClient.GetHardwareAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task Stop()
+    {
+        _busy = true;
+        try
+        {
+            await Engine.StopAsync();
+            _health = null;
+            _hardware = null;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

@@ -1,0 +1,68 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject IEngineHost Engine
+
+<MudThemeProvider Theme="@CiteNalarTheme.Theme" @bind-IsDarkMode="_dark" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="0" Dense="true">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start"
+                       aria-label="Buka/tutup navigasi" OnClick="() => _drawer = !_drawer" />
+        <MudText Typo="Typo.h6" Class="ml-2">
+            <span class="cn-wordmark-cite">Cite</span><span class="cn-wordmark-nalar">Nalar</span>
+        </MudText>
+        <MudSpacer />
+        <MudTooltip Text="@(_dark ? "Mode terang" : "Mode gelap")">
+            <MudIconButton Icon="@(_dark ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)"
+                           Color="Color.Inherit" aria-label="Ganti tema" OnClick="() => _dark = !_dark" />
+        </MudTooltip>
+    </MudAppBar>
+
+    <MudDrawer @bind-Open="_drawer" Elevation="0" Variant="DrawerVariant.Mini" ClipMode="DrawerClipMode.Always">
+        <MudNavMenu>
+            <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.Dashboard">Dashboard</MudNavLink>
+            <MudNavLink Href="about" Icon="@Icons.Material.Outlined.Info">Tentang CiteNalar</MudNavLink>
+        </MudNavMenu>
+    </MudDrawer>
+
+    <MudMainContent Class="pa-4">
+        @Body
+    </MudMainContent>
+
+    <footer class="cn-statusbar" role="status" aria-live="polite">
+        <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center" Class="px-4 py-1">
+            <MudIcon Icon="@Icons.Material.Filled.Memory" Size="Size.Small" Color="@EngineColor" />
+            <MudText Typo="Typo.caption">AI Engine: @EngineLabel</MudText>
+        </MudStack>
+    </footer>
+</MudLayout>
+
+@code {
+    private bool _drawer = true;
+    private bool _dark;
+
+    private string EngineLabel => Engine.State switch
+    {
+        EngineState.Running => $"berjalan (v{Engine.Connection?.Version})",
+        EngineState.Starting => "memulai…",
+        EngineState.NotConfigured => "belum dikonfigurasi",
+        EngineState.Failed => "gagal",
+        _ => "berhenti",
+    };
+
+    private Color EngineColor => Engine.State switch
+    {
+        EngineState.Running => Color.Success,
+        EngineState.Failed => Color.Error,
+        _ => Color.Default,
+    };
+
+    protected override void OnInitialized() => Engine.StateChanged += OnEngineChanged;
+
+    private void OnEngineChanged(object? sender, EventArgs e) => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Engine.StateChanged -= OnEngineChanged;
+}
