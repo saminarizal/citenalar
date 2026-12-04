@@ -55,11 +55,13 @@ def test_handshake_and_authenticated_call(tmp_path: Path, fake_parent: subproces
         r = httpx.get(f"{base}/v1/health", headers={"Authorization": f"Bearer {token}"})
         assert r.status_code == 200 and r.json()["status"] == "ok"
 
-        # Hanya loopback: tidak ada listener engine di alamat non-127.0.0.1
+        # Hanya loopback: tidak ada listener engine di alamat non-127.0.0.1.
+        # Periksa seluruh pohon proses: di Windows, python.exe venv adalah launcher yang
+        # menjalankan interpreter asli sebagai proses anak (socket dimiliki anak).
+        root = psutil.Process(proc.pid)
+        tree = [root, *root.children(recursive=True)]
         listeners = [
-            c.laddr
-            for c in psutil.Process(proc.pid).net_connections(kind="inet")
-            if c.status == psutil.CONN_LISTEN
+            c.laddr for p in tree for c in p.net_connections(kind="inet") if c.status == psutil.CONN_LISTEN
         ]
         assert listeners and all(addr.ip == "127.0.0.1" for addr in listeners)
 
