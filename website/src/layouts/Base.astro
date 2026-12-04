@@ -1,0 +1,64 @@
+---
+import "../styles/global.css";
+import { t, type Lang, REPO_URL } from "../i18n/ui";
+
+interface Props {
+  lang: Lang;
+  title?: string;
+}
+const { lang, title } = Astro.props;
+const otherHref = lang === "id" ? "/en/" : "/";
+const pageTitle = title ? `${title} — CiteNalar` : "CiteNalar — Verify. Discover. Trust.";
+---
+
+<!doctype html>
+<html lang={lang} data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={t(lang, "meta.description")} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate" hreflang="id" href={new URL("/", Astro.site)} />
+    <link rel="alternate" hreflang="en" href={new URL("/en/", Astro.site)} />
+    <title>{pageTitle}</title>
+    <script is:inline>
+      try {
+        const saved = localStorage.getItem("cn-theme");
+        const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+      } catch {}
+    </script>
+  </head>
+  <body class="min-h-screen bg-soft-white text-navy-900 dark:bg-navy-900 dark:text-soft-white">
+    <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:p-2">Skip to content</a>
+    <header class="border-b border-slate-500/20">
+      <nav class="mx-auto flex max-w-6xl items-center gap-6 px-6 py-4" aria-label="Main">
+        <a href={lang === "id" ? "/" : "/en/"} class="flex items-center gap-2 font-display text-xl">
+          <img src="/favicon.svg" alt="" width="28" height="28" />
+          <span><span class="font-semibold">Cite</span><span class="font-bold text-teal-600 dark:text-teal-400">Nalar</span></span>
+        </a>
+        <span class="flex-1"></span>
+        <a href={REPO_URL} class="hover:text-teal-600">GitHub</a>
+        <a href={otherHref} hreflang={lang === "id" ? "en" : "id"} class="hover:text-teal-600">{t(lang, "lang.switch")}</a>
+        <button id="theme-toggle" type="button" class="rounded-md border border-slate-500/40 px-2 py-1" aria-label={t(lang, "theme.toggle")}>
+          ◐
+        </button>
+      </nav>
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+    <footer class="mt-24 border-t border-slate-500/20">
+      <div class="mx-auto max-w-6xl px-6 py-8 text-sm text-slate-600 dark:text-slate-500">
+        © 2026 CiteNalar · {t(lang, "footer.license")}
+      </div>
+    </footer>
+    <script is:inline>
+      document.getElementById("theme-toggle")?.addEventListener("click", () => {
+        const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        document.documentElement.dataset.theme = next;
+        try { localStorage.setItem("cn-theme", next); } catch {}
+      });
+    </script>
+  </body>
+</html>

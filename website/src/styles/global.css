@@ -1,0 +1,26 @@
+@import "tailwindcss";
+@import "./tokens.css";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/plus-jakarta-sans";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --color-navy-900: var(--cn-color-navy-900);
+  --color-teal-600: var(--cn-color-teal-600);
+  --color-teal-400: var(--cn-color-teal-400);
+  --color-slate-500: var(--cn-color-slate-500);
+  --color-slate-600: var(--cn-color-slate-600);
+  --color-soft-white: var(--cn-color-white-50);
+  --font-sans: "Inter Variable", var(--cn-font-body);
+  --font-display: "Plus Jakarta Sans Variable", var(--cn-font-display);
+}
+
+html {
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 3px solid var(--cn-color-teal-600);
+  outline-offset: 2px;
+}
