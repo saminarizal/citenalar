@@ -28,12 +28,13 @@
 - [ ] ADR diperbarui sesuai hasil spike
 
 ## Phase 2 — Academic Retrieval
-- [ ] Crossref · OpenAlex · PubMed · S2 (live test lulus, tanggal dicatat)
-- [ ] Scopus (bila D5)
-- [ ] GS browser-assisted + import
-- [ ] Import BibTeX/RIS/CSV/JSON
-- [ ] Rate limiter, retry/backoff, circuit breaker
-- [ ] API Settings + SecureStorage
+- [x] Crossref (live lulus 2026-12-05) · [x] PubMed (live lulus 2026-12-05)
+- [ ] OpenAlex · S2 live — kode + unit test selesai; menunggu GitHub Secrets
+- [ ] Scopus live (D5) — kode + unit test selesai; menunggu secret (key dirotasi)
+- [x] GS browser-assisted + import
+- [x] Import BibTeX/RIS/CSV/JSON
+- [x] Rate limiter, retry/backoff, circuit breaker
+- [x] API Settings + SecureStorage (build 3 OS; uji interaktif di T470/Mac tertunda)
 
 ## Phase 3 — Unified Search
 - [ ] Translator + warnings · Orchestrator · Normalisasi · Dedup · Cache · History · Bibliometrics dasar

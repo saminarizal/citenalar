@@ -27,6 +27,7 @@
 | R21 | Konflik OpenMP (duplikat libomp) antara torch dan faiss-cpu di macOS arm64 → proses crash | Teknis | 5 | 4 | **20** | D13: VectorIndex abstraction (exact search torch/numpy untuk korpus per job) atau FAISS di worker terpisah; KMP_DUPLICATE_LIB_OK ditolak | Dev |
 | R22 | Process.Start untuk menjalankan engine dari aplikasi Mac Catalyst belum terbukti | Teknis | 3 | 4 | 12 | Uji di Mac fisik; alternatif helper launcher native | Dev |
 | R23 | Workload MAUI terikat versi Xcode spesifik; runner/Xcode berubah cepat | Teknis | 4 | 2 | 8 | Pemilihan Xcode otomatis di CI; pin workload set saat rilis | Dev |
+| R24 | Cakupan lookup DOI berbeda antar-provider (mis. S2 404 untuk 10.1038/nature14539) → salah tafsir "tidak ditemukan" sebagai fabricated | Riset | 5 | 4 | **20** | Lookup multi-sumber; not-found di satu sumber = abstain/unverified, bukan fabricated; probe koneksi generik | Dev |
 
 ## Top-5 untuk ditangani sebelum Phase 1
 1. R02 Novelty → SLR cepat (2–3 minggu) paralel Phase 1.
