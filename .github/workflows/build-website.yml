@@ -1,0 +1,36 @@
+name: build-website
+
+on:
+  push:
+    branches: [main]
+    paths: ["website/**", "design-system/**", ".github/workflows/build-website.yml"]
+  pull_request:
+    paths: ["website/**", "design-system/**", ".github/workflows/build-website.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: node ../design-system/build-tokens.mjs --check
+      - run: npm ci
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: website-dist
+          path: website/dist
+          retention-days: 7

@@ -1,0 +1,40 @@
+name: build-macos
+
+# Mac Catalyst arm64 saja (ADR-0008). Build CI ≠ "didukung": wajib diuji di Mac nyata (D4).
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/**", "global.json", ".github/workflows/build-macos.yml"]
+  pull_request:
+    paths: ["desktop/**", "global.json", ".github/workflows/build-macos.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select newest Xcode on runner
+        run: |
+          ls -d /Applications/Xcode*.app
+          XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "Using $XC"
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Install MAUI workload
+        run: dotnet workload install maui
+      - name: Build maccatalyst-arm64 (unsigned dev build)
+        run: >
+          dotnet build desktop/CiteNalar.Desktop/CiteNalar.Desktop.csproj
+          -f net10.0-maccatalyst -c Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: citenalar-desktop-maccatalyst-arm64-dev-unsigned
+          path: desktop/CiteNalar.Desktop/bin/Release/net10.0-maccatalyst/maccatalyst-arm64/*.app
+          retention-days: 14

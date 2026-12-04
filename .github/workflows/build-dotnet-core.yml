@@ -1,0 +1,57 @@
+name: build-dotnet-core
+
+# Class library + test .NET (lintas OS) dan integrasi nyata dengan AI Engine Python.
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/**", "ai-engine/**", "global.json", ".github/workflows/build-dotnet-core.yml"]
+  pull_request:
+    paths: ["desktop/**", "ai-engine/**", "global.json", ".github/workflows/build-dotnet-core.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Prepare AI Engine (core)
+        working-directory: ai-engine
+        run: uv sync --locked
+      - name: Set engine env (unix)
+        if: runner.os != 'Windows'
+        run: |
+          echo "CITENALAR_ENGINE_PYTHON=$GITHUB_WORKSPACE/ai-engine/.venv/bin/python" >> "$GITHUB_ENV"
+          echo "CITENALAR_ENGINE_DIR=$GITHUB_WORKSPACE/ai-engine" >> "$GITHUB_ENV"
+      - name: Set engine env (windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "CITENALAR_ENGINE_PYTHON=$env:GITHUB_WORKSPACE\ai-engine\.venv\Scripts\python.exe" >> $env:GITHUB_ENV
+          "CITENALAR_ENGINE_DIR=$env:GITHUB_WORKSPACE\ai-engine" >> $env:GITHUB_ENV
+      - run: dotnet test desktop/CiteNalar.Tests/CiteNalar.Tests.csproj --configuration Release --logger "console;verbosity=normal"
+      - name: Vulnerable packages
+        run: dotnet list desktop/CiteNalar.Tests/CiteNalar.Tests.csproj package --vulnerable --include-transitive
+
+  tokens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Design tokens in sync
+        run: node design-system/build-tokens.mjs --check
