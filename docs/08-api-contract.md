@@ -1,0 +1,155 @@
+# 08 — API Contract (Desktop ↔ AI Engine)
+
+> Status: Draft Phase 0 · Format final: OpenAPI 3.1 di `ai-engine/openapi.yaml` (Phase 1). Semua endpoint di bawah `/v1`, hanya di `127.0.0.1`.
+
+## 1. Konvensi
+
+- Header wajib: `Authorization: Bearer <session_token>`; `X-Request-Id` (UUID).
+- JSON UTF-8; waktu ISO-8601 UTC; ID = UUIDv7 string.
+- Error envelope:
+```json
+{ "error": { "code": "PROVIDER_RATE_LIMITED", "message": "…", "provider": "openalex",
+             "retry_after_s": 30, "request_id": "…" } }
+```
+- Kode error: `UNAUTHORIZED`, `VALIDATION_ERROR`, `NOT_FOUND`, `PROVIDER_AUTH_REQUIRED`, `PROVIDER_SUBSCRIPTION_REQUIRED`, `PROVIDER_RATE_LIMITED`, `PROVIDER_UNAVAILABLE`, `QUERY_UNSUPPORTED`, `MODEL_NOT_INSTALLED`, `JOB_CANCELLED`, `INTERNAL`.
+- Job asinkron: `202 Accepted` + `{ "job_id": "…" }`; event SSE di `/v1/jobs/{id}/events`.
+
+## 2. Handshake Startup
+
+Engine dijalankan oleh Desktop: `citenalar-engine --data-dir <path> --parent-pid <pid>`
+Baris pertama stdout (satu kali):
+```json
+{"citenalar_engine":"ready","port":53127,"token":"<base64url 32 bytes>","version":"0.1.0","api":"v1"}
+```
+
+## 3. Endpoint
+
+### System
+| Method | Path | Deskripsi |
+|---|---|---|
+| GET | `/v1/health` | `{status, version, uptime_s, models_loaded[], device}` |
+| GET | `/v1/system/hardware` | CPU, RAM, GPU (CUDA/MPS), disk bebas |
+| POST | `/v1/system/shutdown` | Shutdown terkendali |
+
+### Providers
+| Method | Path | Deskripsi |
+|---|---|---|
+| GET | `/v1/providers` | Daftar provider + capability + status |
+| PUT | `/v1/providers/{id}/credentials` | `{api_key?, insttoken?, email?}` — disimpan di memori saja |
+| PUT | `/v1/providers/{id}/settings` | timeout, rps, max_results, enabled |
+| POST | `/v1/providers/{id}/test` | Test Connection → `{status, latency_ms, detail, quota?}` |
+
+### Search
+| Method | Path | Deskripsi |
+|---|---|---|
+| POST | `/v1/search/translate` | Preview translated query per provider (tanpa eksekusi) |
+| POST | `/v1/search` | Mulai job pencarian (202) |
+| GET | `/v1/search/{job_id}/results` | Hasil ter-normalisasi + dedup (paging) |
+| DELETE | `/v1/jobs/{job_id}` | Cancel |
+
+Request `POST /v1/search`:
+```json
+{
+  "query": {
+    "keywords": "citation hallucination detection",
+    "title": null, "author": null, "doi": null, "pmid": null,
+    "exact_phrase": null, "exclude": ["survey"],
+    "year_from": 2020, "year_to": 2026,
+    "journal": null, "issn": null, "document_type": null,
+    "open_access": null, "min_citations": null,
+    "boolean": null
+  },
+  "providers": ["crossref", "openalex", "s2", "pubmed"],
+  "max_results_per_provider": 100,
+  "sort": "relevance",
+  "dedup": true
+}
+```
+Item hasil:
+```json
+{
+  "cluster_id": "…",
+  "title": "…", "authors": ["…"], "year": 2025, "venue": "…", "publisher": "…",
+  "identifiers": {"doi": "10.…", "openalex": "W…", "s2": "…", "pmid": null, "scopus_eid": null},
+  "citation_counts": [{"provider": "openalex", "count": 134, "retrieved_at": "…"},
+                      {"provider": "crossref", "count": 120, "retrieved_at": "…"}],
+  "abstract_available": true, "open_access": true, "fulltext_available": "oa_pdf",
+  "sources": ["openalex", "crossref"],
+  "field_provenance": {"title": "crossref", "year": "openalex"},
+  "relevance_score": 0.82,
+  "metadata_status": "consistent|conflict"
+}
+```
+Event SSE: `provider_started`, `provider_progress {fetched}`, `provider_failed {code}`, `provider_completed {count}`, `dedup_completed`, `job_completed`.
+
+### Import / Documents
+| Method | Path | Deskripsi |
+|---|---|---|
+| POST | `/v1/import/bibliographic` | `{path, format: bibtex|ris|csv|json|…}` → records ter-normalisasi |
+| POST | `/v1/documents/parse` | `{path, document_id}` (path harus di dalam data dir) → job: sections, sentences, claims, citations, references, mapping |
+
+### Verification (HCV-RAG)
+| Method | Path | Deskripsi |
+|---|---|---|
+| POST | `/v1/verify` | Job verifikasi dokumen/daftar referensi |
+| POST | `/v1/verify/citation` | Verifikasi tunggal sinkron (klaim + referensi) untuk UI interaktif |
+| GET | `/v1/verify/{job_id}/results` | Hasil per sitasi |
+
+Request `POST /v1/verify`:
+```json
+{
+  "document_id": "…",
+  "claims": [{"claim_id": "…", "text": "…", "context": "…",
+              "reference": {"raw": "…", "doi": "10.…", "title": "…", "authors": ["…"], "year": 2021, "venue": "…"}}],
+  "config": {
+    "providers": ["crossref", "openalex", "s2"],
+    "evidence_scope": ["abstract", "oa_fulltext", "user_documents"],
+    "models": {"embedding": "…@rev", "nli": "…@rev", "reranker": null, "generator": null},
+    "thresholds_profile": "default-v0",
+    "explanation_mode": "template",
+    "seed": 42
+  },
+  "consent": {"send_fulltext_external": false}
+}
+```
+Hasil per sitasi (selaras `verification_results`):
+```json
+{
+  "claim_id": "…",
+  "existence": {"status": "found", "matched": {"doi": "…", "source": "crossref", "match_score": 0.97}},
+  "metadata": {"status": "mismatch", "fields": {"year": {"cited": 2019, "found": 2021}, "title": {"sim": 0.98}}},
+  "relevance": {"score": 0.71, "model": "…@rev", "note": "similarity is not evidence of truth"},
+  "evidence": [{"text": "…", "source_type": "abstract", "doi": "…", "url": "…", "section": "abstract",
+                "page": null, "bm25": 7.1, "dense": 0.68, "rrf": 0.031, "retrieved_at": "…"}],
+  "nli": {"label": "entailment", "probs": {"entailment": 0.81, "neutral": 0.15, "contradiction": 0.04}, "model": "…@rev"},
+  "final_status": "supported",
+  "confidence": 0.78, "calibrated": false,
+  "findings": [{"type": "incorrect_year", "severity": "warning"}],
+  "explanation": {"mode": "template", "text": "…"},
+  "verified_at": "…"
+}
+```
+
+### Bibliometrics
+| Method | Path | Deskripsi |
+|---|---|---|
+| POST | `/v1/bibliometrics` | `{records[], citation_source_provider}` → metrik + `scope_note` |
+
+### Models
+| Method | Path | Deskripsi |
+|---|---|---|
+| GET | `/v1/models` | Registry + status instalasi + kompatibilitas |
+| POST | `/v1/models/{id}/install` | Job unduh (progress SSE), verifikasi SHA-256 |
+| DELETE | `/v1/models/{id}` | Hapus |
+
+### Lab (Research)
+| Method | Path | Deskripsi |
+|---|---|---|
+| GET/POST | `/v1/lab/datasets` | Registry dataset (versi, split, lisensi) |
+| POST | `/v1/lab/experiments` | `{model_code: M1..M7|ablation:*, dataset, split, config, seed}` |
+| GET | `/v1/lab/experiments/{id}` | Metrik, confusion matrix, artefak |
+
+## 4. Versi & Kompatibilitas
+- Semantic versioning API (`/v1`); perubahan breaking → `/v2`.
+- Desktop memeriksa `version` engine saat handshake; mismatch major → pesan "perbarui runtime AI".
+- Contract test (schemathesis / NSwag-generated client tests) wajib di CI.

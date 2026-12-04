@@ -1,0 +1,74 @@
+# ---- Secrets (never commit) ----
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.cer
+*.key
+*.pem
+secrets/
+
+# ---- OS / IDE ----
+.DS_Store
+Thumbs.db
+.vs/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+
+# ---- .NET ----
+bin/
+obj/
+*.user
+*.suo
+TestResults/
+*.binlog
+artifacts/
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# ---- Node / website ----
+node_modules/
+website/dist/
+website/.astro/
+
+# ---- Runtime data (local-first; never in git) ----
+*.db
+*.db-wal
+*.db-shm
+*.faiss
+*.index
+engine-data/
+app-data/
+
+# ---- Large / non-redistributable artefacts ----
+models/**/*
+!models/**/README.md
+!models/**/.gitkeep
+datasets/raw/**
+datasets/processed/**
+datasets/annotated/**
+datasets/validation/**
+datasets/testing/**
+!datasets/**/README.md
+!datasets/**/.gitkeep
+installers/**/*.exe
+installers/**/*.msix
+installers/**/*.dmg
+installers/**/*.pkg
+
+# ---- Spike results (info sistem lokal) ----
+spike-results/

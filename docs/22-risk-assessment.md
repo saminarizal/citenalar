@@ -1,0 +1,33 @@
+# 22 — Risk Assessment
+
+> Skala: Probabilitas (P) & Dampak (D) 1–5; Skor = P×D. ≥15 merah, 8–14 kuning, ≤7 hijau.
+
+| ID | Risiko | Kategori | P | D | Skor | Mitigasi | Pemilik |
+|---|---|---|---|---|---|---|---|
+| R01 | Konflik nama. Nama kerja "VeriCite" bentrok (Turnitin 2018; benchmark Liu et al. Nov 2026) dan **sudah diganti menjadi CiteNalar**. Sisa risiko: merek "CiteNalar" belum dicek resmi dan domain belum diamankan | Legal | 2 | 3 | 6 | Cek PDKI/DJKI, WIPO, USPTO; amankan `citenalar.org` + nama org GitHub sebelum branding publik | Pemilik |
+| R02 | Novelty HCV-RAG tumpang tindih karya 2026 (CiteTracer, HALLMARK, SciCiteVal, RefVerifier, VeriCite-Liu) | Riset | 4 | 5 | **20** | SLR segera; persempit kontribusi (N1–N4); konsultasi pembimbing (D12) | Pemilik + pembimbing |
+| R03 | macOS Intel tidak didukung PyTorch modern | Teknis | 5 | 2 | 10 | Drop / ONNX (D2) | Dev |
+| R04 | Tidak ada Mac untuk uji → klaim dukungan macOS tak bisa dibuat | Teknis | 4 | 3 | 12 | Pinjam Mac / lab kampus; CI build saja sampai teruji | Pemilik |
+| R05 | Windows code signing tidak tersedia (Artifact Signing geo-restricted) → peringatan SmartScreen | Distribusi | 4 | 3 | 12 | SignPath OSS / CA komersial / unsigned + panduan (D3) | Pemilik |
+| R06 | Ukuran installer besar (PyTorch) | Teknis/UX | 4 | 3 | 12 | Runtime pack terpisah; ONNX opsional | Dev |
+| R07 | Perubahan kebijakan/biaya API (OpenAlex usage pricing, S2 1 RPS) | Eksternal | 3 | 3 | 9 | Cache, snapshot CC0 untuk riset, abstraksi provider | Dev |
+| R08 | Scopus entitlement tidak tersedia | Eksternal | 3 | 2 | 6 | Scopus opsional; provider lain | Pemilik |
+| R09 | Akurasi NLI umum rendah di domain sains (angka, negasi, kondisi) | Riset | 4 | 4 | **16** | Evaluasi domain; error analysis; kandidat model sains; abstention | Dev |
+| R10 | Anotasi manusia kurang/lambat; κ rendah | Riset | 4 | 4 | **16** | Ukuran realistis 800–1.500; pilot; guideline iteratif | Pemilik |
+| R11 | Lisensi dependency bertentangan dengan Apache-2.0 | Legal | 2 | 3 | 6 | PyMuPDF diganti (ADR-0007); `pip-licenses` + `dotnet-project-licenses` di CI | Dev |
+| R12 | Lisensi dataset (SciFact NC) membatasi distribusi | Legal | 3 | 2 | 6 | Riset saja; tidak dibundel | Dev |
+| R13 | MAUI 10 EOS Mei 2027 | Teknis | 3 | 2 | 6 | Rencanakan upgrade MAUI 11 setelah rilis stabil terverifikasi | Dev |
+| R14 | Kapasitas mesin dev (T470, 2 core, tanpa GPU) untuk eksperimen | Sumber daya | 3 | 3 | 9 | Model base; batching; komputasi kampus/Colab untuk eksperimen berat (bukan untuk produk) | Pemilik |
+| R15 | Scope creep (34 deliverable) vs waktu tesis | Manajemen | 5 | 4 | **20** | MVP ketat; Phase gate; deliverable produksi (website/installer publik) bisa setelah sidang | Pemilik |
+| R16 | Kebocoran dokumen pengguna ke API eksternal | Keamanan | 2 | 5 | 10 | Consent per aksi; tidak ada upload full-text default; audit log | Dev |
+| R17 | Prompt injection via dokumen pada mode RAG | Keamanan | 3 | 3 | 9 | Keputusan deterministik; verifikasi output; mode RAG opsional | Dev |
+| R18 | Pemblokiran IP karena pelanggaran rate limit | Eksternal | 2 | 3 | 6 | Rate limiter konservatif; backoff; patuh header | Dev |
+| R19 | Ketergantungan WebView2/WebKit | Teknis | 2 | 3 | 6 | Bootstrap WebView2 di installer | Dev |
+| R20 | Model lisensi tidak mengizinkan redistribusi | Legal | 2 | 3 | 6 | Unduh dari HF oleh pengguna; registry lisensi | Dev |
+
+## Top-5 untuk ditangani sebelum Phase 1
+1. R02 Novelty → SLR cepat (2–3 minggu) paralel Phase 1.
+2. R15 Scope → setujui MVP (dokumen ini).
+3. R01 Nama → ✅ diputuskan (CiteNalar); sisa: cek merek & domain sebelum branding publik.
+4. R09/R10 → putuskan domain dataset & anotator (D8).
+5. R04/R05 → akses Mac & jalur signing (D3/D4).

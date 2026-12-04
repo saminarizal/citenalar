@@ -1,0 +1,56 @@
+# 23 — Implementation Checklist
+
+> Centang hanya bila **terbukti** (build/test log, tautan commit, atau catatan uji). Status saat ini: Phase 0 (dokumen) selesai draft; belum ada kode.
+
+## Phase 0 — Planning
+- [x] Analisis requirement (02)
+- [x] Studi Celah.org & Publish or Perish (01, 05, 09)
+- [x] Feasibility & kompatibilitas stack (03)
+- [x] Provider matrix & API feasibility (05, 06)
+- [x] Arsitektur, ADR, DB, API contract (04, 07, 08, adr/)
+- [x] UI/UX, design system, sitemap, user flow (09–11)
+- [x] Security, AI engine, HCV-RAG, dataset, experiment plan (12–16)
+- [x] Testing, build, release, roadmap, backlog, risk (17–22)
+- [x] D1 nama produk → CiteNalar (2026-12-05)
+- [x] Keputusan D2–D12 (2026-12-05)
+- [ ] **Persetujuan lanjut ke Phase 1**
+
+## Phase 1 — Initialization
+- [ ] Repo publik `citenalar`, lisensi Apache-2.0 (D9), branch protection, CODEOWNERS
+- [ ] `.gitignore` (models/, datasets/raw, *.db, .env), `.env.example`
+- [ ] Solution .NET 10: Desktop, Domain, Application, Infrastructure, Shared, Tests
+- [ ] Proyek Python (uv, ruff, mypy, pytest)
+- [ ] Astro skeleton + Tailwind + i18n
+- [ ] Design tokens pipeline
+- [ ] CI: build-windows, build-macos, test-ai-engine, build-website
+- [ ] Spike CN-002/003/004 lulus dan terdokumentasi
+- [ ] ADR diperbarui sesuai hasil spike
+
+## Phase 2 — Academic Retrieval
+- [ ] Crossref · OpenAlex · PubMed · S2 (live test lulus, tanggal dicatat)
+- [ ] Scopus (bila D5)
+- [ ] GS browser-assisted + import
+- [ ] Import BibTeX/RIS/CSV/JSON
+- [ ] Rate limiter, retry/backoff, circuit breaker
+- [ ] API Settings + SecureStorage
+
+## Phase 3 — Unified Search
+- [ ] Translator + warnings · Orchestrator · Normalisasi · Dedup · Cache · History · Bibliometrics dasar
+
+## Phase 4 — Core AI Engine
+- [ ] Parsing & extraction · Metadata verification · Semantic · Hybrid retrieval · NLI · Decision engine · Template explanation · Lab runner
+
+## Phase 5 — Desktop
+- [ ] Layout & tema · Dashboard · Search UI · Workspace · Verification UI · Evidence Explorer · Reports · Settings · Model mgmt · i18n · a11y audit
+
+## Phase 6 — Research
+- [ ] SLR + PRISMA 2020 · Research gap & novelty disetujui · Guideline + pilot κ · Dataset v1.0 · Baseline · Ablation · Provider eval · Error analysis
+
+## Phase 7 — Build
+- [ ] Engine packs · Installer Win x64 · DMG arm64 · Signing/notarization · Uji perangkat nyata
+
+## Phase 8 — Website
+- [ ] Semua route · Download center dari GitHub Releases · SHA-256 · Lighthouse/a11y
+
+## Phase 9 — Release
+- [ ] Security/perf/E2E/UAT · Docs · Persetujuan rilis publik · Definition of Done §46
