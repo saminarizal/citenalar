@@ -113,8 +113,19 @@ async def test_semantic_scholar_live() -> None:
                 )
             raise
         assert conn.status is ProviderStatus.CONNECTED
-        found = await p.get_by_doi([DOI, MISSING_DOI])
-        assert found[DOI] is not None and found[DOI].year == 2015  # type: ignore[union-attr]
+        # DOI diambil dari hasil pencarian S2 sendiri: cakupan lookup DOI S2 tidak sama dengan
+        # Crossref (10.1038/nature14539 → 404 di S2). 404 berarti "tidak ditemukan di S2", bukan palsu.
+        res = await p.search(
+            SearchQuery(keywords="citation hallucination large language models", max_results=20)
+        )
+        assert res.items
+        sample = next((x for x in res.items if x.identifiers.doi), None)
+        assert sample is not None, "tidak ada hasil S2 ber-DOI pada 20 teratas"
+        doi = sample.identifiers.doi
+        assert doi is not None
+        found = await p.get_by_doi([doi, MISSING_DOI])
+        hit = found[doi]
+        assert hit is not None and hit.title == sample.title
         assert found[MISSING_DOI] is None
     finally:
         await p.aclose()

@@ -4,7 +4,8 @@ Pemakaian:  uv run python -m app.spike   (setelah `uv sync --extra ml --extra do
 
 Setiap pemeriksaan berjalan di subprocess terpisah, sehingga crash native (mis. konflik
 OpenMP) tercatat sebagai kegagalan pemeriksaan itu, bukan mematikan seluruh laporan.
-Keluaran: JSON ke stdout; exit 0 bila semua lolos, 1 bila ada yang gagal.
+Keluaran: JSON ke stdout; exit 0 bila semua cek wajib lolos (kegagalan yang terdokumentasi di KNOWN_ISSUES
+tetap dilaporkan, tidak disembunyikan), 1 bila ada cek wajib yang gagal.
 Tidak mengunduh model apa pun.
 """
 
@@ -63,6 +64,15 @@ print({"paragraphs": len(d.paragraphs)})
 }
 
 
+# Kegagalan yang sudah diketahui & didokumentasikan; tetap dijalankan dan dilaporkan apa adanya.
+KNOWN_ISSUES: dict[tuple[str, str], str] = {
+    ("Darwin", "torch_and_faiss_same_process"): (
+        "ADR-0011: torch dan faiss-cpu membawa libomp ganda di macOS arm64 (OMP Error #15); "
+        "produk memakai ExactVectorIndex, FAISS hanya untuk Lab di Windows/Linux"
+    ),
+}
+
+
 def run_check(name: str, code: str, timeout_s: float = 600) -> dict[str, Any]:
     t0 = time.perf_counter()
     env = {k: v for k, v in os.environ.items() if k != "KMP_DUPLICATE_LIB_OK"}  # jangan sembunyikan konflik
@@ -85,6 +95,13 @@ def run_check(name: str, code: str, timeout_s: float = 600) -> dict[str, Any]:
 
 def main() -> int:
     results = [run_check(n, c) for n, c in CHECKS.items()]
+    system = platform.system()
+    for r in results:
+        note = KNOWN_ISSUES.get((system, r["name"]))
+        if note is not None:
+            r["known_issue"] = note
+            if r["ok"]:
+                r["known_issue_resolved"] = True  # perlu ditinjau ulang: ADR mungkin bisa direvisi
     report = {
         "platform": {
             "system": platform.system(),
@@ -94,9 +111,10 @@ def main() -> int:
         "python": sys.version.split()[0],
         "checks": results,
         "all_ok": all(r["ok"] for r in results),
+        "required_ok": all(r["ok"] for r in results if "known_issue" not in r),
     }
     print(json.dumps(report, indent=2))
-    return 0 if report["all_ok"] else 1
+    return 0 if report["required_ok"] else 1
 
 
 if __name__ == "__main__":

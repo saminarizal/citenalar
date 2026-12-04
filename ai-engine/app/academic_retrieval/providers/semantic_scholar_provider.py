@@ -178,7 +178,9 @@ class SemanticScholarProvider(HttpProvider):
 
     async def test_connection(self) -> ConnectionResult:
         t0 = time.perf_counter()
-        await self._req("GET", "/paper/DOI:10.1038/nature14539", {"fields": "title"})
+        # Probe generik: tidak bergantung pada satu record tertentu (DOI 10.1038/nature14539
+        # terbukti tidak dapat di-lookup di S2 — 404 — walau paper itu ada; lihat phase2-report).
+        await self._req("GET", "/paper/search", {"query": "citation", "limit": 1, "fields": "title"})
         self.last_status = ProviderStatus.CONNECTED
         level = "api_key (1 rps)" if self.credentials.api_key else "anonim (pool bersama)"
         return ConnectionResult(
