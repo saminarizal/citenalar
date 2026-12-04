@@ -21,10 +21,10 @@
 ## 2. Test Results (bukti)
 | Uji | Ubuntu | Windows | macOS arm64 (runner xcode-27) |
 |---|---|---|---|
-| Engine: ruff + mypy strict + pytest (11 test, termasuk proses nyata & watchdog) | ✅ CI + lokal | ✅ setelah perbaikan test (lihat §5) — run ulang di CI | ✅ |
+| Engine: ruff + mypy strict + pytest (11 test, termasuk proses nyata & watchdog) | ✅ CI + lokal | ✅ (setelah perbaikan test K4) | ✅ |
 | .NET: 20 test (domain, handshake, EF Core SQLite, **integrasi .NET → engine Python nyata**, tanpa skip) | ✅ | ✅ | ✅ |
 | Build/publish desktop MAUI | — | ✅ `win-x64` unpackaged (artefak CI, unsigned) | ✅ `net10.0-maccatalyst` (Xcode 27.2) |
-| Spike ML pack | — | ✅ torch 2.15.0+cpu, faiss 1.16.0, transformers 5.26.0, sentence-transformers 6.3.0, pdf, docx — dalam satu proses | ❌ **crash OMP Error #15** saat torch & faiss dimuat bersama (B5) |
+| Spike ML pack | — | ✅ 7/7: torch 2.15.0+cpu, faiss 1.16.0, transformers 5.26.0, sentence-transformers 6.3.0, pdf, docx, **torch+faiss satu proses** | ⚠ 6/7: semua komponen lulus sendiri-sendiri (torch 2.15.0, faiss 1.16.0, transformers 5.26.0, sentence-transformers 6.3.0, pdf, docx); **torch+faiss satu proses → OMP Error #15** (B5) |
 | Website build + `astro check` | ✅ | — | — |
 | Design tokens sinkron | ✅ | — | — |
 
