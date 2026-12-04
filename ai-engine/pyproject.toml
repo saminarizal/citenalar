@@ -1,0 +1,91 @@
+[project]
+name = "citenalar-engine"
+version = "0.1.0"
+description = "CiteNalar local AI Engine (academic retrieval, HCV-RAG, Lab)"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "httpx>=0.28",
+    "psutil>=6.1",
+    # Dependensi turunan FastAPI 0.165: opentelemetry-api 1.46 mengubah get_logger()
+    # menjadi keyword-only sehingga FastAPI gagal per-request. Pin sampai upstream diperbaiki.
+    "opentelemetry-api>=1.44,<1.46",
+]
+
+[project.optional-dependencies]
+# "ML pack" (ADR-0004) — dipasang terpisah; dipakai spike VC-004 dan Phase 4.
+ml = [
+    "torch>=2.5",
+    "transformers>=4.46",
+    "sentence-transformers>=3.3",
+    "faiss-cpu>=1.13",
+    "numpy>=2.0",
+]
+# Parsing dokumen (ADR-0007: tanpa PyMuPDF)
+docs = [
+    "pypdfium2>=4.30",
+    "pdfminer.six>=20240706",
+    "python-docx>=1.1",
+]
+
+[project.scripts]
+citenalar-engine = "app.main:run"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pip-audit>=2.7",
+    "types-psutil",
+]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "live: memanggil API eksternal nyata (butuh kredensial; dijalankan terjadwal)",
+    "ml: butuh ML pack (torch/faiss/transformers)",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "ASYNC"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["app"]
+
+[[tool.mypy.overrides]]
+# Paket ML/parser bersifat opsional (extras) dan tanpa stub tipe.
+module = ["torch", "torch.*", "faiss", "numpy", "transformers", "sentence_transformers", "pdfminer", "pypdfium2", "docx"]
+ignore_missing_imports = true
+
+[tool.uv]
+# macOS Intel tidak didukung (ADR-0008): PyTorch tidak lagi merilis wheel macOS x86_64.
+environments = [
+    "sys_platform == 'win32'",
+    "sys_platform == 'linux'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
