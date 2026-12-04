@@ -52,7 +52,8 @@ print({"version": sentence_transformers.__version__})
 """,
     "pdf": """
 import pypdfium2, pdfminer
-print({"pypdfium2": getattr(pypdfium2, "V_PYPDFIUM2", "ok"), "pdfminer": getattr(pdfminer, "__version__", "ok")})
+print({"pypdfium2": getattr(pypdfium2, "V_PYPDFIUM2", "ok"),
+       "pdfminer": getattr(pdfminer, "__version__", "ok")})
 """,
     "python_docx": """
 import docx
