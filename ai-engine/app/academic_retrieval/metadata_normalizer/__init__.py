@@ -1,1 +1,156 @@
-"""Placeholder modul — diimplementasikan pada phase sesuai docs/20."""
+"""Unified Academic Publication Model + normalisasi identifier (docs/07, Master Prompt §19)."""
+
+from __future__ import annotations
+
+import html
+import re
+import unicodedata
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+_DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$")
+_DOI_PREFIXES = ("https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "http://dx.doi.org/", "doi:")
+_TAG_RE = re.compile(r"<[^>]+>")
+_WS_RE = re.compile(r"\s+")
+_NON_ALNUM_RE = re.compile(r"[^\w\s]", re.UNICODE)
+
+
+def utcnow_iso() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def normalize_doi(value: str | None) -> str | None:
+    """'https://doi.org/10.1038/NATURE14539 ' → '10.1038/nature14539'. Return None bila bukan DOI."""
+    if not value:
+        return None
+    v = value.strip()
+    low = v.lower()
+    for p in _DOI_PREFIXES:
+        if low.startswith(p):
+            v = v[len(p) :]
+            break
+    v = v.strip().rstrip(".").lower()
+    return v if _DOI_RE.match(v) else None
+
+
+def normalize_title(value: str | None) -> str:
+    """Untuk pencocokan, bukan tampilan: NFKC, casefold, tanpa tanda baca/HTML, spasi tunggal."""
+    if not value:
+        return ""
+    t = unicodedata.normalize("NFKC", html.unescape(_TAG_RE.sub(" ", value))).casefold()
+    t = _NON_ALNUM_RE.sub(" ", t)
+    return _WS_RE.sub(" ", t).strip()
+
+
+def strip_markup(value: str | None) -> str | None:
+    """Abstrak JATS/HTML → teks polos."""
+    if not value:
+        return None
+    t = html.unescape(_TAG_RE.sub(" ", value))
+    t = _WS_RE.sub(" ", t).strip()
+    return t or None
+
+
+def reconstruct_inverted_abstract(index: Mapping[str, Sequence[int]] | None) -> str | None:
+    """OpenAlex `abstract_inverted_index` → teks."""
+    if not index:
+        return None
+    positions: dict[int, str] = {}
+    for word, idxs in index.items():
+        for i in idxs:
+            positions[int(i)] = word
+    if not positions:
+        return None
+    return " ".join(positions[i] for i in sorted(positions))
+
+
+class Author(BaseModel):
+    name: str
+    given: str | None = None
+    family: str | None = None
+    orcid: str | None = None
+
+
+class CitationCount(BaseModel):
+    """Selalu per provider + waktu; TIDAK pernah dijumlahkan lintas provider."""
+
+    provider: str
+    count: int
+    retrieved_at: str
+
+
+class Identifiers(BaseModel):
+    doi: str | None = None
+    pmid: str | None = None
+    pmcid: str | None = None
+    openalex: str | None = None
+    s2: str | None = None
+    scopus_eid: str | None = None
+    arxiv: str | None = None
+
+
+class Publication(BaseModel):
+    provider: str
+    provider_record_id: str | None = None
+    title: str | None = None
+    authors: list[Author] = Field(default_factory=list)
+    year: int | None = None
+    venue: str | None = None
+    publisher: str | None = None
+    issn: list[str] = Field(default_factory=list)
+    document_type: str | None = None
+    language: str | None = None
+    abstract: str | None = None
+    identifiers: Identifiers = Field(default_factory=Identifiers)
+    is_open_access: bool | None = None
+    oa_url: str | None = None
+    citation_count: CitationCount | None = None
+    source_url: str | None = None
+    retrieved_at: str = Field(default_factory=utcnow_iso)
+    access_note: str | None = None  # mis. "Scopus non-subscriber view"
+
+    @property
+    def normalized_title(self) -> str:
+        return normalize_title(self.title)
+
+
+class SearchQuery(BaseModel):
+    """Query terstruktur Phase 2. Phase 3 menambah AST boolean + translator lintas provider."""
+
+    keywords: str | None = None
+    title: str | None = None
+    author: str | None = None
+    doi: str | None = None
+    year_from: int | None = Field(default=None, ge=1500, le=2100)
+    year_to: int | None = Field(default=None, ge=1500, le=2100)
+    max_results: int = Field(default=50, ge=1, le=1000)
+
+    def is_empty(self) -> bool:
+        return not any([self.keywords, self.title, self.author, self.doi])
+
+
+class ProviderSearchResult(BaseModel):
+    provider: str
+    items: list[Publication]
+    total: int | None = None  # jumlah hit menurut provider (bila tersedia)
+    warnings: list[str] = Field(default_factory=list)
+    translated_query: dict[str, Any] = Field(default_factory=dict)  # untuk reproducibility (tanpa secret)
+
+
+def year_from_parts(parts: Any) -> int | None:
+    """Crossref date-parts [[2015, 5, 27]] → 2015."""
+    try:
+        y = int(parts[0][0])
+    except (TypeError, IndexError, ValueError):
+        return None
+    return y if 1500 <= y <= 2100 else None
+
+
+def year_from_text(value: str | None) -> int | None:
+    if not value:
+        return None
+    m = re.search(r"\b(1[5-9]\d\d|20\d\d|2100)\b", value)
+    return int(m.group(1)) if m else None

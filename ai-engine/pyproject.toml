@@ -15,6 +15,10 @@ dependencies = [
     # Dependensi turunan FastAPI 0.165: opentelemetry-api 1.46 mengubah get_logger()
     # menjadi keyword-only sehingga FastAPI gagal per-request. Pin sampai upstream diperbaiki.
     "opentelemetry-api>=1.44,<1.46",
+    "defusedxml>=0.7",
+    "bibtexparser>=1.4,<2",
+    "rispy>=0.9",
+    "email-validator>=2.2",
 ]
 
 [project.optional-dependencies]
@@ -44,6 +48,7 @@ dev = [
     "mypy>=1.13",
     "pip-audit>=2.7",
     "types-psutil",
+    "types-defusedxml>=0.7.0.20260504",
 ]
 
 [build-system]
@@ -55,7 +60,9 @@ packages = ["app"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q -m 'not live'"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 markers = [
     "live: memanggil API eksternal nyata (butuh kredensial; dijalankan terjadwal)",
     "ml: butuh ML pack (torch/faiss/transformers)",
@@ -70,7 +77,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
 ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S", "ASYNC"]
+"tests/**" = ["S", "ASYNC", "E501", "PLC0415"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -79,7 +86,8 @@ packages = ["app"]
 
 [[tool.mypy.overrides]]
 # Paket ML/parser bersifat opsional (extras) dan tanpa stub tipe.
-module = ["torch", "torch.*", "faiss", "numpy", "transformers", "sentence_transformers", "pdfminer", "pypdfium2", "docx"]
+module = ["torch", "torch.*", "faiss", "numpy", "transformers", "sentence_transformers", "pdfminer", "pypdfium2", "docx",
+          "bibtexparser", "bibtexparser.*", "rispy"]
 ignore_missing_imports = true
 
 [tool.uv]

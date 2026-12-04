@@ -1,17 +1,19 @@
 """Kontrak provider akademik (docs/13 §2).
 
-Phase 1: hanya interface. Implementasi provider nyata (Crossref, OpenAlex,
-PubMed, Semantic Scholar, Scopus) dibuat di Phase 2 dan diverifikasi dengan
-live test — tidak ada respons tiruan di jalur produksi.
+Setiap provider mendeklarasikan capability; memanggil operasi yang tidak didukung
+menghasilkan CapabilityNotSupportedError (→ QUERY_UNSUPPORTED), bukan hasil kosong diam-diam.
 """
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
+
+if TYPE_CHECKING:
+    from app.academic_retrieval.metadata_normalizer import ProviderSearchResult, Publication, SearchQuery
 
 
 class ProviderCapability(StrEnum):
@@ -44,24 +46,26 @@ class ProviderStatus(StrEnum):
 
 
 AccessMode = Literal["api", "manual_import", "extension"]
+ReferenceCategory = Literal["A", "B", "C", "D"]
 
 
 class CapabilityNotSupportedError(Exception):
-    """Dilempar bila operasi tidak ada di capability provider (→ QUERY_UNSUPPORTED)."""
+    """Operasi tidak ada di capability provider (→ QUERY_UNSUPPORTED)."""
 
 
-@dataclass(frozen=True, slots=True)
-class RequestContext:
-    request_id: str
-    credentials: Mapping[str, str] = field(default_factory=dict)  # di memori saja
+@dataclass(slots=True)
+class ProviderCredentials:
+    """Disimpan di memori engine saja; diisi Desktop dari OS secure storage."""
+
+    api_key: str | None = None
+    insttoken: str | None = None
     contact_email: str | None = None
 
-
-@dataclass(frozen=True, slots=True)
-class RawRecord:
-    provider_id: str
-    payload: Mapping[str, Any]
-    retrieved_at: str  # ISO-8601 UTC
+    def __repr__(self) -> str:  # jangan pernah bocorkan secret ke log
+        return (
+            f"ProviderCredentials(api_key={'***' if self.api_key else None}, "
+            f"insttoken={'***' if self.insttoken else None}, contact_email={self.contact_email!r})"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,26 +74,62 @@ class ConnectionResult:
     latency_ms: int | None
     detail: str
     quota: Mapping[str, Any] | None = None
+    access_level: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "status": self.status.value,
+            "latency_ms": self.latency_ms,
+            "detail": self.detail,
+            "quota": dict(self.quota) if self.quota else None,
+            "access_level": self.access_level,
+        }
+
+
+@dataclass
+class ProviderInfo:
+    id: str
+    display_name: str
+    reference_category: ReferenceCategory
+    access_mode: AccessMode
+    capabilities: frozenset[ProviderCapability]
+    requires_api_key: bool
+    homepage: str
+    key_signup_url: str | None = None
+    notes: list[str] = field(default_factory=list)
 
 
 class BaseAcademicProvider(ABC):
-    id: str
-    display_name: str
-    reference_category: Literal["A", "B", "C", "D"]  # kategori ala Publish or Perish
-    access_mode: AccessMode
-    capabilities: frozenset[ProviderCapability]
+    info: ProviderInfo
+
+    def __init__(self) -> None:
+        self.credentials = ProviderCredentials()
+        self.last_status: ProviderStatus = (
+            ProviderStatus.NOT_CONFIGURED if self.info.requires_api_key else ProviderStatus.AVAILABLE
+        )
+        self.last_error: str | None = None
+
+    @property
+    def id(self) -> str:
+        return self.info.id
 
     def require(self, capability: ProviderCapability) -> None:
-        if capability not in self.capabilities:
+        if capability not in self.info.capabilities:
             raise CapabilityNotSupportedError(f"{self.id} does not support {capability.value}")
 
-    @abstractmethod
-    def search(self, query: Mapping[str, Any], limit: int, ctx: RequestContext) -> AsyncIterator[RawRecord]:
-        """Kueri yang sudah diterjemahkan untuk provider ini."""
-
-    async def get_by_doi(self, dois: list[str], ctx: RequestContext) -> list[RawRecord]:
-        self.require(ProviderCapability.BY_DOI)
-        raise NotImplementedError
+    def set_credentials(self, creds: ProviderCredentials) -> None:
+        self.credentials = creds
+        if self.info.requires_api_key:
+            self.last_status = ProviderStatus.AVAILABLE if creds.api_key else ProviderStatus.NOT_CONFIGURED
 
     @abstractmethod
-    async def test_connection(self, ctx: RequestContext) -> ConnectionResult: ...
+    async def search(self, query: SearchQuery) -> ProviderSearchResult: ...
+
+    @abstractmethod
+    async def get_by_doi(self, dois: list[str]) -> dict[str, Publication | None]: ...
+
+    @abstractmethod
+    async def test_connection(self) -> ConnectionResult: ...
+
+    async def aclose(self) -> None:  # noqa: B027 — opsional untuk subclass
+        """Tutup resource jaringan."""

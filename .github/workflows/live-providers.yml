@@ -1,0 +1,42 @@
+name: live-providers
+
+# Live test terhadap API akademik asli (Crossref, OpenAlex, PubMed, Semantic Scholar, Scopus).
+# Secret opsional (Settings → Secrets and variables → Actions):
+#   CITENALAR_CONTACT_EMAIL, OPENALEX_API_KEY, NCBI_API_KEY, S2_API_KEY, ELSEVIER_API_KEY, ELSEVIER_INSTTOKEN
+# Provider yang butuh key di-skip (bukan lulus) bila secret belum diisi.
+on:
+  push:
+    branches: [main]
+    paths: ["ai-engine/app/academic_retrieval/**", "ai-engine/tests/live/**", ".github/workflows/live-providers.yml"]
+  schedule:
+    - cron: "17 2 * * 1" # Senin 09:17 WIB
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-providers
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai-engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - name: Live provider tests
+        env:
+          CITENALAR_CONTACT_EMAIL: ${{ secrets.CITENALAR_CONTACT_EMAIL }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+          S2_API_KEY: ${{ secrets.S2_API_KEY }}
+          ELSEVIER_API_KEY: ${{ secrets.ELSEVIER_API_KEY }}
+          ELSEVIER_INSTTOKEN: ${{ secrets.ELSEVIER_INSTTOKEN }}
+        run: uv run pytest -m live -o addopts="" -rs -v tests/live

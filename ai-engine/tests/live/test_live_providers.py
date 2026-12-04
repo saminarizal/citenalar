@@ -1,0 +1,139 @@
+"""LIVE tests terhadap API asli (`pytest -m live`). Dijalankan di CI (.github/workflows/live-providers.yml).
+
+Kredensial dibaca dari environment (GitHub Secrets) dan tidak pernah dicetak:
+  CITENALAR_CONTACT_EMAIL, OPENALEX_API_KEY, NCBI_API_KEY, S2_API_KEY, ELSEVIER_API_KEY, ELSEVIER_INSTTOKEN
+Provider yang butuh key di-SKIP (bukan lulus) bila key tidak tersedia.
+Referensi uji: Deep learning (LeCun, Bengio, Hinton), Nature 2015, DOI 10.1038/nature14539, PMID 26017442.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import AsyncIterator
+
+import pytest
+
+from app.academic_retrieval.errors import ProviderError
+from app.academic_retrieval.metadata_normalizer import SearchQuery
+from app.academic_retrieval.providers._http_base import HttpProvider
+from app.academic_retrieval.providers.base_provider import ProviderCredentials, ProviderStatus
+from app.academic_retrieval.providers.crossref_provider import CrossrefProvider
+from app.academic_retrieval.providers.openalex_provider import OpenAlexProvider
+from app.academic_retrieval.providers.pubmed_provider import PubMedProvider
+from app.academic_retrieval.providers.scopus_provider import ScopusProvider
+from app.academic_retrieval.providers.semantic_scholar_provider import SemanticScholarProvider
+
+pytestmark = pytest.mark.live
+
+DOI = "10.1038/nature14539"
+MISSING_DOI = "10.1234/citenalar-live-test-does-not-exist-0001"
+EMAIL = os.environ.get("CITENALAR_CONTACT_EMAIL") or None
+
+
+def env(name: str) -> str | None:
+    v = os.environ.get(name, "").strip()
+    return v or None
+
+
+async def _make(
+    cls: type[HttpProvider], key_env: str | None = None, required: bool = False, inst_env: str | None = None
+) -> HttpProvider:
+    key = env(key_env) if key_env else None
+    if required and not key:
+        pytest.skip(f"{key_env} tidak tersedia — {cls.__name__} tidak diuji (BUKAN lulus)")
+    p = cls()
+    p.set_credentials(
+        ProviderCredentials(api_key=key, insttoken=env(inst_env) if inst_env else None, contact_email=EMAIL)
+    )
+    return p
+
+
+@pytest.fixture
+async def crossref() -> AsyncIterator[HttpProvider]:
+    p = await _make(CrossrefProvider)
+    yield p
+    await p.aclose()
+
+
+async def test_crossref_live(crossref: HttpProvider) -> None:
+    conn = await crossref.test_connection()
+    assert conn.status is ProviderStatus.CONNECTED
+    found = await crossref.get_by_doi([DOI, MISSING_DOI])
+    pub = found[DOI]
+    assert pub is not None and pub.title == "Deep learning" and pub.year == 2015 and pub.venue == "Nature"
+    assert found[MISSING_DOI] is None
+    res = await crossref.search(
+        SearchQuery(title="Deep learning", author="LeCun", year_from=2015, year_to=2015, max_results=5)
+    )
+    assert any(p.identifiers.doi == DOI for p in res.items)
+
+
+async def test_openalex_live() -> None:
+    p = await _make(OpenAlexProvider, "OPENALEX_API_KEY", required=True)
+    try:
+        conn = await p.test_connection()
+        assert conn.status is ProviderStatus.CONNECTED
+        found = await p.get_by_doi([DOI, MISSING_DOI])
+        pub = found[DOI]
+        assert pub is not None and pub.year == 2015 and pub.citation_count is not None
+        assert found[MISSING_DOI] is None
+        res = await p.search(
+            SearchQuery(keywords="deep learning", year_from=2015, year_to=2015, max_results=5)
+        )
+        assert res.items and res.total
+    finally:
+        await p.aclose()
+
+
+async def test_pubmed_live() -> None:
+    p = await _make(PubMedProvider, "NCBI_API_KEY")
+    try:
+        conn = await p.test_connection()
+        assert conn.status is ProviderStatus.CONNECTED
+        found = await p.get_by_doi([DOI])
+        pub = found[DOI]
+        assert pub is not None and pub.identifiers.pmid == "26017442" and pub.abstract
+        res = await p.search(
+            SearchQuery(keywords="citation errors", year_from=2020, year_to=2024, max_results=5)
+        )
+        assert len(res.items) == 5 and res.total and res.total > 5
+    finally:
+        await p.aclose()
+
+
+async def test_semantic_scholar_live() -> None:
+    p = await _make(SemanticScholarProvider, "S2_API_KEY")
+    try:
+        try:
+            conn = await p.test_connection()
+        except ProviderError as err:
+            if err.status is ProviderStatus.RATE_LIMITED and not env("S2_API_KEY"):
+                pytest.skip(
+                    "Pool anonim Semantic Scholar sedang di-throttle (429) — tidak diuji (BUKAN lulus)"
+                )
+            raise
+        assert conn.status is ProviderStatus.CONNECTED
+        found = await p.get_by_doi([DOI, MISSING_DOI])
+        assert found[DOI] is not None and found[DOI].year == 2015  # type: ignore[union-attr]
+        assert found[MISSING_DOI] is None
+    finally:
+        await p.aclose()
+
+
+async def test_scopus_live() -> None:
+    p = await _make(ScopusProvider, "ELSEVIER_API_KEY", required=True, inst_env="ELSEVIER_INSTTOKEN")
+    try:
+        try:
+            conn = await p.test_connection()
+        except ProviderError as err:
+            # Hasil yang sah & informatif dari runner CI (di luar jaringan kampus): catat dan laporkan.
+            assert err.status in {
+                ProviderStatus.SUBSCRIPTION_REQUIRED,
+                ProviderStatus.AUTHENTICATION_REQUIRED,
+            }
+            pytest.skip(f"Scopus: {err.status.value} dari runner CI — {err.message[:120]}")
+        assert conn.status is ProviderStatus.CONNECTED
+        found = await p.get_by_doi([DOI])
+        assert found[DOI] is not None
+    finally:
+        await p.aclose()
