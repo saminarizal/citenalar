@@ -110,9 +110,33 @@ async def test_semantic_scholar_live() -> None:
         # Itu bukan kegagalan CiteNalar, tapi juga bukan bukti lulus. Dengan key, 429 = gagal.
         if err.status is ProviderStatus.RATE_LIMITED and not env("S2_API_KEY"):
             pytest.skip("Pool anonim Semantic Scholar sedang di-throttle (429) — tidak diuji (BUKAN lulus)")
+        await _s2_diagnostics(p)
         raise
     finally:
         await p.aclose()
+
+
+async def _s2_diagnostics(p: HttpProvider) -> None:
+    """Cetak jejak request (URL tanpa secret) + header balasan S2 untuk mendiagnosis 429. Key tidak dicetak."""
+    import asyncio
+
+    import httpx
+
+    print("--- S2 request log (waktu UTC, status, percobaan, latensi) ---")
+    for r in p.http._log.recent(50):
+        print(f"{r.at}  {r.status}  attempt={r.attempt}  {r.latency_ms}ms  {r.method} {r.url}")
+    key = env("S2_API_KEY")
+    url = "https://api.semanticscholar.org/graph/v1/paper/search"
+    async with httpx.AsyncClient(timeout=20) as c:
+        for label, headers in (("dengan key", {"x-api-key": key or ""}), ("tanpa key", {})):
+            await asyncio.sleep(3)
+            r = await c.get(url, params={"query": "citation", "limit": 1, "fields": "title"}, headers=headers)
+            shown = {
+                k: v for k, v in r.headers.items() if k.lower().startswith(("x-", "retry", "via", "date"))
+            }
+            print(f"--- probe {label}: HTTP {r.status_code} {r.text[:160]!r} headers={shown}")
+    raw = os.environ.get("S2_API_KEY", "")
+    print(f"--- panjang key: {len(raw.strip())} karakter; spasi/baris baru di tepi: {raw != raw.strip()}")
 
 
 async def _s2_checks(p: HttpProvider) -> None:
