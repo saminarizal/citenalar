@@ -5,6 +5,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 ## [Unreleased]
 
 ### Added
+- Phase 5: Desktop — halaman Proyek, Dokumen (impor PDF/DOCX/TXT/MD ke folder data engine, dedup sha256), Verifikasi 5 langkah (ekstraksi → tinjau pemetaan & koreksi referensi → konfigurasi metode/sumber → job dengan progres & batal → hasil + panel bukti), Riwayat verifikasi (bukti ditinjau ulang offline), ekspor laporan HTML/CSV/JSON, halaman Model AI; dashboard dengan angka nyata; engine: job `/v1/verify`, laporan, hapus model; migrasi app.db v3.
 - Phase 0: dokumentasi perencanaan (SRS, arsitektur, 10 ADR, rencana riset) di `docs/`.
 - Phase 4: Core AI Engine — parsing PDF/DOCX/TXT/MD, ekstraksi sitasi & daftar pustaka, verifikasi metadata multi-sumber dengan indikator fabrikasi, decision engine dengan abstensi, penjelasan template, manajemen model (revision dipin), similarity semantik, retrieval hibrida BM25+dense+RRF, NLI DeBERTa, pipeline M1/M2/M3/M6/M7, Experiment Lab (snapshot, tuning di val, metrik + CI, McNemar/Holm, adaptor SciFact); CLI `app.cli` dan `app.lab`.
 - Phase 3: pencarian terpadu multi-sumber — translator query boolean per provider dengan peringatan degradasi, orkestrator paralel (status per sumber, hasil parsial, batal, batas waktu), deduplikasi dengan provenance dan penanda kemungkinan duplikat, cache engine.db, riwayat pencarian di app.db, bibliometrik dasar (h/g/i10) dari satu sumber sitasi; halaman Pencarian dan Riwayat.
@@ -12,5 +13,6 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 - Phase 1: struktur monorepo, lisensi Apache-2.0, skeleton AI Engine (FastAPI, handshake + token loopback), solution .NET 10 (Clean Architecture + MAUI Blazor Hybrid + MudBlazor), skeleton website Astro, design tokens, workflow CI.
 
 ### Changed
+- Navigasi Desktop dikelompokkan (Temukan, Workspace, Verifikasi, Sistem); warna status di laporan HTML mengikuti design tokens.
 - Halaman "Pencarian (pratinjau)" diganti halaman Pencarian terpadu; logging engine memakai LoggerMessage; versi paket .NET dikunci dengan packages.lock.json.
 - Nama produk: VeriCite → **CiteNalar** (ADR-0009).

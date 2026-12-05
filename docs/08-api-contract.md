@@ -103,6 +103,10 @@ Item hasil:
 
 **Implementasi Phase 5a:** `POST /v1/verify` menerima `{claims:[{citation_id, claim, context?, marker?, reference_id, reference{raw?,doi?,title?,authors[],year?,venue?}, evidence_texts?}], config (PipelineConfig), reference_concurrency, document_name}` — daftar klaim final dari Desktop setelah pengguna meninjau pemetaan. Metadata diverifikasi sekali per `reference_id`. Model yang dibutuhkan metode diperiksa sebelum job dimulai (409 `MODEL_NOT_INSTALLED`). Cancel lewat `DELETE /v1/jobs/{job_id}` (hasil yang sudah selesai dipertahankan). Isi dokumen tidak dikirim ke provider; hanya DOI/judul/penulis referensi.
 
+**Pemakaian Desktop (Phase 5b):** halaman Verifikasi mengirim `{path: "documents/<sha256>.<ext>"}` ke `/v1/documents/parse`, menampilkan pemetaan untuk ditinjau (referensi ambigu/tidak cocok tidak ikut sampai dipilih pengguna; DOI/judul dapat dikoreksi), lalu mengirim `POST /v1/verify`. Status di-poll tiap ±0,8 dtk; setelah selesai semua hasil diambil (paging 500) dan disimpan ke `verification_results.result_json`. Laporan diambil dari `/report` dan disimpan di `<data>/exports/`.
+
+Rancangan awal (Phase 0) — dipertahankan sebagai acuan; bentuk aktual mengikuti paragraf Implementasi Phase 5a di atas:
+
 Request `POST /v1/verify`:
 ```json
 {
@@ -149,9 +153,9 @@ Hasil per sitasi (selaras `verification_results`):
 | GET | `/v1/models` | `ml_available` + registry (repo, lisensi, revision dipin, ukuran) + status terpasang/mengunduh/error |
 | POST | `/v1/models/{id}/download` | 202; unduh di latar belakang dari Hugging Face pada revision yang dipin; manifest mencatat commit + sha256 per file |
 | POST | `/v1/models/{id}/verify` | Bandingkan sha256 file terpasang dengan manifest |
-| GET | `/v1/models` | Registry + status instalasi + kompatibilitas |
-| POST | `/v1/models/{id}/install` | Job unduh (progress SSE), verifikasi SHA-256 |
-| DELETE | `/v1/models/{id}` | Hapus |
+| DELETE | `/v1/models/{id}` | Hapus folder model terpasang (`{model_id, removed}`) |
+
+Desain awal `POST /v1/models/{id}/install` dengan progress SSE diganti `download` + polling `GET /v1/models` (Phase 4–5), konsisten dengan job pencarian dan verifikasi.
 
 ### Lab (Research)
 | Method | Path | Deskripsi |

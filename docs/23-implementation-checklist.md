@@ -45,10 +45,14 @@
 - [x] Parsing & extraction · Metadata verification · Semantic · Hybrid retrieval · NLI · Decision engine · Template explanation · Lab runner (2026-12-05)
 - [x] Model asli lulus di Windows & macOS CI (revision dipin) · vertical slice M-A lulus live
 - [ ] Gate "M1/M2/M3/M6/M7 pada dev set": runner siap; dev set DS-SUPPORT belum ada (D8/riset). Pembanding eksternal: workflow `lab-scifact` (manual)
-- [ ] Full-text OA · job verifikasi dokumen · kalibrasi · M4/M5 · RAG explanation
+- [x] Job verifikasi dokumen (`/v1/verify`, Phase 5a)
+- [ ] Full-text OA · kalibrasi · M4/M5 · RAG explanation
 
 ## Phase 5 — Desktop
-- [ ] Layout & tema · Dashboard · Search UI · Workspace · Verification UI · Evidence Explorer · Reports · Settings · Model mgmt · i18n · a11y audit
+- [x] Layout & tema (navigasi berkelompok, indikator proyek) · Dashboard (angka nyata + empty state) · Search UI (Phase 3)
+- [x] Workspace: proyek, impor dokumen (dedup sha256, batas 50 MB), hapus aman · Verification UI 5 langkah · Evidence panel 13 bagian · Riwayat verifikasi offline · Ekspor HTML/CSV/JSON · Model AI (unduh/cek integritas/hapus)
+- [x] Build & tes CI Windows/macOS/Linux (2026-12-05) — termasuk tes integrasi .NET↔engine parse + job verifikasi
+- [ ] Uji interaktif di T470 (Windows) dan Mac · i18n `.resx` (UI masih bahasa Indonesia) · audit a11y (keyboard/kontras/screen reader) · Settings umum (folder data, backup) · Evidence Explorer lintas job
 
 ## Phase 6 — Research
 - [ ] SLR + PRISMA 2020 · Research gap & novelty disetujui · Guideline + pilot κ · Dataset v1.0 · Baseline · Ablation · Provider eval · Error analysis

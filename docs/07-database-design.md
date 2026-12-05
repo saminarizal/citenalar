@@ -202,6 +202,7 @@ CREATE TABLE search_history (
   started_at TEXT NOT NULL, finished_at TEXT
 );
 
+-- Implementasi Phase 5 (migrasi v3) menyederhanakan desain ini; lihat catatan "Deviasi Phase 5" di §5.
 CREATE TABLE verification_jobs (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES research_projects(id) ON DELETE CASCADE,
@@ -349,3 +350,16 @@ CREATE TABLE experiment_results (
 - **Retensi:** cache metadata TTL default 7 hari (bisa diatur); log 90 hari; hasil verifikasi & dokumen disimpan sampai dihapus pengguna.
 - **Penghapusan data:** "Hapus proyek" menghapus dokumen, hasil, evidence turunan, dan vektor terkait (re-build FAISS index atau tombstone).
 - **Secret:** tidak ada kolom berisi nilai API key; hanya `secret_ref`.
+
+### Deviasi Phase 5 (migrasi v3, `AppDatabase.cs`)
+
+Yang diimplementasikan untuk alur verifikasi Desktop berbeda dari DDL target di §3, dengan alasan:
+
+| Tabel | Implementasi | Alasan |
+|---|---|---|
+| `documents` | `format` (pdf/docx/txt/md) menggantikan `mime_type`; tanpa `language`, `parse_status`, `parser_version` | Parsing dilakukan engine pada saat verifikasi dan tidak disimpan; versi parser tercatat di hasil job. Berkas disimpan di `<engine data>/documents/<sha256>.<ext>`; dihapus dari disk hanya bila tidak dipakai proyek lain. |
+| `verification_jobs` | Tambah `engine_job_id`, `method`, `total`, `done`, `counts_json`, `models_json`; `progress` diganti `done/total` | Riwayat menampilkan ringkasan tanpa memuat hasil; model `repo@commit` tercatat untuk reprodusibilitas. |
+| `verification_results` | `result_json` (ItemResult lengkap dari engine) menggantikan kolom terpisah existence/metadata/nli/evidence; `citation_id` berupa ID sitasi engine (bukan FK `citations`); status `error` ditambahkan | Tabel `citations`/`references`/`scientific_claims` belum dibuat (hasil ekstraksi tidak dipersist), sehingga FK belum mungkin. Bukti, temuan, dan penjelasan tetap dapat ditinjau ulang offline dari `result_json`. `error` membedakan kegagalan teknis per item dari keputusan verifikasi. |
+| `hallucination_findings`, `verification_reports` | Belum dibuat | Temuan ada di `result_json.result.decision.findings`; laporan dibuat ulang dari engine saat ekspor. |
+
+Kolom terpisah dan tabel normalisasi akan ditambah bila Phase 6 membutuhkan query lintas hasil (mis. analisis galat per temuan).
