@@ -253,3 +253,48 @@ async def test_scopus_phase3_translation_live() -> None:
         assert any(x.identifiers.doi == DOI for x in by_pmid.items)
     finally:
         await p.aclose()
+
+
+async def test_reference_verification_live() -> None:
+    """Vertical slice M-A dengan API asli: paper nyata ditemukan; referensi rekaan → ≥2 indikator."""
+    from app.academic_retrieval.registry import ProviderRegistry
+    from app.decision_engine import decide
+    from app.metadata_verification import MetadataVerifier, ReferenceInput
+
+    reg = ProviderRegistry()
+    reg.set_contact_email(EMAIL)
+    for pid, key in (("openalex", "OPENALEX_API_KEY"), ("s2", "S2_API_KEY"), ("pubmed", "NCBI_API_KEY")):
+        if env(key):
+            reg.set_credentials(pid, env(key), None)
+    providers = ["crossref", "pubmed"] + [
+        p for p, k in (("openalex", "OPENALEX_API_KEY"), ("s2", "S2_API_KEY")) if env(k)
+    ]
+    v = MetadataVerifier(reg)
+    try:
+        real = await v.verify(
+            ReferenceInput(
+                doi=DOI,
+                title="Deep learning",
+                authors=["LeCun", "Bengio", "Hinton"],
+                year=2015,
+                venue="Nature",
+            ),
+            providers,
+        )
+        assert real.existence == "found" and real.severity == "none" and not real.indicators
+        assert decide(real).final_status == "insufficient_evidence"
+
+        fake = await v.verify(
+            ReferenceInput(
+                doi="10.9999/citenalar.fabricated.2031",
+                title="Quantum citation entanglement in medieval spreadsheet ecosystems",
+                authors=["Fakeauthor"],
+                year=2031,
+            ),
+            providers,
+        )
+        assert fake.existence == "not_found"
+        assert {"I1", "I3"} <= {i.code for i in fake.indicators}
+        assert decide(fake).final_status == "suspected_fabricated"
+    finally:
+        await reg.aclose()

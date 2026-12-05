@@ -11,7 +11,7 @@ from app import __version__
 from app.academic_retrieval.cache import SearchCache
 from app.academic_retrieval.orchestrator import SearchOrchestrator
 from app.academic_retrieval.registry import ProviderRegistry
-from app.api.v1 import providers, search, system
+from app.api.v1 import providers, search, system, verification
 from app.config.settings import EngineSettings
 from app.core.security import LocalAuthMiddleware
 
@@ -53,4 +53,5 @@ def create_app(
     app.include_router(system.router)
     app.include_router(providers.router)
     app.include_router(search.router)
+    app.include_router(verification.router)
     return app

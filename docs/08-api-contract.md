@@ -88,7 +88,8 @@ Item hasil:
 | Method | Path | Deskripsi |
 |---|---|---|
 | POST | `/v1/import/bibliographic` | `{path, format: bibtex|ris|csv|json|…}` → records ter-normalisasi |
-| POST | `/v1/documents/parse` | `{path, document_id}` (path harus di dalam data dir) → job: sections, sentences, claims, citations, references, mapping |
+| POST | `/v1/documents/parse` | `{path}` (relatif/di dalam data dir engine; selain itu 400) **atau** `{filename, content_base64}`; `include_sentences?` → sinkron: `document` (bagian, peringatan, parser) + `extraction` (gaya sitasi, citations + status pemetaan `mapped/ambiguous/unmatched`, references terparse, claims dengan konteks, statistik). Implementasi Phase 4a. |
+| POST | `/v1/verify/reference` | `{reference: {raw?, doi?, title?, authors[], year?, venue?}, providers?, lang?}` → `metadata` (existence `found/not_found/unknown`, coverage, field checks, severity, indikator I1–I3/I6, attempt per provider) + `decision` (aturan 14 §5, `rules_fired`, `calibrated=false`) + `explanation` (template). Implementasi Phase 4a. |
 
 ### Verification (HCV-RAG)
 | Method | Path | Deskripsi |
