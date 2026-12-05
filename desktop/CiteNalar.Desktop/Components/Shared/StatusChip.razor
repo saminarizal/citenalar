@@ -1,11 +1,21 @@
-@* Status verifikasi: selalu ikon + teks + warna (docs/09 §5). Status netral tidak berwarna merah. *@
-<span class="cn-status" style="--cn-s:@Css" title="@Hint" role="status">
-    <MudIcon Icon="@Icon" Size="Size.Small" Style="color:var(--cn-s)" />
-    <span>@Label</span>
+@* CitationStatusBadge (docs/27 §5): selalu ikon + teks + warna (docs/09 §5). Status abstain berwarna abu-abu
+   karena bukan tuduhan. Warna mengikuti tema lewat --cn-st-* (app.css). *@
+<span class="cn-badge @(Plain ? "cn-badge--plain" : "") @(Strong ? "cn-badge--strong" : "")" style="--cn-s:@CssVar(Status)" title="@HintOf(Status)">
+    <MudIcon Icon="@IconOf(Status)" Size="Size.Small" Class="cn-badge__icon" aria-hidden="true" />
+    <span>@LabelOf(Status)</span>
+    @if (Count is { } n)
+    {
+        <span class="cn-badge__count cn-num">@n</span>
+    }
 </span>
 
 @code {
     [Parameter, EditorRequired] public string Status { get; set; } = "";
+    /// <summary>Tanpa latar — untuk dipakai di dalam kalimat atau tabel padat.</summary>
+    [Parameter] public bool Plain { get; set; }
+    /// <summary>Lebih menonjol — untuk vonis utama di panel hasil.</summary>
+    [Parameter] public bool Strong { get; set; }
+    [Parameter] public int? Count { get; set; }
 
     public static string LabelOf(string s) => s switch
     {
@@ -27,33 +37,40 @@
         "irrelevant_citation", "suspected_fabricated", "unverified", "insufficient_evidence",
     ];
 
-    private string Label => LabelOf(Status);
+    /// <summary>Status yang meminta tindakan pengguna (bukan abstain, bukan didukung).</summary>
+    public static readonly string[] NeedsReview =
+        ["unsupported", "contradictory", "invalid_metadata", "irrelevant_citation", "suspected_fabricated"];
 
-    private string Css => Status switch
+    public static string CssVar(string s) => s switch
     {
-        "supported" => "var(--cn-status-supported-light)",
-        "unsupported" => "var(--cn-status-unsupported)",
-        "contradictory" => "var(--cn-status-contradictory)",
-        "invalid_metadata" => "var(--cn-status-metadata)",
-        "irrelevant_citation" => "var(--cn-status-irrelevant)",
-        "suspected_fabricated" => "var(--cn-status-fabricated)",
-        _ => "var(--cn-status-neutral)",
+        "supported" => "var(--cn-st-supported)",
+        "unsupported" => "var(--cn-st-unsupported)",
+        "contradictory" => "var(--cn-st-contradictory)",
+        "invalid_metadata" => "var(--cn-st-metadata)",
+        "irrelevant_citation" => "var(--cn-st-irrelevant)",
+        "suspected_fabricated" => "var(--cn-st-fabricated)",
+        "unverified" => "var(--cn-st-unverified)",
+        "insufficient_evidence" => "var(--cn-st-insufficient)",
+        _ => "var(--cn-st-error)",
     };
 
-    private string Icon => Status switch
+    /// <summary>Warna isi grafik (bukan teks).</summary>
+    public static string FillVar(string s) => s == "insufficient_evidence" ? "var(--cn-st-insufficient-fill)" : CssVar(s);
+
+    public static string IconOf(string s) => s switch
     {
-        "supported" => Icons.Material.Filled.CheckCircle,
-        "unsupported" => Icons.Material.Filled.RemoveCircle,
-        "contradictory" => Icons.Material.Filled.Cancel,
-        "invalid_metadata" => Icons.Material.Filled.Label,
-        "irrelevant_citation" => Icons.Material.Filled.LinkOff,
-        "suspected_fabricated" => Icons.Material.Filled.Warning,
-        "unverified" => Icons.Material.Filled.HelpOutline,
-        "insufficient_evidence" => Icons.Material.Filled.Help,
-        _ => Icons.Material.Filled.ErrorOutline,
+        "supported" => Icons.Material.Rounded.CheckCircle,
+        "unsupported" => Icons.Material.Rounded.RemoveCircle,
+        "contradictory" => Icons.Material.Rounded.Cancel,
+        "invalid_metadata" => Icons.Material.Rounded.LabelOff,
+        "irrelevant_citation" => Icons.Material.Rounded.LinkOff,
+        "suspected_fabricated" => Icons.Material.Rounded.GppMaybe,
+        "unverified" => Icons.Material.Rounded.HelpOutline,
+        "insufficient_evidence" => Icons.Material.Rounded.HourglassEmpty,
+        _ => Icons.Material.Rounded.ErrorOutline,
     };
 
-    private string Hint => Status switch
+    public static string HintOf(string s) => s switch
     {
         "supported" => "Bukti mendukung klaim",
         "unsupported" => "Bukti tersedia tetapi tidak mendukung klaim",
@@ -63,6 +80,7 @@
         "suspected_fabricated" => "≥ 2 indikator fabrikasi independen",
         "unverified" => "Tidak dapat diverifikasi (sistem abstain) — bukan tuduhan",
         "insufficient_evidence" => "Publikasi ada, bukti yang dapat diakses tidak cukup — bukan tuduhan",
+        "error" => "Item gagal diproses",
         _ => "",
     };
 }

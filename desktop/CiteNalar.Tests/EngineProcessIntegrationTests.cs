@@ -41,6 +41,10 @@ public class EngineProcessIntegrationTests
         var hw = await client.GetHardwareAsync();
         Assert.True(hw.RamTotalMb > 0);
 
+        var ps = await client.GetProcessStatsAsync();
+        Assert.True(ps.RssMb > 0);
+        Assert.True(ps.Threads >= 1);
+
         await host.StopAsync();
         Assert.Equal(EngineState.Stopped, host.State);
         Assert.Null(host.Connection);

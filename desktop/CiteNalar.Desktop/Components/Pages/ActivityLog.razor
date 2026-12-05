@@ -1,0 +1,58 @@
+@page "/activity"
+@inject DashboardService Dashboard
+
+<PageTitle>Log aktivitas — CiteNalar</PageTitle>
+
+<PageHeader Title="Log aktivitas"
+            Subtitle="Disusun dari stempel waktu proyek, dokumen, job verifikasi, dan pencarian yang tersimpan di perangkat ini. Bukan log teknis engine." />
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-3">Data lokal tidak dapat dibaca: @_error</MudAlert>
+}
+
+<Panel>
+    <div class="cn-filterbar" role="group" aria-label="Saring jenis aktivitas">
+        @foreach (var (kind, label) in Kinds)
+        {
+            <MudChip T="string" Size="Size.Small" Variant="@(_filter == kind ? Variant.Filled : Variant.Outlined)" Color="@(_filter == kind ? Color.Primary : Color.Default)"
+                     OnClick="@(() => _filter = kind)">@label</MudChip>
+        }
+    </div>
+    @if (_events is null)
+    {
+        <MudSkeleton Height="32px" /><MudSkeleton Height="32px" /><MudSkeleton Height="32px" />
+    }
+    else if (Filtered.Count == 0)
+    {
+        <EmptyState Icon="@Icons.Material.Rounded.Timeline" Title="Belum ada aktivitas" Text="Buat proyek, impor dokumen, atau jalankan pencarian untuk mulai." />
+    }
+    else
+    {
+        <ActivityTimeline Events="@Filtered" ShowFullDate="true" />
+    }
+</Panel>
+
+@code {
+    private IReadOnlyList<ActivityEvent>? _events;
+    private string? _error;
+    private string _filter = "all";
+
+    private static readonly (string, string)[] Kinds =
+        [("all", "Semua"), ("verify", "Verifikasi"), ("doc", "Dokumen"), ("search", "Pencarian"), ("project", "Proyek")];
+
+    private IReadOnlyList<ActivityEvent> Filtered => (_events ?? []).Where(e => _filter switch
+    {
+        "verify" => e.Kind is ActivityKind.VerificationFinished or ActivityKind.VerificationStarted,
+        "doc" => e.Kind == ActivityKind.DocumentImported,
+        "search" => e.Kind == ActivityKind.SearchRun,
+        "project" => e.Kind == ActivityKind.ProjectCreated,
+        _ => true,
+    }).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _events = await Dashboard.GetActivityAsync(); }
+        catch (Exception ex) { _error = ex.Message; _events = []; }
+    }
+}

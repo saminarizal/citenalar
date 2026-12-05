@@ -1,0 +1,15 @@
+@* EmptyState: keadaan kosong yang mengarahkan ke tindakan — bukan data contoh. *@
+<div class="cn-empty @(Compact ? "cn-empty--compact" : "")">
+    <MudIcon Icon="@Icon" Class="cn-empty__icon" aria-hidden="true" />
+    <p class="cn-empty__title">@Title</p>
+    @if (Text is not null) { <p class="cn-empty__text">@Text</p> }
+    @if (ChildContent is not null) { <div class="cn-empty__actions">@ChildContent</div> }
+</div>
+
+@code {
+    [Parameter] public string Icon { get; set; } = Icons.Material.Rounded.Inbox;
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

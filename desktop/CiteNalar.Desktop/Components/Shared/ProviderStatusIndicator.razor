@@ -1,0 +1,30 @@
+@* ProviderStatusIndicator: status akses sumber akademik (docs/05 §4) dengan titik warna + teks. *@
+<span class="cn-provstatus cn-provstatus--@ToneOf(Status)" title="@LabelOf(Status)">
+    <span class="cn-dot" aria-hidden="true"></span>
+    <span>@LabelOf(Status)</span>
+</span>
+
+@code {
+    [Parameter, EditorRequired] public string Status { get; set; } = "";
+
+    public static string LabelOf(string s) => s switch
+    {
+        "available" => "siap",
+        "connected" => "terhubung",
+        "not_configured" => "belum dikonfigurasi",
+        "authentication_required" => "perlu autentikasi",
+        "rate_limited" => "dibatasi",
+        "subscription_required" => "perlu langganan",
+        "unavailable" => "tidak tersedia",
+        "manual_import_only" => "impor manual",
+        _ => s,
+    };
+
+    public static string ToneOf(string s) => s switch
+    {
+        "available" or "connected" => "ok",
+        "rate_limited" or "authentication_required" or "subscription_required" => "warn",
+        "unavailable" => "error",
+        _ => "muted",
+    };
+}

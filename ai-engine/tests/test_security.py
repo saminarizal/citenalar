@@ -75,3 +75,16 @@ def test_hardware_endpoint(client_and_token: tuple[TestClient, str]) -> None:
 def test_short_token_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         TestClient(create_app(EngineSettings(data_dir=tmp_path), "short", allowed_hosts=[HOST])).get("/")
+
+
+def test_process_stats_reports_this_process(client_and_token: tuple[TestClient, str]) -> None:
+    import os
+
+    client, token = client_and_token
+    h = {"Authorization": f"Bearer {token}"}
+    assert client.get("/v1/system/process").status_code == 401
+    first = client.get("/v1/system/process", headers=h).json()
+    second = client.get("/v1/system/process", headers=h).json()
+    assert first["pid"] == os.getpid()
+    assert first["rss_mb"] > 0 and first["threads"] >= 1
+    assert second["cpu_percent"] is not None and second["cpu_percent"] >= 0

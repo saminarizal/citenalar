@@ -1,0 +1,258 @@
+@* AppHeader (docs/27 §5): breadcrumb, pemicu command palette, pemilih workspace, status koneksi & engine,
+   notifikasi lokal, tema, pengaturan. Semua status dari sumber nyata (MAUI Connectivity, EngineMonitor). *@
+@implements IDisposable
+@inject NavigationManager Nav
+@inject WorkspaceService Workspace
+@inject EngineMonitor Monitor
+@inject NotificationCenter Notifications
+
+<header class="cn-header">
+    <nav class="cn-crumbs" aria-label="Breadcrumb">
+        @if (_page is { } p)
+        {
+            <span class="cn-crumbs__group">@p.Group</span>
+            <MudIcon Icon="@Icons.Material.Rounded.ChevronRight" Size="Size.Small" Class="cn-crumbs__sep" aria-hidden="true" />
+            <span class="cn-crumbs__page" aria-current="page">@p.Title</span>
+        }
+    </nav>
+
+    <button type="button" class="cn-searchtrigger" @onclick="OnOpenPalette" aria-label="Buka command palette (@ShortcutLabel)">
+        <MudIcon Icon="@Icons.Material.Rounded.Search" Size="Size.Small" aria-hidden="true" />
+        <span>Cari halaman, proyek, tindakan…</span>
+        <kbd>@ShortcutLabel</kbd>
+    </button>
+
+    <div class="cn-header__right">
+        <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true">
+            <ActivatorContent>
+                <span class="cn-workspace" title="Workspace aktif" @onclick="() => context.ToggleAsync()">
+                    <MudIcon Icon="@Icons.Material.Rounded.FolderOpen" Size="Size.Small" aria-hidden="true" />
+                    <span class="cn-sr">Workspace aktif:</span>
+                    <span class="cn-workspace__name">@(_projectTitle ?? "Pilih proyek")</span>
+                    <MudIcon Icon="@Icons.Material.Rounded.ExpandMore" Size="Size.Small" aria-hidden="true" />
+                </span>
+            </ActivatorContent>
+            <ChildContent>
+                <MudText Typo="Typo.caption" Class="px-4 pt-2 pb-1 cn-muted">Workspace aktif</MudText>
+                @if (_projects is { Count: 0 })
+                {
+                    <MudText Typo="Typo.body2" Class="px-4 py-2">Belum ada proyek.</MudText>
+                }
+                @foreach (var pr in _projects ?? [])
+                {
+                    <MudMenuItem OnClick="@(() => Workspace.SetActiveProject(pr.Id))" Icon="@(pr.Id == Workspace.ActiveProjectId ? Icons.Material.Rounded.Check : null)">
+                        @pr.Title
+                    </MudMenuItem>
+                }
+                <MudDivider Class="my-1" />
+                <MudMenuItem Href="projects" Icon="@Icons.Material.Rounded.Add">Kelola proyek</MudMenuItem>
+            </ChildContent>
+        </MudMenu>
+
+        <span class="cn-pill cn-pill--@NetTone" role="status" title="@NetHint">
+            <MudIcon Icon="@(NetTone == "ok" ? Icons.Material.Rounded.Wifi : Icons.Material.Rounded.WifiOff)" Size="Size.Small" aria-hidden="true" />
+            <span>@NetLabel</span>
+        </span>
+
+        <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true">
+            <ActivatorContent>
+                <span class="cn-pill cn-pill--@EngineTone cn-pill--button" title="Status AI Engine lokal" @onclick="() => context.ToggleAsync()">
+                    <span class="cn-dot" aria-hidden="true"></span>
+                    <span>@EngineLabel</span>
+                </span>
+            </ActivatorContent>
+            <ChildContent>
+                <div class="px-4 py-2 cn-engine-menu">
+                    <MudText Typo="Typo.subtitle2">AI Engine lokal</MudText>
+                    <MudText Typo="Typo.caption" Class="cn-muted">
+                        @(Monitor.Version is { } v ? $"v{v} · 127.0.0.1" : "versi tidak tersedia")
+                    </MudText>
+                    @if (Monitor.HostError is { } err && Monitor.State == EngineState.Failed)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Error" Class="d-block mt-1">@err</MudText>
+                    }
+                </div>
+                <MudDivider />
+                @if (Monitor.State is EngineState.Running)
+                {
+                    <MudMenuItem Icon="@Icons.Material.Rounded.Refresh" OnClick="@(() => Monitor.RefreshAsync())">Periksa status</MudMenuItem>
+                    <MudMenuItem Icon="@Icons.Material.Rounded.RestartAlt" OnClick="@(() => Monitor.RestartAsync())" Disabled="@Monitor.Busy">Mulai ulang</MudMenuItem>
+                    <MudMenuItem Icon="@Icons.Material.Rounded.Stop" OnClick="@(() => Monitor.StopAsync())" Disabled="@Monitor.Busy">Hentikan</MudMenuItem>
+                }
+                else if (Monitor.State is not EngineState.NotConfigured)
+                {
+                    <MudMenuItem Icon="@Icons.Material.Rounded.PlayArrow" OnClick="@(() => Monitor.StartAsync())" Disabled="@(Monitor.Busy || Monitor.State == EngineState.Starting)">Jalankan</MudMenuItem>
+                }
+                <MudMenuItem Icon="@Icons.Material.Rounded.SpaceDashboard" Href="">Detail di Dashboard</MudMenuItem>
+                <MudMenuItem Icon="@Icons.Material.Rounded.Psychology" Href="settings/models">Model AI</MudMenuItem>
+            </ChildContent>
+        </MudMenu>
+
+        <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true" OpenChanged="OnNotificationsOpen">
+            <ActivatorContent>
+                <span class="cn-iconbtn" title="Notifikasi" @onclick="() => context.ToggleAsync()">
+                    <MudIcon Icon="@(Notifications.Unread > 0 ? Icons.Material.Rounded.Notifications : Icons.Material.Rounded.NotificationsNone)" Size="Size.Small" aria-hidden="true" />
+                    <span class="cn-sr">Notifikasi, @Notifications.Unread belum dibaca</span>
+                    @if (Notifications.Unread > 0)
+                    {
+                        <span class="cn-iconbtn__badge cn-num" aria-hidden="true">@(Notifications.Unread > 9 ? "9+" : Notifications.Unread.ToString(System.Globalization.CultureInfo.InvariantCulture))</span>
+                    }
+                </span>
+            </ActivatorContent>
+            <ChildContent>
+                <div class="cn-notes">
+                    <div class="cn-notes__head">
+                        <MudText Typo="Typo.subtitle2">Notifikasi sesi ini</MudText>
+                        @if (Notifications.Items.Count > 0)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="Notifications.Clear">Hapus semua</MudButton>
+                        }
+                    </div>
+                    @if (Notifications.Items.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2" Class="cn-muted px-4 pb-3">Belum ada. Job verifikasi yang selesai dan masalah engine akan muncul di sini.</MudText>
+                    }
+                    @foreach (var n in Notifications.Items.Take(8))
+                    {
+                        <a class="cn-note cn-note--@n.Kind.ToString().ToLowerInvariant()" href="@(n.Href ?? "")">
+                            <span class="cn-note__title">@n.Title</span>
+                            @if (n.Detail is { } d) { <span class="cn-note__detail">@d</span> }
+                            <span class="cn-note__time cn-num">@n.At.ToLocalTime().ToString("HH:mm")</span>
+                        </a>
+                    }
+                </div>
+            </ChildContent>
+        </MudMenu>
+
+        <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true"
+                 Icon="@(Dark ? Icons.Material.Rounded.DarkMode : Icons.Material.Rounded.LightMode)" Size="Size.Small" AriaLabel="Tema tampilan">
+            <ChildContent>
+                <MudMenuItem Icon="@(Mode == UiPreferences.ThemeMode.System ? Icons.Material.Rounded.Check : null)" OnClick="@(() => OnModeChanged.InvokeAsync(UiPreferences.ThemeMode.System))">Ikuti sistem</MudMenuItem>
+                <MudMenuItem Icon="@(Mode == UiPreferences.ThemeMode.Light ? Icons.Material.Rounded.Check : null)" OnClick="@(() => OnModeChanged.InvokeAsync(UiPreferences.ThemeMode.Light))">Terang</MudMenuItem>
+                <MudMenuItem Icon="@(Mode == UiPreferences.ThemeMode.Dark ? Icons.Material.Rounded.Check : null)" OnClick="@(() => OnModeChanged.InvokeAsync(UiPreferences.ThemeMode.Dark))">Gelap</MudMenuItem>
+            </ChildContent>
+        </MudMenu>
+
+        <MudTooltip Text="Pengaturan">
+            <MudIconButton Icon="@Icons.Material.Rounded.Settings" Size="Size.Small" Href="settings" aria-label="Pengaturan" />
+        </MudTooltip>
+    </div>
+</header>
+
+@code {
+    [Parameter] public bool Dark { get; set; }
+    [Parameter] public UiPreferences.ThemeMode Mode { get; set; }
+    [Parameter] public EventCallback<UiPreferences.ThemeMode> OnModeChanged { get; set; }
+    [Parameter] public EventCallback OnOpenPalette { get; set; }
+    [Parameter] public string ShortcutLabel { get; set; } = "Ctrl K";
+
+    private NavCatalog.NavItem? _page;
+    private string? _projectTitle;
+    private IReadOnlyList<CiteNalar.Domain.Projects.ResearchProject>? _projects;
+    private NetworkAccess _net = NetworkAccess.Unknown;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _page = NavCatalog.Find(Nav.ToBaseRelativePath(Nav.Uri));
+        Nav.LocationChanged += OnLocationChanged;
+        Workspace.ActiveProjectChanged += OnProjectChanged;
+        Monitor.Changed += OnChanged;
+        Notifications.Changed += OnChanged;
+        try
+        {
+            _net = Connectivity.Current.NetworkAccess;
+            Connectivity.Current.ConnectivityChanged += OnConnectivityChanged;
+        }
+        catch (Exception)
+        {
+            _net = NetworkAccess.Unknown; // platform tidak melaporkan status jaringan
+        }
+        await LoadProjectsAsync();
+    }
+
+    private async Task LoadProjectsAsync()
+    {
+        try
+        {
+            var id = await Workspace.EnsureActiveProjectAsync();
+            _projects = (await Workspace.ListProjectsAsync()).Where(p => p.Status == CiteNalar.Domain.Projects.ResearchProjectStatus.Active).ToList();
+            _projectTitle = _projects.FirstOrDefault(p => p.Id == id)?.Title;
+        }
+        catch (Exception)
+        {
+            _projects = [];
+            _projectTitle = null; // app.db belum siap — pemilih workspace bukan bagian kritis
+        }
+    }
+
+    private string NetTone => _net switch
+    {
+        NetworkAccess.Internet => "ok",
+        NetworkAccess.None or NetworkAccess.Local or NetworkAccess.ConstrainedInternet => "warn",
+        _ => "muted",
+    };
+
+    private string NetLabel => _net switch
+    {
+        NetworkAccess.Internet => "Online",
+        NetworkAccess.ConstrainedInternet => "Internet terbatas",
+        NetworkAccess.Local => "Jaringan lokal",
+        NetworkAccess.None => "Offline",
+        _ => "Jaringan tidak diketahui",
+    };
+
+    private string NetHint => _net == NetworkAccess.Internet
+        ? "Terhubung ke internet. Pencarian dan pengecekan metadata memakai API akademik."
+        : "Pencarian dan pengecekan metadata butuh internet; data dan model lokal tetap bisa dipakai.";
+
+    private string EngineTone => Monitor.State switch
+    {
+        EngineState.Running => "ok",
+        EngineState.Starting => "busy",
+        EngineState.Failed => "error",
+        _ => "muted",
+    };
+
+    private string EngineLabel => Monitor.State switch
+    {
+        EngineState.Running => "Engine berjalan",
+        EngineState.Starting => "Engine memulai…",
+        EngineState.Failed => "Engine gagal",
+        EngineState.NotConfigured => "Engine belum dikonfigurasi",
+        _ => "Engine berhenti",
+    };
+
+    private void OnNotificationsOpen(bool open)
+    {
+        if (!open && Notifications.Unread > 0) { Notifications.MarkAllRead(); }
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        _page = NavCatalog.Find(Nav.ToBaseRelativePath(e.Location));
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnProjectChanged() => _ = InvokeAsync(async () =>
+    {
+        await LoadProjectsAsync();
+        StateHasChanged();
+    });
+
+    private void OnConnectivityChanged(object? sender, ConnectivityChangedEventArgs e)
+    {
+        _net = e.NetworkAccess;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+        Workspace.ActiveProjectChanged -= OnProjectChanged;
+        Monitor.Changed -= OnChanged;
+        Notifications.Changed -= OnChanged;
+        try { Connectivity.Current.ConnectivityChanged -= OnConnectivityChanged; } catch (Exception) { }
+    }
+}

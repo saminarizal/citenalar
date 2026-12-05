@@ -1,0 +1,155 @@
+@* AIEngineStatusCard (docs/27 §3): status nyata dari EngineMonitor. Nilai yang tidak bisa diambil ditulis
+   "tidak tersedia" — tidak pernah ditebak. *@
+@implements IDisposable
+@inject EngineMonitor Monitor
+
+<Panel Title="AI Engine lokal" Class="cn-engine">
+    <Actions>
+        <span class="cn-pill cn-pill--@Tone" role="status"><span class="cn-dot" aria-hidden="true"></span>@StateLabel</span>
+    </Actions>
+    <ChildContent>
+        @switch (Monitor.State)
+        {
+            case EngineState.NotConfigured:
+                <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+                    Engine belum dikonfigurasi. Build terpasang membawa engine sendiri; untuk pengembangan, set
+                    <code>CITENALAR_ENGINE_PYTHON</code> dan <code>CITENALAR_ENGINE_DIR</code> lalu jalankan ulang aplikasi.
+                </MudAlert>
+                break;
+            case EngineState.Failed:
+                <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3">@(Monitor.HostError ?? "Engine berhenti dengan galat.")</MudAlert>
+                break;
+            case EngineState.Starting:
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-3" />
+                break;
+        }
+
+        @if (Monitor.State == EngineState.Running)
+        {
+            <dl class="cn-kv">
+                <div><dt>Versi</dt><dd class="cn-mono">@(Monitor.Health is { } h ? $"v{h.Version} · API {h.Api} · Python {h.Python}" : Na)</dd></div>
+                <div><dt>Uptime</dt><dd class="cn-num">@(Monitor.Health is { } h2 ? Duration(h2.UptimeSeconds) : Na)</dd></div>
+                <div><dt>RAM engine</dt><dd class="cn-num">@(Monitor.Process is { } p ? $"{p.RssMb:0} MB" : Na)</dd></div>
+                <div>
+                    <dt>CPU engine</dt>
+                    <dd class="cn-num">
+                        @if (Monitor.Process?.CpuPercent is { } cpu)
+                        {
+                            <span title="Persen satu inti sejak pemeriksaan sebelumnya; 100% = satu inti penuh">@cpu.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture)%</span>
+                        }
+                        else if (Monitor.Process is not null)
+                        {
+                            <span class="cn-muted">menunggu pemeriksaan berikut</span>
+                        }
+                        else { @Na }
+                    </dd>
+                </div>
+                <div><dt>Perangkat</dt><dd class="cn-num">@(Monitor.Hardware is { } hw ? DeviceText(hw) : Na)</dd></div>
+                <div><dt>Akselerasi</dt><dd>@(Monitor.Hardware is { } hw2 ? AccelText(hw2) : Na)</dd></div>
+            </dl>
+
+            <div class="cn-engine__models">
+                <div class="cn-engine__subhead">Model verifikasi</div>
+                @if (Monitor.Models is null)
+                {
+                    <p class="cn-muted cn-small">Daftar model tidak tersedia.</p>
+                }
+                else if (!Monitor.Models.MlAvailable)
+                {
+                    <p class="cn-muted cn-small">Paket ML belum terpasang — verifikasi berjalan dengan metode M1 (metadata).</p>
+                }
+                else
+                {
+                    <ul class="cn-modellist">
+                        @foreach (var m in Monitor.Models.Models)
+                        {
+                            <li>
+                                <MudIcon Icon="@(m.Installed ? Icons.Material.Rounded.CheckCircle : Icons.Material.Rounded.Download)" Size="Size.Small"
+                                         Class="@(m.Installed ? "cn-ok" : "cn-muted")" aria-hidden="true" />
+                                <span class="cn-modellist__name">@m.Spec.RepoId</span>
+                                <span class="cn-modellist__meta cn-mono">@(m.Installed && m.Manifest is { } man ? Short(man.Revision) : m.Downloading ? "mengunduh…" : "belum terpasang")</span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+
+        @if (Monitor.LastError is { } err)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@err</MudAlert>
+        }
+
+        <div class="cn-engine__foot">
+            <div class="cn-engine__actions">
+                @if (Monitor.State == EngineState.Running)
+                {
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Rounded.Refresh" Disabled="@Monitor.Busy" OnClick="@(() => Monitor.RefreshAsync())">Periksa</MudButton>
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Rounded.RestartAlt" Disabled="@Monitor.Busy" OnClick="@(() => Monitor.RestartAsync())">Mulai ulang</MudButton>
+                    <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Rounded.Stop" Disabled="@Monitor.Busy" OnClick="@(() => Monitor.StopAsync())">Hentikan</MudButton>
+                }
+                else
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Rounded.PlayArrow"
+                               Disabled="@(Monitor.Busy || Monitor.State is EngineState.NotConfigured or EngineState.Starting)" OnClick="@(() => Monitor.StartAsync())">Jalankan engine</MudButton>
+                }
+                <MudButton Variant="Variant.Text" Size="Size.Small" Href="settings/models" StartIcon="@Icons.Material.Rounded.Psychology">Model AI</MudButton>
+            </div>
+            @if (Monitor.LastCheckedAt is { } at)
+            {
+                <span class="cn-muted cn-small cn-num">Diperiksa @at.ToString("HH:mm:ss", System.Globalization.CultureInfo.CurrentCulture)</span>
+            }
+        </div>
+    </ChildContent>
+</Panel>
+
+@code {
+    private const string Na = "tidak tersedia";
+
+    private string Tone => Monitor.State switch
+    {
+        EngineState.Running => "ok",
+        EngineState.Starting => "busy",
+        EngineState.Failed => "error",
+        _ => "muted",
+    };
+
+    private string StateLabel => Monitor.State switch
+    {
+        EngineState.Running => "Berjalan",
+        EngineState.Starting => "Memulai…",
+        EngineState.Failed => "Gagal",
+        EngineState.NotConfigured => "Belum dikonfigurasi",
+        _ => "Berhenti",
+    };
+
+    public static string Duration(double seconds)
+    {
+        var t = TimeSpan.FromSeconds(seconds);
+        return t.TotalDays >= 1 ? $"{(int)t.TotalDays} hr {t.Hours} j"
+            : t.TotalHours >= 1 ? $"{(int)t.TotalHours} j {t.Minutes} mnt"
+            : t.TotalMinutes >= 1 ? $"{(int)t.TotalMinutes} mnt"
+            : $"{(int)t.TotalSeconds} dtk";
+    }
+
+    private static string DeviceText(EngineHardware hw)
+    {
+        var c = System.Globalization.CultureInfo.CurrentCulture;
+        var threads = hw.CpuLogical is { } n ? n.ToString(c) + " thread · " : "";
+        return threads + string.Format(c, "RAM {0:0.#} GB · disk bebas {1:0.#} GB", hw.RamTotalMb / 1024.0, hw.DiskFreeMb / 1024.0);
+    }
+
+    private static string AccelText(EngineHardware hw) =>
+        !hw.TorchInstalled ? "ML pack belum terpasang"
+        : hw.CudaAvailable == true ? "GPU CUDA"
+        : hw.MpsAvailable == true ? "GPU Apple (MPS)"
+        : "CPU saja (tanpa GPU)";
+
+    private static string Short(string rev) => rev.Length > 10 ? rev[..10] : rev;
+
+    protected override void OnInitialized() => Monitor.Changed += OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Monitor.Changed -= OnChanged;
+}

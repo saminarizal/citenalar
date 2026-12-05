@@ -1,0 +1,45 @@
+@* ResearchActivityTimeline: kejadian nyata dari stempel waktu app.db (DashboardService). *@
+<ol class="cn-timeline">
+    @foreach (var e in Events)
+    {
+        <li class="cn-timeline__item cn-timeline__item--@Kind(e.Kind)">
+            <span class="cn-timeline__icon" aria-hidden="true"><MudIcon Icon="@Icon(e.Kind)" Size="Size.Small" /></span>
+            <div class="cn-timeline__body">
+                @if (e.Href is { } href)
+                {
+                    <a class="cn-timeline__title" href="@href">@e.Title</a>
+                }
+                else
+                {
+                    <span class="cn-timeline__title">@e.Title</span>
+                }
+                @if (e.Detail is { } d) { <span class="cn-timeline__detail">@d</span> }
+            </div>
+            <time class="cn-timeline__time cn-num" datetime="@e.At.ToString("o", System.Globalization.CultureInfo.InvariantCulture)"
+                  title="@e.At.ToLocalTime().ToString("f", System.Globalization.CultureInfo.CurrentCulture)">@(ShowFullDate ? e.At.ToLocalTime().ToString("d MMM yyyy HH:mm", System.Globalization.CultureInfo.CurrentCulture) : CiteNalar.Desktop.Components.Pages.Home.Ago(e.At))</time>
+        </li>
+    }
+</ol>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ActivityEvent> Events { get; set; } = [];
+    [Parameter] public bool ShowFullDate { get; set; }
+
+    private static string Kind(ActivityKind k) => k switch
+    {
+        ActivityKind.VerificationFinished => "verify",
+        ActivityKind.VerificationStarted => "verify",
+        ActivityKind.SearchRun => "search",
+        ActivityKind.DocumentImported => "doc",
+        _ => "project",
+    };
+
+    private static string Icon(ActivityKind k) => k switch
+    {
+        ActivityKind.VerificationFinished => Icons.Material.Rounded.FactCheck,
+        ActivityKind.VerificationStarted => Icons.Material.Rounded.Schedule,
+        ActivityKind.SearchRun => Icons.Material.Rounded.Search,
+        ActivityKind.DocumentImported => Icons.Material.Rounded.Description,
+        _ => Icons.Material.Rounded.FolderOpen,
+    };
+}

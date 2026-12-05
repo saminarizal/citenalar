@@ -33,6 +33,7 @@ public interface IEngineClient
 {
     Task<EngineHealth> GetHealthAsync(CancellationToken cancellationToken = default);
     Task<EngineHardware> GetHardwareAsync(CancellationToken cancellationToken = default);
+    Task<EngineProcessStats> GetProcessStatsAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>Port: penyimpanan rahasia OS (Windows Credential Locker / macOS Keychain).</summary>

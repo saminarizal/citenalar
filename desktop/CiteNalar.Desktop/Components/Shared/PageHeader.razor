@@ -1,0 +1,21 @@
+@* PageHeader: judul halaman sebagai <h1> (target FocusOnNavigate), subjudul, dan tindakan halaman. *@
+<header class="cn-page-head">
+    <div class="cn-page-head__text">
+        <h1 class="cn-page-title" tabindex="-1">@Title</h1>
+        @if (Subtitle is not null || SubtitleContent is not null)
+        {
+            <p class="cn-page-sub">@Subtitle @SubtitleContent</p>
+        }
+    </div>
+    @if (Actions is not null)
+    {
+        <div class="cn-page-head__actions">@Actions</div>
+    }
+</header>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public RenderFragment? SubtitleContent { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+}

@@ -1,0 +1,214 @@
+@* CommandPalette (Ctrl/⌘ K, docs/27 §5). Isi: tindakan, halaman, proyek, dan job verifikasi terbaru dari app.db.
+   Pencocokan di CommandSearch (Application, teruji unit). *@
+@using CiteNalar.Application.Ui
+@inject NavigationManager Nav
+@inject WorkspaceService Workspace
+@inject IWorkspaceStore Store
+@inject EngineMonitor Monitor
+@inject IJSRuntime JS
+
+@if (_open)
+{
+    <div class="cn-palette-backdrop" @onclick="Close"></div>
+    <div class="cn-palette" role="dialog" aria-modal="true" aria-label="Command palette">
+        <div class="cn-palette__search">
+            <MudIcon Icon="@Icons.Material.Rounded.Search" Size="Size.Small" aria-hidden="true" />
+            <input id="cn-palette-input" class="cn-palette__input" type="text" autocomplete="off" spellcheck="false"
+                   role="combobox" aria-expanded="true" aria-controls="cn-palette-list" aria-autocomplete="list"
+                   aria-activedescendant="@ActiveId" placeholder="Ketik perintah, halaman, atau nama proyek…"
+                   value="@_query" @oninput="OnInput" @onkeydown="OnKeyDown" />
+            <kbd>Esc</kbd>
+        </div>
+        <ul id="cn-palette-list" class="cn-palette__list" role="listbox" aria-label="Hasil">
+            @if (_results.Count == 0)
+            {
+                <li class="cn-palette__empty" role="presentation">Tidak ada yang cocok dengan “@_query”.</li>
+            }
+            @{ string? lastGroup = null; var i = 0; }
+            @foreach (var item in _results)
+            {
+                var index = i++;
+                if (item.Group != lastGroup)
+                {
+                    lastGroup = item.Group;
+                    <li class="cn-palette__group" role="presentation">@item.Group</li>
+                }
+                <li id="@OptionId(index)" role="option" aria-selected="@((index == _active).ToString().ToLowerInvariant())"
+                    class="cn-palette__item @(index == _active ? "is-active" : "")"
+                    @onclick="() => RunAsync(item)" @onmousemove="() => _active = index">
+                    <MudIcon Icon="@(_icons.GetValueOrDefault(item.Id, Icons.Material.Rounded.ArrowForward))" Size="Size.Small" aria-hidden="true" />
+                    <span class="cn-palette__title">@item.Title</span>
+                    @if (item.Subtitle is { } sub) { <span class="cn-palette__sub">@sub</span> }
+                </li>
+            }
+        </ul>
+        <div class="cn-palette__foot" aria-hidden="true">
+            <span><kbd>↑</kbd><kbd>↓</kbd> pilih</span>
+            <span><kbd>Enter</kbd> jalankan</span>
+            <span><kbd>Esc</kbd> tutup</span>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public EventCallback OnToggleTheme { get; set; }
+    [Parameter] public EventCallback OnToggleSidebar { get; set; }
+
+    private bool _open;
+    private string _query = "";
+    private int _active;
+    private List<CommandItem> _all = [];
+    private IReadOnlyList<CommandItem> _results = [];
+    private readonly Dictionary<string, string> _icons = [];
+    private readonly Dictionary<string, Func<Task>> _run = [];
+    private bool _focusPending;
+
+    private string? ActiveId => _results.Count == 0 ? null : OptionId(_active);
+    private static string OptionId(int i) => $"cn-palette-opt-{i}";
+
+    public async Task OpenAsync()
+    {
+        if (_open) { _focusPending = true; StateHasChanged(); return; }
+        await BuildAsync();
+        _query = "";
+        _active = 0;
+        _results = CommandSearch.Filter(_all, "");
+        _open = true;
+        _focusPending = true;
+        StateHasChanged();
+    }
+
+    private void Close()
+    {
+        _open = false;
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_open && _focusPending)
+        {
+            _focusPending = false;
+            try { await JS.InvokeVoidAsync("cn.focusById", "cn-palette-input"); } catch (JSException) { }
+        }
+        if (_open && _scrollPending)
+        {
+            _scrollPending = false;
+            try { await JS.InvokeVoidAsync("cn.scrollIntoView", OptionId(_active)); } catch (JSException) { }
+        }
+    }
+
+    private void Add(string id, string group, string title, string icon, Func<Task> run, string? subtitle = null, string? keywords = null)
+    {
+        _all.Add(new CommandItem(id, group, title, subtitle, keywords));
+        _icons[id] = icon;
+        _run[id] = run;
+    }
+
+    private Task Go(string href)
+    {
+        Nav.NavigateTo(href);
+        return Task.CompletedTask;
+    }
+
+    private async Task BuildAsync()
+    {
+        _all = [];
+        _icons.Clear();
+        _run.Clear();
+
+        const string A = "Tindakan";
+        Add("action:search", A, "Pencarian akademik baru", Icons.Material.Rounded.Search, () => Go("search"), keywords: "cari publikasi");
+        Add("action:verify", A, "Verifikasi sitasi dokumen", Icons.Material.Rounded.FactCheck, () => Go("verify"), keywords: "cek referensi");
+        Add("action:new-project", A, "Buat proyek baru", Icons.Material.Rounded.Add, () => Go("projects?new=1"), keywords: "workspace");
+        Add("action:import", A, "Impor dokumen", Icons.Material.Rounded.UploadFile, () => Go("documents?import=1"), keywords: "pdf docx unggah");
+        Add("action:theme", A, "Ganti tema terang/gelap", Icons.Material.Rounded.DarkMode, () => OnToggleTheme.InvokeAsync(), keywords: "mode gelap tampilan");
+        Add("action:sidebar", A, "Persempit/perlebar navigasi", Icons.Material.Rounded.MenuOpen, () => OnToggleSidebar.InvokeAsync(), "Ctrl B", "sidebar");
+        switch (Monitor.State)
+        {
+            case EngineState.Running:
+                Add("action:engine-restart", A, "Mulai ulang AI Engine", Icons.Material.Rounded.RestartAlt, () => Monitor.RestartAsync(), keywords: "engine restart");
+                Add("action:engine-stop", A, "Hentikan AI Engine", Icons.Material.Rounded.Stop, () => Monitor.StopAsync(), keywords: "engine stop");
+                break;
+            case EngineState.Stopped or EngineState.Failed:
+                Add("action:engine-start", A, "Jalankan AI Engine", Icons.Material.Rounded.PlayArrow, () => Monitor.StartAsync(), keywords: "engine start");
+                break;
+        }
+
+        foreach (var item in NavCatalog.All)
+        {
+            Add($"page:{item.Href}", "Halaman", item.Title, item.Icon, () => Go(item.Href), item.Group, item.Keywords);
+        }
+
+        try
+        {
+            var projects = (await Workspace.ListProjectsAsync()).Where(p => p.Status == CiteNalar.Domain.Projects.ResearchProjectStatus.Active);
+            foreach (var p in projects)
+            {
+                Add($"project:{p.Id}", "Proyek", p.Title, Icons.Material.Rounded.FolderOpen, () =>
+                {
+                    Workspace.SetActiveProject(p.Id);
+                    return Go("projects");
+                }, p.Id == Workspace.ActiveProjectId ? "aktif" : "jadikan aktif");
+            }
+
+            var docs = (await Store.ListAllDocumentsAsync()).ToDictionary(d => d.Id, d => d.FileName);
+            foreach (var j in (await Store.ListAllJobsAsync()).Where(j => j.FinishedAt is not null).Take(8))
+            {
+                var name = j.DocumentId is { } did && docs.TryGetValue(did, out var fn) ? fn : "tanpa dokumen";
+                var when = j.FinishedAt!.Value.ToLocalTime().ToString("d MMM HH:mm", System.Globalization.CultureInfo.CurrentCulture);
+                Add($"job:{j.Id}", "Hasil verifikasi", name, Icons.Material.Rounded.Rule, () =>
+                {
+                    Workspace.SetActiveProject(j.ProjectId);
+                    return Go($"verify/history?job={j.Id}");
+                }, $"{j.Method} · {j.Done}/{j.Total} · {when}");
+            }
+        }
+        catch (Exception)
+        {
+            // app.db tidak terbaca: palette tetap berisi tindakan dan halaman
+        }
+    }
+
+    private void OnInput(ChangeEventArgs e)
+    {
+        _query = e.Value?.ToString() ?? "";
+        _results = CommandSearch.Filter(_all, _query);
+        _active = 0;
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "Escape":
+                Close();
+                break;
+            case "ArrowDown" when _results.Count > 0:
+                _active = (_active + 1) % _results.Count;
+                await ScrollActive();
+                break;
+            case "ArrowUp" when _results.Count > 0:
+                _active = (_active - 1 + _results.Count) % _results.Count;
+                await ScrollActive();
+                break;
+            case "Enter" when _results.Count > 0:
+                await RunAsync(_results[_active]);
+                break;
+        }
+    }
+
+    private bool _scrollPending;
+
+    private Task ScrollActive()
+    {
+        _scrollPending = true; // setelah render, agar elemen aktif yang baru yang digulir
+        return Task.CompletedTask;
+    }
+
+    private async Task RunAsync(CommandItem item)
+    {
+        Close();
+        if (_run.TryGetValue(item.Id, out var run)) { await run(); }
+    }
+}

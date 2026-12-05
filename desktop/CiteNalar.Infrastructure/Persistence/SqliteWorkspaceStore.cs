@@ -142,6 +142,32 @@ public sealed class SqliteWorkspaceStore(IDbContextFactory<AppDbContext> factory
             .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyDictionary<string, int>> CountLatestResultsByStatusAsync(CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        var jobs = await db.VerificationJobs.AsNoTracking().Where(j => j.FinishedAt != null)
+            .Select(j => new { j.Id, j.ProjectId, j.DocumentId, j.StartedAt }).ToListAsync(ct).ConfigureAwait(false);
+        var latest = jobs.GroupBy(j => (j.ProjectId, Key: j.DocumentId ?? j.Id))
+            .Select(g => g.OrderByDescending(j => j.StartedAt).First().Id).ToList();
+        if (latest.Count == 0) { return new Dictionary<string, int>(); }
+        return await db.VerificationResults.AsNoTracking().Where(r => latest.Contains(r.JobId)).GroupBy(r => r.FinalStatus)
+            .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<ProjectDocument>> ListAllDocumentsAsync(CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        var docs = await db.Documents.AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
+        return docs.OrderByDescending(d => d.CreatedAt).ToList();
+    }
+
+    public async Task<IReadOnlyList<VerificationJobRecord>> ListAllJobsAsync(CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        var jobs = await db.VerificationJobs.AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
+        return jobs.OrderByDescending(j => j.StartedAt).ToList();
+    }
+
     public async Task<(int Projects, int Documents, int Jobs)> CountsAsync(CancellationToken ct = default)
     {
         await using var db = await OpenAsync(ct).ConfigureAwait(false);

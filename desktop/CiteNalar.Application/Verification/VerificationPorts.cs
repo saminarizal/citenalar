@@ -49,4 +49,14 @@ public interface IWorkspaceStore
     Task<IReadOnlyList<VerificationResultRecord>> ListResultsAsync(Guid jobId, CancellationToken ct = default);
     Task<IReadOnlyDictionary<string, int>> CountResultsByStatusAsync(CancellationToken ct = default);
     Task<(int Projects, int Documents, int Jobs)> CountsAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Distribusi status dari job selesai TERAKHIR per dokumen (job tanpa dokumen dihitung sendiri), sehingga
+    /// verifikasi ulang dokumen yang sama tidak menggandakan hitungan (docs/27 §3).
+    /// </summary>
+    Task<IReadOnlyDictionary<string, int>> CountLatestResultsByStatusAsync(CancellationToken ct = default);
+
+    /// <summary>Semua dokumen dan job lintas proyek — untuk ringkasan Dashboard dan log aktivitas.</summary>
+    Task<IReadOnlyList<ProjectDocument>> ListAllDocumentsAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<VerificationJobRecord>> ListAllJobsAsync(CancellationToken ct = default);
 }

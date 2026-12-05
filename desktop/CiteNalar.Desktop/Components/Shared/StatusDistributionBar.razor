@@ -1,0 +1,53 @@
+@* StatusDistributionBar: bar bertumpuk 8 status verifikasi + legenda (docs/27 §3). Lebar segmen = proporsi nyata.
+   Dibuat dengan elemen HTML (bukan gambar) sehingga legenda adalah teks alternatifnya. *@
+@{
+    var total = Counts.Values.Sum();
+    var order = StatusChip.All.Append("error").Where(s => Counts.GetValueOrDefault(s) > 0).ToList();
+}
+<div class="cn-dist">
+    <div class="cn-dist__bar" role="img" aria-label="@AriaText(order, total)">
+        @foreach (var s in order)
+        {
+            var n = Counts[s];
+            <span class="cn-dist__seg @(s == "insufficient_evidence" ? "cn-dist__seg--hatch" : "")"
+                  style="flex-grow:@n; background-color:@StatusChip.FillVar(s)" title="@($"{StatusChip.LabelOf(s)}: {n}")"></span>
+        }
+    </div>
+    <ul class="cn-dist__legend">
+        @foreach (var s in ShowAll ? StatusChip.All.ToList() : order)
+        {
+            var n = Counts.GetValueOrDefault(s);
+            <li class="@(n == 0 ? "is-zero" : "")">
+                @if (OnSelect.HasDelegate && n > 0)
+                {
+                    <button type="button" class="cn-dist__item" @onclick="() => OnSelect.InvokeAsync(s)">
+                        <StatusChip Status="@s" Plain="true" />
+                        <span class="cn-dist__n cn-num">@n</span>
+                        <span class="cn-dist__pct cn-num">@Pct(n, total)</span>
+                    </button>
+                }
+                else
+                {
+                    <span class="cn-dist__item">
+                        <StatusChip Status="@s" Plain="true" />
+                        <span class="cn-dist__n cn-num">@n</span>
+                        <span class="cn-dist__pct cn-num">@Pct(n, total)</span>
+                    </span>
+                }
+            </li>
+        }
+    </ul>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyDictionary<string, int> Counts { get; set; } = new Dictionary<string, int>();
+    /// <summary>Tampilkan juga status bernilai 0 di legenda (agar semua kategori dikenal).</summary>
+    [Parameter] public bool ShowAll { get; set; } = true;
+    [Parameter] public EventCallback<string> OnSelect { get; set; }
+
+    private static string Pct(int n, int total) =>
+        total == 0 ? "" : (100.0 * n / total).ToString("0", System.Globalization.CultureInfo.CurrentCulture) + "%";
+
+    private static string AriaText(IEnumerable<string> order, int total) =>
+        $"Distribusi {total} sitasi: " + string.Join(", ", order.Select(s => StatusChip.LabelOf(s)));
+}

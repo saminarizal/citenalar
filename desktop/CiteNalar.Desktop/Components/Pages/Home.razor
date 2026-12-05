@@ -1,171 +1,285 @@
 @page "/"
-@inject IEngineHost Engine
-@inject IEngineClient EngineClient
-@inject CiteNalar.Desktop.Services.EngineCoordinator Coordinator
-@inject IWorkspaceStore Store
+@implements IDisposable
+@inject DashboardService Dashboard
+@inject EngineMonitor Monitor
+@inject IProviderClient Providers
+@inject NavigationManager Nav
 
 <PageTitle>Dashboard — CiteNalar</PageTitle>
 
-<MudText Typo="Typo.h4" Class="mb-1" tabindex="-1">Dashboard</MudText>
-<MudText Typo="Typo.body2" Class="mb-4" Color="Color.Secondary">
-    Ringkasan data lokal Anda. Angka hanya muncul dari data nyata di perangkat ini.
-</MudText>
+<section class="cn-welcome">
+    <div class="cn-welcome__text">
+        <h1 class="cn-page-title" tabindex="-1">@Greeting()</h1>
+        <p class="cn-page-sub">
+            <span class="cn-num">@DateTimeOffset.Now.ToString("dddd, d MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture)</span>
+            @if (_snap is { } s && s.VerifiedCitations > 0)
+            {
+                <span> · @s.VerifiedCitations sitasi terverifikasi di @s.ActiveProjects proyek aktif</span>
+                @if (s.NeedsReviewCount > 0) { <span>, <strong>@s.NeedsReviewCount perlu ditinjau</strong></span> }
+            }
+        </p>
+    </div>
+    <div class="cn-welcome__actions" role="group" aria-label="Aksi cepat">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Search" Href="search">Cari publikasi</MudButton>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.FactCheck" Href="verify">Verifikasi sitasi</MudButton>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.UploadFile" Href="documents?import=1">Impor dokumen</MudButton>
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Rounded.Add" Href="projects?new=1">Proyek baru</MudButton>
+    </div>
+</section>
 
-<MudGrid>
-    <MudItem xs="12" md="6">
-        <MudCard Outlined="true">
-            <MudCardHeader><CardHeaderContent><MudText Typo="Typo.h6">Workspace</MudText></CardHeaderContent></MudCardHeader>
-            <MudCardContent>
-                @if (_counts is { } c && (c.Projects + c.Documents + c.Jobs) > 0)
-                {
-                    <MudSimpleTable Dense="true" Elevation="0">
-                        <tbody>
-                            <tr><td>Proyek aktif</td><td>@c.Projects</td></tr>
-                            <tr><td>Dokumen</td><td>@c.Documents</td></tr>
-                            <tr><td>Job verifikasi</td><td>@c.Jobs</td></tr>
-                        </tbody>
-                    </MudSimpleTable>
-                    @if (_statusCounts is { Count: > 0 })
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-4">Data lokal tidak dapat dibaca: @_error</MudAlert>
+}
+
+<div class="cn-dash-top">
+    <Panel Title="Integritas sitasi" Subtitle="Hasil verifikasi terakhir tiap dokumen, semua proyek. Verifikasi ulang menggantikan hasil sebelumnya, tidak menambah hitungan." Class="cn-integrity">
+        <Actions>
+            @if (_snap is { VerifiedCitations: > 0 })
+            {
+                <MudButton Variant="Variant.Text" Size="Size.Small" Href="verify/history" EndIcon="@Icons.Material.Rounded.ChevronRight">Riwayat verifikasi</MudButton>
+            }
+        </Actions>
+        <ChildContent>
+            @if (_snap is null)
+            {
+                <MudSkeleton Height="28px" Class="mb-3" />
+                <MudSkeleton Height="80px" />
+            }
+            else if (_snap.VerifiedCitations == 0)
+            {
+                <EmptyState Icon="@Icons.Material.Rounded.FactCheck" Title="Belum ada sitasi yang diverifikasi"
+                            Text="Impor naskah ke proyek, lalu jalankan verifikasi. Distribusi status muncul di sini setelah job pertama selesai.">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="verify">Mulai verifikasi</MudButton>
+                </EmptyState>
+            }
+            else
+            {
+                <div class="cn-integrity__head">
+                    <div class="cn-bignum">
+                        <span class="cn-bignum__value cn-num">@_snap.VerifiedCitations</span>
+                        <span class="cn-bignum__label">sitasi</span>
+                    </div>
+                    <div class="cn-integrity__facts">
+                        <span><strong class="cn-num">@_snap.StatusCounts.GetValueOrDefault("supported")</strong> didukung</span>
+                        <span><strong class="cn-num">@_snap.NeedsReviewCount</strong> perlu ditinjau</span>
+                        <span><strong class="cn-num">@_snap.AbstainedCount</strong> abstain (bukan tuduhan)</span>
+                    </div>
+                </div>
+                <StatusDistributionBar Counts="@_snap.StatusCounts" />
+            }
+        </ChildContent>
+    </Panel>
+
+    <AIEngineStatusCard />
+</div>
+
+<div class="cn-metrics" role="list" aria-label="Ringkasan workspace">
+    @Metric("Proyek aktif", _snap?.ActiveProjects, "projects", Icons.Material.Rounded.FolderOpen)
+    @Metric("Dokumen", _snap?.Documents, "documents", Icons.Material.Rounded.Description)
+    @Metric("Job verifikasi", _snap?.Jobs, "verify/history", Icons.Material.Rounded.Rule, _snap is { RunningJobs: > 0 } r ? $"{r.RunningJobs} belum selesai" : null)
+    @Metric("Perlu ditinjau", _snap?.NeedsReviewCount, "verify/history", Icons.Material.Rounded.Warning)
+    @Metric("Diduga fabrikasi", _snap?.SuspectedFabricated, "verify/history", Icons.Material.Rounded.GppMaybe, "≥ 2 indikator independen")
+    @Metric("Pencarian tersimpan", _snap?.SavedSearches, "history", Icons.Material.Rounded.History)
+</div>
+
+<div class="cn-dash-mid">
+    <Panel Title="Proyek terbaru" Class="cn-recent">
+        <Actions><MudButton Variant="Variant.Text" Size="Size.Small" Href="projects" EndIcon="@Icons.Material.Rounded.ChevronRight">Semua proyek</MudButton></Actions>
+        <ChildContent>
+            @if (_snap is null)
+            {
+                <MudSkeleton Height="40px" /><MudSkeleton Height="40px" />
+            }
+            else if (_snap.RecentProjects.Count == 0)
+            {
+                <EmptyState Compact="true" Icon="@Icons.Material.Rounded.FolderOpen" Title="Belum ada proyek aktif">
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Href="projects?new=1">Buat proyek</MudButton>
+                </EmptyState>
+            }
+            else
+            {
+                <ul class="cn-projlist">
+                    @foreach (var p in _snap.RecentProjects)
                     {
-                        <MudText Typo="Typo.subtitle2" Class="mt-3">Status sitasi terverifikasi</MudText>
-                        @foreach (var s in StatusChip.All.Append("error").Where(_statusCounts.ContainsKey))
-                        {
-                            <div><StatusChip Status="@s" /> @_statusCounts[s]</div>
-                        }
+                        <li>
+                            <a class="cn-projlist__row" href="projects">
+                                <MudIcon Icon="@Icons.Material.Rounded.FolderOpen" Size="Size.Small" aria-hidden="true" />
+                                <span class="cn-projlist__title">@p.Title</span>
+                                <span class="cn-projlist__meta cn-num">@p.Documents dokumen · @p.Jobs job</span>
+                                <span class="cn-projlist__job">
+                                    @if (p.LastJobStatus is { } st)
+                                    {
+                                        <span>Verifikasi terakhir @DashboardService.JobStateLabel(st)</span>
+                                        @if (p.LastJobTotal is > 0 && p.LastJobDone is { } done)
+                                        {
+                                            <span class="cn-progress" role="progressbar" aria-valuemin="0" aria-valuemax="@p.LastJobTotal" aria-valuenow="@done"
+                                                  aria-label="Progres verifikasi terakhir">
+                                                <span style="width:@Width(done, p.LastJobTotal.Value)"></span>
+                                            </span>
+                                            <span class="cn-num">@done/@p.LastJobTotal</span>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="cn-muted">Belum diverifikasi</span>
+                                    }
+                                </span>
+                                <span class="cn-projlist__time cn-num" title="@p.LastActivity.ToLocalTime().ToString("f", System.Globalization.CultureInfo.CurrentCulture)">@Ago(p.LastActivity)</span>
+                            </a>
+                        </li>
                     }
-                }
-                else
-                {
-                    <MudText Typo="Typo.body2">Belum ada data. Mulai dengan <MudLink Href="search">Pencarian</MudLink> atau buat <MudLink Href="projects">proyek</MudLink> lalu impor dokumen.</MudText>
-                }
-            </MudCardContent>
-        </MudCard>
-    </MudItem>
-    <MudItem xs="12" md="6">
-        <MudCard Outlined="true">
-            <MudCardHeader>
-                <CardHeaderContent><MudText Typo="Typo.h6">AI Engine lokal</MudText></CardHeaderContent>
-            </MudCardHeader>
-            <MudCardContent>
-                @switch (Engine.State)
-                {
-                    case EngineState.NotConfigured:
-                        <MudAlert Severity="Severity.Info" Dense="true">
-                            Engine belum dikonfigurasi. Untuk pengembangan, set variabel lingkungan
-                            <code>CITENALAR_ENGINE_PYTHON</code> dan <code>CITENALAR_ENGINE_DIR</code>
-                            (lihat <code>docs/phase1-spike-guide.md</code>), lalu jalankan ulang aplikasi.
-                        </MudAlert>
-                        break;
-                    case EngineState.Failed:
-                        <MudAlert Severity="Severity.Error" Dense="true">@Engine.LastError</MudAlert>
-                        break;
-                    case EngineState.Starting:
-                        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
-                        break;
-                }
+                </ul>
+            }
+        </ChildContent>
+    </Panel>
 
-                @if (_health is not null)
-                {
-                    <MudSimpleTable Dense="true" Elevation="0">
-                        <tbody>
-                            <tr><td>Status</td><td>@_health.Status</td></tr>
-                            <tr><td>Versi engine / API</td><td>@_health.Version / @_health.Api</td></tr>
-                            <tr><td>Python</td><td>@_health.Python</td></tr>
-                            <tr><td>Uptime</td><td>@_health.UptimeSeconds.ToString("0.0") s</td></tr>
-                        </tbody>
-                    </MudSimpleTable>
-                }
-                @if (_hardware is not null)
-                {
-                    <MudSimpleTable Dense="true" Elevation="0" Class="mt-2">
-                        <tbody>
-                            <tr><td>OS</td><td>@_hardware.Os (@_hardware.Machine)</td></tr>
-                            <tr><td>CPU (logical/physical)</td><td>@_hardware.CpuLogical / @_hardware.CpuPhysical</td></tr>
-                            <tr><td>RAM</td><td>@((_hardware.RamTotalMb / 1024.0).ToString("0.0")) GB</td></tr>
-                            <tr><td>Disk bebas (data dir)</td><td>@((_hardware.DiskFreeMb / 1024.0).ToString("0.0")) GB</td></tr>
-                            <tr><td>PyTorch terpasang</td><td>@(_hardware.TorchInstalled ? "ya" : "belum (ML pack)")</td></tr>
-                            <tr><td>CUDA / MPS</td><td>@Flag(_hardware.CudaAvailable) / @Flag(_hardware.MpsAvailable)</td></tr>
-                        </tbody>
-                    </MudSimpleTable>
-                }
-                @if (_error is not null)
-                {
-                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@_error</MudAlert>
-                }
-            </MudCardContent>
-            <MudCardActions>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || Engine.State == EngineState.NotConfigured)"
-                           OnClick="StartAndCheck">
-                    @(Engine.State == EngineState.Running ? "Periksa ulang" : "Jalankan engine")
-                </MudButton>
-                <MudButton Variant="Variant.Text" Disabled="@(_busy || Engine.State != EngineState.Running)" OnClick="Stop">
-                    Hentikan
-                </MudButton>
-            </MudCardActions>
-        </MudCard>
-    </MudItem>
-</MudGrid>
+    <Panel Title="Aktivitas terbaru" Class="cn-activity">
+        <Actions><MudButton Variant="Variant.Text" Size="Size.Small" Href="activity" EndIcon="@Icons.Material.Rounded.ChevronRight">Log aktivitas</MudButton></Actions>
+        <ChildContent>
+            @if (_snap is null)
+            {
+                <MudSkeleton Height="32px" /><MudSkeleton Height="32px" /><MudSkeleton Height="32px" />
+            }
+            else if (_snap.Activity.Count == 0)
+            {
+                <EmptyState Compact="true" Icon="@Icons.Material.Rounded.Timeline" Title="Belum ada aktivitas" Text="Proyek, impor, verifikasi, dan pencarian tercatat di sini." />
+            }
+            else
+            {
+                <ActivityTimeline Events="@_snap.Activity" />
+            }
+        </ChildContent>
+    </Panel>
+</div>
+
+<Panel Title="Sumber akademik" Subtitle="Status akses dan permintaan keluar sejak AI Engine dimulai (maks. 500 terakhir, tidak disimpan)." Class="cn-sources">
+    <Actions><MudButton Variant="Variant.Text" Size="Size.Small" Href="settings/academic-apis" EndIcon="@Icons.Material.Rounded.ChevronRight">API akademik</MudButton></Actions>
+    <ChildContent>
+        @if (Monitor.State != EngineState.Running)
+        {
+            <p class="cn-muted cn-small">Tidak tersedia — AI Engine tidak berjalan.</p>
+        }
+        else if (_providers is null)
+        {
+            @if (_providerError is not null) { <p class="cn-muted cn-small">Tidak tersedia: @_providerError</p> }
+            else { <MudSkeleton Height="60px" /> }
+        }
+        else
+        {
+            var max = Math.Max(1, _requests.Values.Select(r => r.Count).DefaultIfEmpty(0).Max());
+            <table class="cn-srctable">
+                <thead><tr><th scope="col">Sumber</th><th scope="col">Status</th><th scope="col">Permintaan</th><th scope="col" class="cn-right">Gagal</th><th scope="col" class="cn-right">Latensi median</th></tr></thead>
+                <tbody>
+                    @foreach (var p in _providers)
+                    {
+                        var r = _requests.GetValueOrDefault(p.Id);
+                        <tr>
+                            <th scope="row">@p.DisplayName</th>
+                            <td><ProviderStatusIndicator Status="@p.Status" /></td>
+                            <td>
+                                <span class="cn-minibar"><span style="width:@Width(r?.Count ?? 0, max)"></span></span>
+                                <span class="cn-num">@(r?.Count ?? 0)</span>
+                            </td>
+                            <td class="cn-right cn-num">@(r is { Failed: > 0 } ? r.Failed.ToString(System.Globalization.CultureInfo.CurrentCulture) : "—")</td>
+                            <td class="cn-right cn-num">@(r?.MedianMs is { } ms ? $"{ms} ms" : "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </ChildContent>
+</Panel>
 
 @code {
-    private EngineHealth? _health;
-    private EngineHardware? _hardware;
+    private DashboardSnapshot? _snap;
     private string? _error;
-    private bool _busy;
+    private IReadOnlyList<ProviderView>? _providers;
+    private Dictionary<string, RequestStats> _requests = [];
+    private string? _providerError;
+    private bool _providersLoaded;
 
-    private static string Flag(bool? value) => value switch { true => "ya", false => "tidak", null => "-" };
-
-    private (int Projects, int Documents, int Jobs)? _counts;
-    private IReadOnlyDictionary<string, int>? _statusCounts;
+    private sealed record RequestStats(int Count, int Failed, int? MedianMs);
 
     protected override async Task OnInitializedAsync()
     {
+        Monitor.Changed += OnMonitorChanged;
         try
         {
-            _counts = await Store.CountsAsync();
-            _statusCounts = await Store.CountResultsByStatusAsync();
-        }
-        catch (Exception ex)
-        {
-            _error = $"Data lokal tidak dapat dibaca: {ex.Message}";
-        }
-        if (Engine.State is EngineState.Stopped)
-        {
-            await StartAndCheck();
-        }
-    }
-
-    private async Task StartAndCheck()
-    {
-        _busy = true;
-        _error = null;
-        try
-        {
-            await Coordinator.EnsureReadyAsync();
-            _health = await EngineClient.GetHealthAsync();
-            _hardware = await EngineClient.GetHardwareAsync();
+            _snap = await Dashboard.GetAsync();
         }
         catch (Exception ex)
         {
             _error = ex.Message;
+            _snap = null;
         }
-        finally
+        await LoadProvidersAsync();
+    }
+
+    private async Task LoadProvidersAsync()
+    {
+        if (Monitor.State != EngineState.Running) { return; }
+        _providersLoaded = true;
+        try
         {
-            _busy = false;
+            _providers = await Providers.GetProvidersAsync();
+            var log = await Providers.GetOutgoingRequestsAsync(500);
+            _requests = log.GroupBy(r => r.Provider).ToDictionary(g => g.Key, g =>
+            {
+                var lat = g.Select(r => r.LatencyMs).Order().ToList();
+                return new RequestStats(g.Count(), g.Count(r => r.Status is null or >= 400), lat.Count == 0 ? null : lat[lat.Count / 2]);
+            });
+            _providerError = null;
+        }
+        catch (Exception ex)
+        {
+            _providerError = ex.Message;
         }
     }
 
-    private async Task Stop()
+    private void OnMonitorChanged() => _ = InvokeAsync(async () =>
     {
-        _busy = true;
-        try
-        {
-            await Engine.StopAsync();
-            _health = null;
-            _hardware = null;
-        }
-        finally
-        {
-            _busy = false;
-        }
+        if (Monitor.State == EngineState.Running && !_providersLoaded) { await LoadProvidersAsync(); }
+        if (Monitor.State != EngineState.Running) { _providersLoaded = false; _providers = null; }
+        StateHasChanged();
+    });
+
+    private static string Greeting() => DateTime.Now.Hour switch
+    {
+        >= 4 and < 11 => "Selamat pagi",
+        >= 11 and < 15 => "Selamat siang",
+        >= 15 and < 18 => "Selamat sore",
+        _ => "Selamat malam",
+    };
+
+    private static string Width(int value, int total) =>
+        (total <= 0 ? 0 : Math.Clamp(100.0 * value / total, 0, 100)).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    public static string Ago(DateTimeOffset at)
+    {
+        var d = DateTimeOffset.Now - at;
+        return d.TotalMinutes < 1 ? "baru saja"
+            : d.TotalHours < 1 ? $"{(int)d.TotalMinutes} mnt lalu"
+            : d.TotalDays < 1 ? $"{(int)d.TotalHours} jam lalu"
+            : d.TotalDays < 7 ? $"{(int)d.TotalDays} hari lalu"
+            : at.ToLocalTime().ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture);
     }
+
+    private RenderFragment Metric(string label, int? value, string href, string icon, string? note = null) => __builder =>
+    {
+        <a class="cn-metric" href="@href" role="listitem">
+            <span class="cn-metric__label"><MudIcon Icon="@icon" Size="Size.Small" aria-hidden="true" />@label</span>
+            @if (value is { } v)
+            {
+                <span class="cn-metric__value cn-num">@v</span>
+            }
+            else
+            {
+                <MudSkeleton Width="40px" Height="32px" />
+            }
+            @if (note is not null) { <span class="cn-metric__note">@note</span> }
+        </a>
+    };
+
+    public void Dispose() => Monitor.Changed -= OnMonitorChanged;
 }

@@ -1,4 +1,4 @@
-"""Endpoint sistem: health, hardware, shutdown (docs/08 §3)."""
+"""Endpoint sistem: health, hardware, process, shutdown (docs/08 §3)."""
 
 from __future__ import annotations
 
@@ -78,6 +78,40 @@ def hardware(request: Request) -> Hardware:
         cuda_available=cuda,
         mps_available=mps,
         torch_installed=has_torch,
+    )
+
+
+class ProcessStats(BaseModel):
+    """Pemakaian sumber daya proses engine ini saja (bukan seluruh sistem)."""
+
+    pid: int
+    rss_mb: float
+    cpu_percent: float | None  # None pada panggilan pertama: belum ada interval pembanding
+    cpu_count: int | None
+    threads: int
+    uptime_s: float
+
+
+_PROC: psutil.Process | None = None
+
+
+@router.get("/system/process", response_model=ProcessStats)
+def process_stats() -> ProcessStats:
+    global _PROC
+    first = _PROC is None
+    if _PROC is None:
+        _PROC = psutil.Process(os.getpid())
+    with _PROC.oneshot():
+        cpu = _PROC.cpu_percent(interval=None)  # % satu inti sejak panggilan sebelumnya
+        rss = _PROC.memory_info().rss
+        threads = _PROC.num_threads()
+    return ProcessStats(
+        pid=_PROC.pid,
+        rss_mb=round(rss / (1024 * 1024), 1),
+        cpu_percent=None if first else round(cpu, 1),
+        cpu_count=psutil.cpu_count(logical=True),
+        threads=threads,
+        uptime_s=round(time.monotonic() - _STARTED, 3),
     )
 
 

@@ -1,0 +1,24 @@
+@* Panel: permukaan berbingkai dengan judul. Hierarki lewat isi, bukan bayangan. *@
+<section class="cn-panel @Class" aria-labelledby="@(Title is null ? null : _id)">
+    @if (Title is not null || Actions is not null)
+    {
+        <div class="cn-panel__head">
+            <div class="cn-panel__titles">
+                @if (Title is not null) { <h2 class="cn-panel__title" id="@_id">@Title</h2> }
+                @if (Subtitle is not null) { <p class="cn-panel__sub">@Subtitle</p> }
+            </div>
+            @if (Actions is not null) { <div class="cn-panel__actions">@Actions</div> }
+        </div>
+    }
+    <div class="cn-panel__body @BodyClass">@ChildContent</div>
+</section>
+
+@code {
+    private readonly string _id = "p" + Guid.NewGuid().ToString("N")[..8];
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? BodyClass { get; set; }
+}

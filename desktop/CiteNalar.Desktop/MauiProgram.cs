@@ -1,3 +1,4 @@
+using CiteNalar.Application.Dashboard;
 using CiteNalar.Application.Engine;
 using CiteNalar.Application.Providers;
 using CiteNalar.Application.Search;
@@ -50,6 +51,10 @@ public static class MauiProgram
         builder.Services.AddSingleton<IDocumentStorage>(_ => new FileDocumentStorage(AppPaths.EngineDataDirectory));
         builder.Services.AddSingleton<WorkspaceService>();
         builder.Services.AddSingleton<VerificationService>();
+        builder.Services.AddSingleton<DashboardService>();
+        builder.Services.AddSingleton<UiPreferences>();
+        builder.Services.AddSingleton<NotificationCenter>();
+        builder.Services.AddSingleton<EngineMonitor>();
 
         return builder.Build();
     }

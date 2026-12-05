@@ -1,118 +1,116 @@
 @inherits LayoutComponentBase
-@implements IDisposable
-@inject IEngineHost Engine
-@inject WorkspaceService Workspace
+@implements IAsyncDisposable
+@inject UiPreferences Prefs
+@inject EngineMonitor Monitor
+@inject IJSRuntime JS
 
-<MudThemeProvider Theme="@CiteNalarTheme.Theme" @bind-IsDarkMode="_dark" />
-<MudPopoverProvider />
-<MudDialogProvider />
-<MudSnackbarProvider />
+<MudThemeProvider @ref="_themeProvider" Theme="@CiteNalarTheme.Theme" IsDarkMode="@_dark" />
 
-<MudLayout>
-    <MudAppBar Elevation="0" Dense="true">
-        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start"
-                       aria-label="Buka/tutup navigasi" OnClick="() => _drawer = !_drawer" />
-        <MudText Typo="Typo.h6" Class="ml-2">
-            <span class="cn-wordmark-cite">Cite</span><span class="cn-wordmark-nalar">Nalar</span>
-        </MudText>
-        <MudSpacer />
-        <MudLink Href="projects" Color="Color.Inherit" Typo="Typo.body2" Class="mr-2">
-            <MudIcon Icon="@Icons.Material.Outlined.FolderOpen" Size="Size.Small" Style="vertical-align:middle" />
-            @(_projectTitle ?? "Pilih proyek")
-        </MudLink>
-        <MudTooltip Text="@(_dark ? "Mode terang" : "Mode gelap")">
-            <MudIconButton Icon="@(_dark ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)"
-                           Color="Color.Inherit" aria-label="Ganti tema" OnClick="() => _dark = !_dark" />
-        </MudTooltip>
-    </MudAppBar>
+<div class="cn-app @(_dark ? "cn-dark" : "cn-light") @(_collapsed ? "is-collapsed" : "")">
+    <MudPopoverProvider />
+    <MudDialogProvider />
+    <MudSnackbarProvider />
 
-    <MudDrawer @bind-Open="_drawer" Elevation="0" Variant="DrawerVariant.Mini" ClipMode="DrawerClipMode.Always">
-        <MudNavMenu>
-            <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.Dashboard">Dashboard</MudNavLink>
-            <MudNavGroup Title="Temukan" Expanded="true" Icon="@Icons.Material.Outlined.TravelExplore">
-                <MudNavLink Href="search" Icon="@Icons.Material.Outlined.Search">Pencarian</MudNavLink>
-                <MudNavLink Href="history" Icon="@Icons.Material.Outlined.History">Riwayat pencarian</MudNavLink>
-            </MudNavGroup>
-            <MudNavGroup Title="Workspace" Expanded="true" Icon="@Icons.Material.Outlined.Work">
-                <MudNavLink Href="projects" Icon="@Icons.Material.Outlined.FolderOpen">Proyek</MudNavLink>
-                <MudNavLink Href="documents" Icon="@Icons.Material.Outlined.Description">Dokumen</MudNavLink>
-            </MudNavGroup>
-            <MudNavGroup Title="Verifikasi" Expanded="true" Icon="@Icons.Material.Outlined.FactCheck">
-                <MudNavLink Href="verify" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.FactCheck">Verifikasi sitasi</MudNavLink>
-                <MudNavLink Href="verify/history" Icon="@Icons.Material.Outlined.Assessment">Riwayat verifikasi</MudNavLink>
-            </MudNavGroup>
-            <MudNavGroup Title="Sistem" Expanded="true" Icon="@Icons.Material.Outlined.Settings">
-                <MudNavLink Href="settings/models" Icon="@Icons.Material.Outlined.Psychology">Model AI</MudNavLink>
-                <MudNavLink Href="settings/academic-apis" Icon="@Icons.Material.Outlined.Key">API Akademik</MudNavLink>
-                <MudNavLink Href="about" Icon="@Icons.Material.Outlined.Info">Tentang CiteNalar</MudNavLink>
-            </MudNavGroup>
-        </MudNavMenu>
-    </MudDrawer>
-
-    <MudMainContent Class="pa-4">
-        @Body
-    </MudMainContent>
-
-    <footer class="cn-statusbar" role="status" aria-live="polite">
-        <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center" Class="px-4 py-1">
-            <MudIcon Icon="@Icons.Material.Filled.Memory" Size="Size.Small" Color="@EngineColor" />
-            <MudText Typo="Typo.caption">AI Engine: @EngineLabel</MudText>
-        </MudStack>
-    </footer>
-</MudLayout>
+    <a class="cn-skip" href="#cn-main">Lewati ke konten</a>
+    <AppSidebar Collapsed="@_collapsed" OnToggle="ToggleSidebar" />
+    <div class="cn-frame">
+        <AppHeader Dark="@_dark" Mode="@_mode" OnModeChanged="SetMode" OnOpenPalette="OpenPalette" ShortcutLabel="@_shortcut" />
+        <main id="cn-main" class="cn-content" tabindex="-1">
+            @Body
+        </main>
+        <AppStatusBar ShortcutLabel="@_shortcut" />
+    </div>
+    <CommandPalette @ref="_palette" OnToggleTheme="ToggleTheme" OnToggleSidebar="ToggleSidebar" />
+</div>
 
 @code {
-    private bool _drawer = true;
+    private MudThemeProvider? _themeProvider;
+    private CommandPalette? _palette;
+    private DotNetObjectReference<MainLayout>? _self;
     private bool _dark;
+    private bool _collapsed;
+    private bool _systemDark;
+    private UiPreferences.ThemeMode _mode;
+    private string _shortcut = "Ctrl K";
 
-    private string EngineLabel => Engine.State switch
+    protected override void OnInitialized()
     {
-        EngineState.Running => $"berjalan (v{Engine.Connection?.Version})",
-        EngineState.Starting => "memulai…",
-        EngineState.NotConfigured => "belum dikonfigurasi",
-        EngineState.Failed => "gagal",
-        _ => "berhenti",
-    };
-
-    private Color EngineColor => Engine.State switch
-    {
-        EngineState.Running => Color.Success,
-        EngineState.Failed => Color.Error,
-        _ => Color.Default,
-    };
-
-    private string? _projectTitle;
-
-    protected override async Task OnInitializedAsync()
-    {
-        Engine.StateChanged += OnEngineChanged;
-        Workspace.ActiveProjectChanged += OnProjectChanged;
-        await RefreshProjectAsync();
+        _collapsed = Prefs.SidebarCollapsed;
+        _mode = Prefs.Theme;
+        _dark = _mode == UiPreferences.ThemeMode.Dark;
+        Prefs.Changed += OnPrefsChanged;
+        Monitor.StartMonitoring();
     }
 
-    private void OnEngineChanged(object? sender, EventArgs e) => InvokeAsync(StateHasChanged);
-
-    private void OnProjectChanged() => _ = InvokeAsync(async () =>
+    private void OnPrefsChanged() => _ = InvokeAsync(() =>
     {
-        await RefreshProjectAsync();
+        _collapsed = Prefs.SidebarCollapsed;
+        _mode = Prefs.Theme;
+        ApplyMode();
         StateHasChanged();
     });
 
-    private async Task RefreshProjectAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!firstRender) { return; }
+        _self = DotNetObjectReference.Create(this);
         try
         {
-            _projectTitle = await Workspace.EnsureActiveProjectAsync() is { } id ? (await Workspace.GetProjectAsync(id))?.Title : null;
+            await JS.InvokeVoidAsync("cn.registerShortcuts", _self);
+            if (await JS.InvokeAsync<bool>("cn.isMac")) { _shortcut = "⌘ K"; }
         }
-        catch (Exception)
+        catch (JSException)
         {
-            _projectTitle = null; // app.db belum siap — indikator proyek bukan bagian kritis
+            // pintasan opsional; palette tetap bisa dibuka lewat tombol
         }
+        if (_themeProvider is not null)
+        {
+            _systemDark = await _themeProvider.GetSystemDarkModeAsync();
+            await _themeProvider.WatchSystemDarkModeAsync(OnSystemThemeChanged);
+        }
+        ApplyMode();
+        StateHasChanged();
     }
 
-    public void Dispose()
+    private Task OnSystemThemeChanged(bool dark)
     {
-        Engine.StateChanged -= OnEngineChanged;
-        Workspace.ActiveProjectChanged -= OnProjectChanged;
+        _systemDark = dark;
+        ApplyMode();
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private void ApplyMode() => _dark = _mode switch
+    {
+        UiPreferences.ThemeMode.Dark => true,
+        UiPreferences.ThemeMode.Light => false,
+        _ => _systemDark,
+    };
+
+    private void SetMode(UiPreferences.ThemeMode mode) => Prefs.Theme = mode; // OnPrefsChanged menerapkan
+
+    private void ToggleTheme() => SetMode(_dark ? UiPreferences.ThemeMode.Light : UiPreferences.ThemeMode.Dark);
+
+    private void ToggleSidebar() => Prefs.SidebarCollapsed = !_collapsed;
+
+    private Task OpenPalette() => _palette?.OpenAsync() ?? Task.CompletedTask;
+
+    [JSInvokable]
+    public Task OnShortcut(string name) => InvokeAsync(async () =>
+    {
+        switch (name)
+        {
+            case "palette": await OpenPalette(); break;
+            case "sidebar": ToggleSidebar(); break;
+        }
+        StateHasChanged();
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        Prefs.Changed -= OnPrefsChanged;
+        try { await JS.InvokeVoidAsync("cn.unregisterShortcuts"); }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+        _self?.Dispose();
     }
 }

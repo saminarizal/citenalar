@@ -17,6 +17,9 @@ public sealed class EngineHttpClient(IEngineHost host) : IEngineClient, IDisposa
     public Task<EngineHardware> GetHardwareAsync(CancellationToken cancellationToken = default) =>
         GetAsync("v1/system/hardware", EngineJsonContext.Default.EngineHardware, cancellationToken);
 
+    public Task<EngineProcessStats> GetProcessStatsAsync(CancellationToken cancellationToken = default) =>
+        GetAsync("v1/system/process", EngineJsonContext.Default.EngineProcessStats, cancellationToken);
+
     private async Task<T> GetAsync<T>(string path, JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken)
     {
         var http = Client();

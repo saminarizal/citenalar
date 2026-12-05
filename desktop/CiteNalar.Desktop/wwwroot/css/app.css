@@ -1,35 +1,96 @@
-html, body {
-    font-family: var(--cn-font-body, "Inter", system-ui, -apple-system, "Segoe UI", sans-serif);
-    margin: 0;
-    height: 100%;
+/* CiteNalar desktop — gaya dasar (docs/27 §4). Warna dari tokens.css; jangan tulis heksadesimal baru di sini. */
+
+/* Font dibundel lokal (SIL OFL 1.1, lihat fonts/OFL-*.txt) — aplikasi harus berjalan offline. */
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("../fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("../fonts/inter-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Plus Jakarta Sans"; font-style: normal; font-display: swap; font-weight: 200 800;
+  src: url("../fonts/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Plus Jakarta Sans"; font-style: normal; font-display: swap; font-weight: 200 800;
+  src: url("../fonts/plus-jakarta-sans-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-display: swap; font-weight: 100 800;
+  src: url("../fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-display: swap; font-weight: 100 800;
+  src: url("../fonts/jetbrains-mono-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+/* Peran semantik. .cn-light/.cn-dark dipasang di akar MainLayout mengikuti tema aktif. */
+.cn-light {
+  --cn-bg: var(--cn-light-bg); --cn-surface: var(--cn-light-surface); --cn-elevated: var(--cn-light-elevated);
+  --cn-border: var(--cn-light-border); --cn-text: var(--cn-light-text); --cn-text-2: var(--cn-light-text-2);
+  --cn-primary: var(--cn-light-primary); --cn-primary-strong: var(--cn-light-primary-strong); --cn-primary-soft: var(--cn-light-primary-soft);
+  --cn-on-primary: #FFFFFF;
+  --cn-st-supported: var(--cn-status-supported-light); --cn-st-unsupported: var(--cn-status-unsupported);
+  --cn-st-contradictory: var(--cn-status-contradictory); --cn-st-metadata: var(--cn-status-metadata);
+  --cn-st-irrelevant: var(--cn-status-irrelevant); --cn-st-fabricated: var(--cn-status-fabricated);
+  --cn-st-unverified: var(--cn-status-unverified); --cn-st-insufficient: var(--cn-status-neutral);
+  --cn-st-insufficient-fill: var(--cn-status-insufficient); --cn-st-error: var(--cn-status-neutral);
+  --cn-shadow-overlay: 0 12px 32px rgba(15, 23, 42, .14), 0 2px 6px rgba(15, 23, 42, .06);
+  color-scheme: light;
 }
+.cn-dark {
+  --cn-bg: var(--cn-dark-bg); --cn-surface: var(--cn-dark-surface); --cn-elevated: var(--cn-dark-elevated);
+  --cn-border: var(--cn-dark-border); --cn-text: var(--cn-dark-text); --cn-text-2: var(--cn-dark-text-2);
+  --cn-primary: var(--cn-dark-primary); --cn-primary-strong: var(--cn-dark-primary-strong); --cn-primary-soft: var(--cn-dark-primary-soft);
+  --cn-on-primary: var(--cn-dark-bg);
+  --cn-st-supported: var(--cn-status-supported-dark); --cn-st-unsupported: var(--cn-status-dark-unsupported);
+  --cn-st-contradictory: var(--cn-status-dark-contradictory); --cn-st-metadata: var(--cn-status-dark-metadata);
+  --cn-st-irrelevant: var(--cn-status-dark-irrelevant); --cn-st-fabricated: var(--cn-status-dark-fabricated);
+  --cn-st-unverified: var(--cn-status-dark-unverified); --cn-st-insufficient: var(--cn-status-dark-insufficient);
+  --cn-st-insufficient-fill: var(--cn-status-dark-insufficient); --cn-st-error: var(--cn-status-dark-unverified);
+  --cn-shadow-overlay: 0 16px 40px rgba(0, 0, 0, .5);
+  color-scheme: dark;
+}
+
+html, body {
+  font-family: var(--cn-font-body);
+  margin: 0;
+  height: 100%;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
+}
+code, kbd, .cn-mono { font-family: var(--cn-font-mono); font-size: .92em; }
+.cn-mono { font-variant-numeric: tabular-nums; }
+.cn-num { font-variant-numeric: tabular-nums; }
+.cn-display { font-family: var(--cn-font-display); }
+.cn-muted { color: var(--cn-text-2); }
+
+/* Fokus keyboard selalu terlihat (WCAG 2.4.7 / 2.4.11) */
+:focus-visible { outline: 2px solid var(--cn-primary); outline-offset: 2px; border-radius: 4px; }
+.mud-button-root:focus-visible, .mud-icon-button:focus-visible { outline: 2px solid var(--cn-primary); outline-offset: 2px; }
+
+/* Penyesuaian komponen MudBlazor */
+.mud-button-root { border-radius: 8px; }
+.mud-button-outlined { border-color: var(--cn-border); }
+.mud-paper-outlined, .mud-card.mud-paper-outlined { border-color: var(--cn-border); }
+.mud-paper { border-radius: 12px; }
+.mud-chip { border-radius: 9999px; }
+.mud-table-root th { font-weight: 600; color: var(--cn-text-2); font-size: .75rem; }
+.mud-alert { border-radius: 10px; }
+.mud-dialog { border-radius: 16px; }
+.mud-tabs-tabbar { background: transparent; }
 
 #blazor-error-ui {
-    background: #fffbeb;
-    bottom: 0;
-    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
-    display: none;
-    left: 0;
-    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
-    position: fixed;
-    width: 100%;
-    z-index: 1000;
+  background: #fffbeb;
+  color: #0F172A;
+  bottom: 0;
+  box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+  display: none;
+  left: 0;
+  padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+  position: fixed;
+  width: 100%;
+  z-index: 2000;
 }
-
-#blazor-error-ui .dismiss {
-    cursor: pointer;
-    position: absolute;
-    right: 0.75rem;
-    top: 0.5rem;
-}
-
-.cn-wordmark-cite { font-weight: 600; }
-.cn-wordmark-nalar { font-weight: 700; color: var(--cn-color-teal-600, #0D9488); }
+#blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: 0.75rem; top: 0.5rem; }
 .status-bar-safe-area { display: none; }
 
-/* Status verifikasi (docs/09 §5): ikon + teks + warna */
-.cn-status { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--cn-s); white-space: nowrap; }
-.cn-evidence blockquote { margin: 4px 0 8px; padding: 4px 8px; border-left: 3px solid var(--cn-status-neutral); }
-.cn-step { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 16px; font-size: 0.85rem; }
-.cn-step.active { background: var(--mud-palette-primary); color: var(--mud-palette-primary-text); }
-.cn-step.done { opacity: 0.75; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+}

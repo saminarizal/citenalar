@@ -1,0 +1,71 @@
+@page "/settings"
+@inject UiPreferences Prefs
+@inject ISnackbar Snackbar
+
+<PageTitle>Pengaturan — CiteNalar</PageTitle>
+
+<PageHeader Title="Pengaturan" Subtitle="Preferensi tampilan disimpan di perangkat ini. Kunci API dan model diatur di halamannya masing-masing." />
+
+<div class="cn-settings">
+    <Panel Title="Tampilan">
+        <div class="cn-field">
+            <div class="cn-field__label" id="theme-label">Tema</div>
+            <MudToggleGroup T="UiPreferences.ThemeMode" Value="@Prefs.Theme" ValueChanged="@(m => Prefs.Theme = m)" Size="Size.Small" Outlined="true" aria-labelledby="theme-label">
+                <MudToggleItem Value="UiPreferences.ThemeMode.System" Text="Ikuti sistem" />
+                <MudToggleItem Value="UiPreferences.ThemeMode.Light" Text="Terang" />
+                <MudToggleItem Value="UiPreferences.ThemeMode.Dark" Text="Gelap" />
+            </MudToggleGroup>
+        </div>
+        <div class="cn-field">
+            <MudSwitch T="bool" Value="@Prefs.SidebarCollapsed" ValueChanged="@(v => Prefs.SidebarCollapsed = v)" Color="Color.Primary"
+                       Label="Navigasi ringkas (hanya ikon)" />
+            <p class="cn-field__hint">Pintasan: <kbd>Ctrl B</kbd> (<kbd>⌘ B</kbd> di macOS). Command palette: <kbd>Ctrl K</kbd> / <kbd>⌘ K</kbd>.</p>
+        </div>
+    </Panel>
+
+    <Panel Title="Data lokal" Subtitle="Semua proyek, dokumen, hasil verifikasi, cache, dan model berada di folder ini. Tidak ada server CiteNalar.">
+        <dl class="cn-kv">
+            @foreach (var (label, path) in Folders)
+            {
+                <div>
+                    <dt>@label</dt>
+                    <dd class="cn-pathrow">
+                        <code class="cn-path">@path</code>
+                        <MudIconButton Icon="@Icons.Material.Rounded.ContentCopy" Size="Size.Small" aria-label="@($"Salin path {label}")" OnClick="@(() => Copy(path))" />
+                    </dd>
+                </div>
+            }
+        </dl>
+    </Panel>
+
+    <Panel Title="Privasi">
+        <ul class="cn-bullets">
+            <li>Dokumen diproses oleh AI Engine di perangkat ini (127.0.0.1) dan tidak diunggah ke layanan lain.</li>
+            <li>Yang dikirim ke API akademik hanya kueri pencarian dan metadata referensi (judul, DOI, penulis) — bukan isi naskah.</li>
+            <li>Kunci API disimpan di penyimpanan aman sistem operasi, tidak di berkas atau log.</li>
+            <li>Tidak ada telemetri.</li>
+        </ul>
+    </Panel>
+</div>
+
+@code {
+    private static IEnumerable<(string, string)> Folders =>
+    [
+        ("Folder data", AppPaths.DataDirectory),
+        ("Data AI Engine", AppPaths.EngineDataDirectory),
+        ("Ekspor laporan", AppPaths.ExportsDirectory),
+    ];
+
+    private async Task Copy(string path)
+    {
+        try
+        {
+            await Clipboard.Default.SetTextAsync(path);
+            Snackbar.Add("Path disalin.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Gagal menyalin: {ex.Message}", Severity.Warning);
+        }
+    }
+}
