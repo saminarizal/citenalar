@@ -4,14 +4,21 @@
 
 .cn-app {
   --cn-sidebar-w: 248px;
-  display: grid;
-  grid-template-columns: var(--cn-sidebar-w) minmax(0, 1fr);
   height: 100vh;
+  overflow: hidden;
   background: var(--cn-bg);
   color: var(--cn-text);
-  transition: grid-template-columns 160ms ease;
 }
 .cn-app.is-collapsed { --cn-sidebar-w: 64px; }
+.cn-shell {
+  display: grid;
+  grid-template-columns: var(--cn-sidebar-w) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  transition: grid-template-columns 160ms ease;
+}
+.cn-shell > .cn-sidebar { grid-column: 1; grid-row: 1; }
+.cn-shell > .cn-frame { grid-column: 2; grid-row: 1; }
 
 .cn-sr, .cn-skip:not(:focus) {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
@@ -84,7 +91,7 @@ kbd {
 .cn-app.is-collapsed .cn-nav__collapse { justify-content: center; padding: 0; }
 
 /* ---------- Frame ---------- */
-.cn-frame { display: grid; grid-template-rows: 56px minmax(0, 1fr) 28px; min-width: 0; min-height: 0; }
+.cn-frame { display: grid; grid-template-rows: 56px minmax(0, 1fr) 28px; min-width: 0; min-height: 0; height: 100%; }
 .cn-content { overflow: auto; padding: 24px 28px 32px; outline: none; }
 .cn-content:focus-visible { outline: none; }
 

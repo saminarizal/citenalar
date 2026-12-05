@@ -12,13 +12,17 @@
     <MudSnackbarProvider />
 
     <a class="cn-skip" href="#cn-main">Lewati ke konten</a>
-    <AppSidebar Collapsed="@_collapsed" OnToggle="ToggleSidebar" />
-    <div class="cn-frame">
-        <AppHeader Dark="@_dark" Mode="@_mode" OnModeChanged="SetMode" OnOpenPalette="OpenPalette" ShortcutLabel="@_shortcut" />
-        <main id="cn-main" class="cn-content" tabindex="-1">
-            @Body
-        </main>
-        <AppStatusBar ShortcutLabel="@_shortcut" />
+    @* Grid tata letak dipisah dari akar tema: provider MudBlazor di atas merender elemen sendiri
+       dan tidak boleh ikut menempati sel grid. *@
+    <div class="cn-shell">
+        <AppSidebar Collapsed="@_collapsed" OnToggle="ToggleSidebar" />
+        <div class="cn-frame">
+            <AppHeader Dark="@_dark" Mode="@_mode" OnModeChanged="SetMode" OnOpenPalette="OpenPalette" ShortcutLabel="@_shortcut" />
+            <main id="cn-main" class="cn-content" tabindex="-1">
+                @Body
+            </main>
+            <AppStatusBar ShortcutLabel="@_shortcut" />
+        </div>
     </div>
     <CommandPalette @ref="_palette" OnToggleTheme="ToggleTheme" OnToggleSidebar="ToggleSidebar" />
 </div>
