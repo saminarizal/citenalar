@@ -26,7 +26,7 @@ jobs:
       PY_VERSION: "3.12.13"
       WITH_ML: ${{ inputs.with_ml }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
