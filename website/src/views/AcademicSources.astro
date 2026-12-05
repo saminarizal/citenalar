@@ -1,0 +1,56 @@
+---
+import Base from "../layouts/Base.astro";
+import { type Lang, localePath } from "../i18n/ui";
+import { PROVIDERS, type Access } from "../data/providers";
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const c = {
+  id: {
+    title: "Sumber akademik",
+    desc: "Dari mana CiteNalar mengambil metadata, dan apa yang dibutuhkan untuk tiap sumber.",
+    intro: "CiteNalar hanya memakai API resmi. Tidak ada scraping, pembobolan CAPTCHA, atau paywall. Status di bawah berdasarkan dokumentasi resmi tiap penyedia; ketentuan penyedia dapat berubah.",
+    cols: ["Sumber", "Akses", "API key", "Catatan"],
+    access: { api: "API publik", "api-key": "API, perlu key", entitlement: "API + langganan institusi", manual: "Manual saja" } as Record<Access, string>,
+    keys: "Cara mendapatkan API key ada di",
+    keysLink: "dokumentasi konfigurasi API",
+    excluded: "Lens.org dan Web of Science tidak didukung karena tidak menyediakan API yang dapat dipakai tanpa langganan.",
+    docs: "dokumentasi",
+  },
+  en: {
+    title: "Academic sources",
+    desc: "Where CiteNalar gets metadata from, and what each source requires.",
+    intro: "CiteNalar only uses official APIs. No scraping, CAPTCHA bypassing or paywall circumvention. The status below is based on each provider's official documentation; provider terms may change.",
+    cols: ["Source", "Access", "API key", "Notes"],
+    access: { api: "Public API", "api-key": "API, key required", entitlement: "API + institutional subscription", manual: "Manual only" } as Record<Access, string>,
+    keys: "How to get API keys is explained in the",
+    keysLink: "API configuration docs",
+    excluded: "Lens.org and Web of Science are not supported because they offer no API usable without a subscription.",
+    docs: "documentation",
+  },
+}[lang];
+---
+
+<Base lang={lang} title={c.title} description={c.desc}>
+  <section class="mx-auto max-w-6xl px-6 pt-14">
+    <h1 class="font-display text-4xl font-bold tracking-tight">{c.title}</h1>
+    <p class="measure mt-4 text-lg text-slate-600 dark:text-slate-300">{c.intro}</p>
+    <div class="prose mt-10 max-w-none">
+      <table>
+        <thead><tr>{c.cols.map((h) => <th scope="col">{h}</th>)}</tr></thead>
+        <tbody>
+          {PROVIDERS.map((p) => (
+            <tr>
+              <th scope="row"><a href={p.docs}>{p.name}</a></th>
+              <td>{c.access[p.access]}</td>
+              <td>{p.key[lang]}</td>
+              <td>{p.note[lang]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p class="measure mt-6">{c.excluded}</p>
+    <p class="measure mt-3">{c.keys} <a class="link" href={localePath(lang, "docs/api-configuration")}>{c.keysLink}</a>.</p>
+  </section>
+</Base>

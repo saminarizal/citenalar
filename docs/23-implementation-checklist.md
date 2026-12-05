@@ -67,7 +67,10 @@
 - [ ] Signing Windows (D3) · Developer ID + notarisasi macOS (D3/D4) · Uji perangkat nyata (T470, Mac) · ML pack unduhan terpisah · evaluasi ONNX Runtime
 
 ## Phase 8 — Website
-- [ ] Semua route · Download center dari GitHub Releases · SHA-256 · Lighthouse/a11y
+- [x] Semua route sitemap docs/11 (ID + EN, 41 halaman) · dokumentasi pengguna 5 halaman · changelog dari CHANGELOG.md
+- [x] Download center dari GitHub Releases saat build (tanpa draft, tanpa aset fiktif; empty state jujur) · SHA-256 dari SHA256SUMS.txt/digest GitHub
+- [x] CI: unit test data rilis, build dengan fixture + data asli, cek tautan internal, Lighthouse (aksesibilitas/best-practices/SEO ≥ ambang)
+- [ ] Deploy (GitHub Pages/Cloudflare Pages) + domain — menunggu persetujuan & keputusan domain · audit a11y manual dengan pembaca layar
 
 ## Phase 9 — Release
 - [ ] Security/perf/E2E/UAT · Docs · Persetujuan rilis publik · Definition of Done §46

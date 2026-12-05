@@ -1,0 +1,30 @@
+---
+import { getEntry, render } from "astro:content";
+import Base from "../layouts/Base.astro";
+import type { Lang } from "../i18n/ui";
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const entry = await getEntry("changelog", "changelog");
+if (!entry) throw new Error("CHANGELOG.md tidak ditemukan di akar repo");
+const { Content } = await render(entry);
+const c = {
+  id: { title: "Catatan perubahan", desc: "Riwayat perubahan CiteNalar, diambil dari CHANGELOG.md di repositori." },
+  en: { title: "Changelog", desc: "CiteNalar's change history, taken from CHANGELOG.md in the repository. Entries are written in Indonesian." },
+}[lang];
+---
+
+<Base lang={lang} title={c.title} description={c.desc}>
+  <article class="mx-auto max-w-6xl px-6 pt-14">
+    <p class="measure text-lg text-slate-600 dark:text-slate-300">{c.desc}</p>
+    <div class="prose changelog mt-8" lang="id"><Content /></div>
+  </article>
+</Base>
+
+<style>
+  .changelog :global(h1) {
+    font-family: var(--font-display);
+    font-size: 2.25rem;
+    font-weight: 700;
+  }
+</style>

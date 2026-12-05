@@ -1,0 +1,335 @@
+---
+import Base from "../layouts/Base.astro";
+import { type Lang, localePath } from "../i18n/ui";
+import { STATUSES, statusLabel, statusDesc } from "../data/statuses";
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+
+const c = {
+  id: {
+    h1: "Periksa setiap sitasi sebelum pembimbing atau reviewer yang memeriksanya.",
+    lead: "CiteNalar adalah aplikasi desktop untuk Windows dan macOS. Aplikasi ini mencocokkan daftar pustaka dengan Crossref, OpenAlex, Semantic Scholar, PubMed, dan Scopus. Lalu membaca abstrak referensi untuk menilai apakah klaim Anda memang didukung. Dokumen Anda tidak pernah meninggalkan komputer.",
+    status: "Dalam pengembangan. Belum ada rilis publik; build uji sedang dicoba di perangkat nyata.",
+    cta1: "Lihat status unduhan",
+    cta2: "Pelajari cara kerjanya",
+    specimenCaption: "Contoh ilustrasi dengan data rekaan: satu sitasi seperti yang ditampilkan CiteNalar.",
+    claimLabel: "Klaim di naskah",
+    claim: "Pengambilan sampel adaptif menurunkan galat model sekitar 30% [3].",
+    refLabel: "Daftar pustaka",
+    checks: [
+      ["DOI ditemukan", "Crossref, OpenAlex"],
+      ["Judul cocok", "0,98"],
+      ["Penulis pertama dan tahun", "cocok"],
+    ],
+    evLabel: "Bukti dari abstrak",
+    evidence: "“…pengambilan sampel adaptif menurunkan galat prediksi 28–33% dibanding grid tetap…”",
+    nli: "Dukungan (NLI)",
+    verdict: "Didukung",
+    whatTitle: "Yang dikerjakan CiteNalar",
+    what: [
+      ["Menemukan literatur", "Satu kueri boolean diterjemahkan ke tiap sumber akademik. Hasilnya digabung tanpa duplikat dan diberi peringkat. Jumlah sitasi dari sumber berbeda tidak pernah dijumlahkan."],
+      ["Memverifikasi referensi", "Setiap entri daftar pustaka dicek: apakah publikasinya ada, dan apakah DOI, judul, penulis, tahun, serta venue yang dikutip benar."],
+      ["Menilai dukungan klaim", "Kalimat yang mengutip dibandingkan dengan abstrak referensi memakai model NLI yang berjalan di komputer Anda. Setiap keputusan menunjukkan buktinya."],
+    ],
+    howTitle: "Dari naskah ke laporan",
+    how: [
+      "Impor naskah PDF, DOCX, TXT, atau Markdown.",
+      "CiteNalar mengekstrak sitasi dan daftar pustaka, lalu memetakan keduanya. Anda meninjau pemetaannya dan bisa mengoreksi DOI atau judul.",
+      "Metadata referensi dicek ke sumber yang Anda pilih. Hanya DOI, judul, penulis, dan tahun yang dikirim.",
+      "Dukungan klaim dinilai dari abstrak yang tersedia. Bila buktinya tidak cukup, sistem memilih abstain.",
+      "Hasil disimpan di komputer Anda dan dapat diekspor sebagai HTML, CSV, atau JSON.",
+    ],
+    howMore: "Rincian setiap tahap",
+    statusTitle: "Delapan status, dan dua di antaranya sengaja bukan tuduhan",
+    statusLead: "Sistem yang memverifikasi sitasi harus bisa berkata \"tidak tahu\". Status Tidak terverifikasi dan Bukti tidak cukup berarti CiteNalar memilih abstain daripada menebak.",
+    privacyTitle: "Dokumen tetap di komputer Anda",
+    privacy: [
+      "AI Engine berjalan sebagai proses lokal di 127.0.0.1 dengan token sesi acak.",
+      "Tidak ada akun, server pusat, atau telemetri.",
+      "API key disimpan terenkripsi oleh sistem operasi (DPAPI di Windows, Keychain di macOS), tidak pernah di berkas biasa atau log.",
+      "Setiap permintaan ke sumber akademik dicatat oleh AI Engine. Panel untuk melihatnya di aplikasi masih dikerjakan.",
+    ],
+    privacyMore: "Kebijakan privasi",
+    limitsTitle: "Yang belum bisa dilakukan",
+    limits: [
+      "Bukti dinilai dari abstrak referensi. Teks lengkap open access belum diambil otomatis.",
+      "Model NLI bawaan berbahasa Inggris. Klaim berbahasa Indonesia belum andal.",
+      "Skor keyakinan belum dikalibrasi, jadi semua keputusan ditandai sementara.",
+      "Akurasi pada dataset tesis sedang dievaluasi; angka akan dipublikasikan setelah evaluasi selesai.",
+    ],
+    researchMore: "Tentang riset HCV-RAG",
+  },
+  en: {
+    h1: "Check every citation before your supervisor or reviewer does.",
+    lead: "CiteNalar is a desktop app for Windows and macOS. It matches your reference list against Crossref, OpenAlex, Semantic Scholar, PubMed and Scopus. Then it reads each reference's abstract to judge whether your claim is actually supported. Your documents never leave your computer.",
+    status: "In development. No public release yet; test builds are being tried on real devices.",
+    cta1: "See download status",
+    cta2: "Learn how it works",
+    specimenCaption: "Illustrative example with made-up data: one citation as CiteNalar shows it.",
+    claimLabel: "Claim in the manuscript",
+    claim: "Adaptive sampling reduced model error by about 30% [3].",
+    refLabel: "Reference list",
+    checks: [
+      ["DOI found", "Crossref, OpenAlex"],
+      ["Title match", "0.98"],
+      ["First author and year", "match"],
+    ],
+    evLabel: "Evidence from the abstract",
+    evidence: "“…adaptive sampling reduced prediction error by 28–33% compared with a fixed grid…”",
+    nli: "Support (NLI)",
+    verdict: "Supported",
+    whatTitle: "What CiteNalar does",
+    what: [
+      ["Discover literature", "One boolean query is translated for each academic source. Results are merged without duplicates and ranked. Citation counts from different sources are never added together."],
+      ["Verify references", "Each reference-list entry is checked: does the publication exist, and are the cited DOI, title, authors, year and venue correct?"],
+      ["Judge claim support", "The citing sentence is compared with the reference's abstract using an NLI model that runs on your computer. Every decision shows its evidence."],
+    ],
+    howTitle: "From manuscript to report",
+    how: [
+      "Import a PDF, DOCX, TXT or Markdown manuscript.",
+      "CiteNalar extracts citations and the reference list, then maps them to each other. You review the mapping and can correct a DOI or title.",
+      "Reference metadata is checked against the sources you choose. Only DOI, title, authors and year are sent.",
+      "Claim support is judged from the available abstracts. When the evidence is not enough, the system abstains.",
+      "Results are stored on your computer and can be exported as HTML, CSV or JSON.",
+    ],
+    howMore: "Details of each stage",
+    statusTitle: "Eight statuses, and two of them are deliberately not accusations",
+    statusLead: "A system that verifies citations must be able to say \"I don't know\". Unverified and Insufficient evidence mean CiteNalar chose to abstain rather than guess.",
+    privacyTitle: "Your documents stay on your computer",
+    privacy: [
+      "The AI Engine runs as a local process on 127.0.0.1 with a random session token.",
+      "No account, central server or telemetry.",
+      "API keys are encrypted by the operating system (DPAPI on Windows, Keychain on macOS), never stored in plain files or logs.",
+      "Every request to an academic source is logged by the AI Engine. A panel to view it in the app is still in progress.",
+    ],
+    privacyMore: "Privacy policy",
+    limitsTitle: "What it cannot do yet",
+    limits: [
+      "Evidence is judged from the reference's abstract. Open-access full text is not fetched automatically yet.",
+      "The built-in NLI model is English. Claims in Indonesian are not reliable yet.",
+      "Confidence scores are not calibrated, so every decision is marked provisional.",
+      "Accuracy on the thesis dataset is being evaluated; figures will be published once the evaluation is complete.",
+    ],
+    researchMore: "About the HCV-RAG research",
+  },
+}[lang];
+---
+
+<Base lang={lang}>
+  <section class="mx-auto grid max-w-6xl items-start gap-12 px-6 pt-16 pb-20 lg:grid-cols-[1.05fr_1fr] lg:pt-24">
+    <div class="min-w-0">
+      <h1 class="font-display text-[2.6rem] leading-[1.1] font-bold tracking-tight sm:text-[3.3rem]">{c.h1}</h1>
+      <p class="measure mt-6 text-lg leading-relaxed text-slate-600 dark:text-slate-300">{c.lead}</p>
+      <p class="mt-6 border-l-4 border-teal-600 pl-3 text-sm" role="status">{c.status}</p>
+      <div class="mt-8 flex flex-wrap gap-3">
+        <a href={localePath(lang, "download")} class="btn-primary">{c.cta1}</a>
+        <a href={localePath(lang, "how-it-works")} class="btn-secondary">{c.cta2}</a>
+      </div>
+    </div>
+
+    <figure class="specimen min-w-0" aria-labelledby="specimen-caption">
+      <div class="specimen-sheet">
+        <p class="specimen-label">{c.claimLabel}</p>
+        <p class="font-display text-lg leading-snug">{c.claim}</p>
+
+        <p class="specimen-label mt-6">{c.refLabel}</p>
+        <p class="ref-entry">
+          [3] Santos, A., &amp; Wibowo, B. (2019). Adaptive sampling for coastal sediment transport models.{" "}
+          <em>Journal of Coastal Processes</em>, 14(2), 101–118. https://doi.org/10.5555/coast.2019.014
+        </p>
+        <ul class="mt-3 space-y-1 text-sm">
+          {c.checks.map(([k, v]) => (
+            <li class="check"><span aria-hidden="true">✓</span><span>{k}</span><span class="ml-auto font-mono text-xs">{v}</span></li>
+          ))}
+        </ul>
+
+        <p class="specimen-label mt-6">{c.evLabel}</p>
+        <blockquote class="evidence">{c.evidence}</blockquote>
+        <div class="mt-3 flex items-center gap-3 text-sm">
+          <span>{c.nli}</span>
+          <span class="meter" aria-hidden="true"><span style="width: 91%"></span></span>
+          <span class="font-mono text-xs">0,91</span>
+        </div>
+
+        <p class="verdict mt-6"><span aria-hidden="true">✓</span> {c.verdict}</p>
+      </div>
+      <figcaption id="specimen-caption" class="mt-3 text-sm text-slate-600 dark:text-slate-300">{c.specimenCaption}</figcaption>
+    </figure>
+  </section>
+
+  <section class="border-y border-slate-500/20 bg-white/60 dark:bg-navy-800/60">
+    <div class="mx-auto max-w-6xl px-6 py-16">
+      <h2 class="font-display text-3xl font-semibold tracking-tight">{c.whatTitle}</h2>
+      <dl class="mt-8 grid gap-10 md:grid-cols-3">
+        {c.what.map(([term, def]) => (
+          <div>
+            <dt class="font-display text-lg font-semibold">{term}</dt>
+            <dd class="mt-2 text-slate-600 dark:text-slate-300">{def}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  </section>
+
+  <section class="mx-auto max-w-6xl px-6 py-16">
+    <h2 class="font-display text-3xl font-semibold tracking-tight">{c.howTitle}</h2>
+    <ol class="steps mt-8 measure">
+      {c.how.map((step) => <li>{step}</li>)}
+    </ol>
+    <p class="mt-6"><a href={localePath(lang, "how-it-works")} class="link">{c.howMore}</a></p>
+  </section>
+
+  <section class="mx-auto max-w-6xl px-6 py-16">
+    <h2 class="measure font-display text-3xl font-semibold tracking-tight">{c.statusTitle}</h2>
+    <p class="measure mt-4 text-slate-600 dark:text-slate-300">{c.statusLead}</p>
+    <ul class="mt-8 grid gap-x-10 gap-y-5 sm:grid-cols-2">
+      {STATUSES.map((s) => (
+        <li class="status-row" style={`--sw: ${s.color}; --sw-dark: ${"dark" in s ? s.dark : s.color}`}>
+          <span class="swatch" aria-hidden="true"></span>
+          <span>
+            <span class="font-semibold">{statusLabel(lang, s)}</span>
+            <span class="block text-sm text-slate-600 dark:text-slate-300">{statusDesc(lang, s)}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="mx-auto grid max-w-6xl gap-12 px-6 py-16 md:grid-cols-2">
+    <div>
+      <h2 class="font-display text-2xl font-semibold tracking-tight">{c.privacyTitle}</h2>
+      <ul class="mt-5 list-disc space-y-2 pl-5">{c.privacy.map((p) => <li>{p}</li>)}</ul>
+      <p class="mt-5"><a href={localePath(lang, "privacy")} class="link">{c.privacyMore}</a></p>
+    </div>
+    <div>
+      <h2 class="font-display text-2xl font-semibold tracking-tight">{c.limitsTitle}</h2>
+      <ul class="mt-5 list-disc space-y-2 pl-5">{c.limits.map((p) => <li>{p}</li>)}</ul>
+      <p class="mt-5"><a href={localePath(lang, "research")} class="link">{c.researchMore}</a></p>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .specimen-sheet {
+    border: 1px solid color-mix(in srgb, var(--cn-color-slate-500) 35%, transparent);
+    border-radius: var(--cn-radius-lg);
+    background: #fff;
+    padding: 1.5rem 1.5rem 1.25rem;
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--cn-color-navy-900) 6%, transparent);
+    /* Garis margin seperti kertas naskah: anotasi pemeriksa ada di sisi kiri */
+    background-image: linear-gradient(to right, transparent 0.9rem, color-mix(in srgb, var(--cn-color-teal-600) 35%, transparent) 0.9rem, color-mix(in srgb, var(--cn-color-teal-600) 35%, transparent) calc(0.9rem + 2px), transparent calc(0.9rem + 2px));
+    padding-left: 2rem;
+  }
+  :global([data-theme="dark"]) .specimen-sheet {
+    background-color: var(--color-navy-800);
+  }
+  .specimen-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--cn-color-slate-600);
+  }
+  :global([data-theme="dark"]) .specimen-label {
+    color: #cbd5e1;
+  }
+  .ref-entry {
+    overflow-wrap: anywhere;
+    margin-top: 0.25rem;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    padding-left: 2em;
+    text-indent: -2em;
+  }
+  .check {
+    display: flex;
+    gap: 0.5rem;
+    align-items: baseline;
+  }
+  .check > span:first-child {
+    color: var(--cn-color-teal-600);
+    font-weight: 700;
+  }
+  .evidence {
+    margin-top: 0.25rem;
+    font-size: 0.95rem;
+    background: color-mix(in srgb, var(--cn-color-teal-400) 18%, transparent);
+    border-radius: var(--cn-radius-sm);
+    padding: 0.5rem 0.75rem;
+  }
+  .meter {
+    flex: 1;
+    height: 6px;
+    border-radius: var(--cn-radius-full);
+    background: color-mix(in srgb, var(--cn-color-slate-500) 25%, transparent);
+    overflow: hidden;
+  }
+  .meter > span {
+    display: block;
+    height: 100%;
+    background: var(--cn-color-teal-600);
+  }
+  .verdict {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
+    border-radius: var(--cn-radius-full);
+    background: var(--color-teal-700); /* teal-600 + putih hanya 3,7:1; teal-700 memenuhi AA */
+    color: #fff;
+    font-weight: 600;
+    padding: 0.3rem 0.9rem;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .verdict {
+      animation: stamp 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.6s both;
+    }
+    @keyframes stamp {
+      from { opacity: 0; transform: scale(1.25) rotate(-3deg); }
+      to { opacity: 1; transform: none; }
+    }
+  }
+  .steps {
+    counter-reset: step;
+  }
+  .steps > li {
+    counter-increment: step;
+    position: relative;
+    padding-left: 3rem;
+    padding-bottom: 1.25rem;
+    border-left: 2px solid color-mix(in srgb, var(--cn-color-teal-600) 40%, transparent);
+    margin-left: 1rem;
+  }
+  .steps > li:last-child {
+    border-left-color: transparent;
+  }
+  .steps > li::before {
+    content: counter(step);
+    position: absolute;
+    left: -1rem;
+    top: -0.1rem;
+    width: 2rem;
+    height: 2rem;
+    border-radius: var(--cn-radius-full);
+    display: grid;
+    place-items: center;
+    font-family: var(--font-display);
+    font-weight: 700;
+    background: var(--cn-color-teal-600);
+    color: #fff;
+  }
+  .status-row {
+    display: flex;
+    gap: 0.85rem;
+    align-items: flex-start;
+  }
+  .swatch {
+    flex: none;
+    margin-top: 0.35rem;
+    width: 0.9rem;
+    height: 0.9rem;
+    border-radius: 3px;
+    background: var(--sw);
+  }
+  :global([data-theme="dark"]) .swatch {
+    background: var(--sw-dark);
+  }
+</style>

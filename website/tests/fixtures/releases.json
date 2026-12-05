@@ -1,0 +1,19 @@
+{
+  "releases": [
+    {
+      "tag_name": "v0.1.0-alpha.1", "name": "CiteNalar 0.1.0-alpha.1 (fixture)", "draft": false, "prerelease": true,
+      "html_url": "https://github.com/saminarizal/citenalar/releases", "published_at": "2026-12-10T00:00:00Z",
+      "assets": [
+        { "name": "CiteNalar-win-x64.exe", "size": 368789421, "browser_download_url": "https://example.invalid/CiteNalar-win-x64.exe", "state": "uploaded" },
+        { "name": "CiteNalar-macos-arm64.dmg", "size": 678027152, "browser_download_url": "https://example.invalid/CiteNalar-macos-arm64.dmg", "state": "uploaded" },
+        { "name": "SHA256SUMS.txt", "size": 160, "browser_download_url": "https://example.invalid/SHA256SUMS.txt", "state": "uploaded" }
+      ]
+    },
+    { "tag_name": "v9.9.9", "name": "draft must not appear", "draft": true, "assets": [] }
+  ],
+  "sums": {
+    "v0.1.0-alpha.1": {
+      "CiteNalar-win-x64.exe": "1082785741c866abc29251c7f78ddcfd6b26399c6e57f28104a745b918f47a29"
+    }
+  }
+}

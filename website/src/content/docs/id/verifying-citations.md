@@ -1,0 +1,52 @@
+---
+title: Memverifikasi sitasi
+description: Lima langkah verifikasi di aplikasi, dan cara membaca panel bukti.
+order: 3
+---
+
+Buka **Verifikasi sitasi**, atau tekan **Verifikasi** pada sebuah dokumen di menu **Dokumen**.
+
+## 1. Pilih dokumen dan ekstrak
+
+CiteNalar mengurai naskah, mengenali gaya sitasi (numerik atau author-year), lalu memecah daftar pustaka per entri. Ringkasan menampilkan jumlah sitasi yang terpetakan otomatis, yang ambigu, dan yang tidak cocok.
+
+## 2. Tinjau ekstraksi
+
+Langkah ini menentukan kualitas hasil, jadi jangan dilewati.
+
+- **Pemetaan sitasi.** Untuk sitasi yang ambigu atau tidak cocok, pilih referensi yang benar dari daftar, atau biarkan kosong untuk mengecualikannya. Sitasi ambigu tidak pernah dipetakan otomatis.
+- **Daftar pustaka.** Perbaiki DOI, judul, atau tahun bila hasil parsing keliru. Nilai yang Anda koreksi itulah yang diverifikasi.
+
+Sitasi dengan beberapa referensi, misalnya `[2–4]`, dipecah menjadi satu pasangan per referensi, sehingga setiap referensi dinilai sendiri.
+
+## 3. Konfigurasi
+
+- **Metode.** *HCV-RAG penuh* (M7) bila komponen AI dan kedua model terpasang; selain itu *Metadata saja* (M1).
+- **Sumber metadata.** Pilih sumber yang dihubungi. Lebih dari satu sumber dianjurkan: status *Diduga fabrikasi* membutuhkan minimal dua sumber yang menjawab.
+- **Bahasa penjelasan.** Indonesia atau Inggris.
+
+Layar ini juga menyebutkan data yang dikirim: hanya DOI, judul, penulis, dan tahun referensi.
+
+## 4. Jalankan
+
+Progres ditampilkan per fase: pemeriksaan referensi, lalu penilaian dukungan klaim. Bila Anda membatalkan di tengah jalan, hasil yang sudah selesai tetap disimpan.
+
+## 5. Baca hasil
+
+Setiap sitasi mendapat satu dari [delapan status](/docs/status-meanings/), atau *Gagal diproses* bila ada galat teknis, misalnya sumber tidak dapat dihubungi. Saring hasil per status, lalu buka **panel bukti** untuk melihat:
+
+- klaim dan referensi yang dinilai,
+- hasil pemeriksaan tiap field metadata dan indikator fabrikasi,
+- sumber yang ditanya beserta jawabannya,
+- potongan bukti, skor retrieval, dan skor NLI (implikasi, netral, kontradiksi),
+- aturan keputusan yang berlaku, dan apakah ambang masih sementara,
+- penjelasan dalam bahasa yang Anda pilih.
+
+Ekspor laporan sebagai **HTML** (dapat dicetak ke PDF dari browser), **CSV**, atau **JSON**. Laporan tersimpan di folder `exports` di folder data CiteNalar.
+
+Hasil yang sudah selesai dapat dibuka lagi kapan saja di **Riwayat verifikasi**, juga tanpa internet.
+
+## Saran
+
+- Mulai dengan M1 untuk menemukan referensi yang bermasalah, lalu jalankan M7 untuk menilai dukungan klaim.
+- Anggap setiap status sebagai petunjuk untuk diperiksa, bukan vonis.

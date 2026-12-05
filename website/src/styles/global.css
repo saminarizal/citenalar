@@ -7,20 +7,118 @@
 
 @theme {
   --color-navy-900: var(--cn-color-navy-900);
+  --color-navy-800: #13243d;
   --color-teal-600: var(--cn-color-teal-600);
+  --color-teal-700: #0f766e;
   --color-teal-400: var(--cn-color-teal-400);
   --color-slate-500: var(--cn-color-slate-500);
   --color-slate-600: var(--cn-color-slate-600);
   --color-soft-white: var(--cn-color-white-50);
   --font-sans: "Inter Variable", var(--cn-font-body);
   --font-display: "Plus Jakarta Sans Variable", var(--cn-font-display);
+  --font-mono: var(--cn-font-mono);
 }
 
 html {
+  overflow-wrap: break-word;
   font-family: var(--font-sans);
+  font-size: 106.25%; /* 17px */
+  line-height: 1.6;
+  text-rendering: optimizeLegibility;
 }
 
 :focus-visible {
   outline: 3px solid var(--cn-color-teal-600);
   outline-offset: 2px;
+}
+[data-theme="dark"] :focus-visible {
+  outline-color: var(--cn-color-teal-400);
+}
+main:focus {
+  outline: none;
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white no-underline hover:bg-navy-900 dark:bg-teal-400 dark:text-navy-900 dark:hover:bg-soft-white;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center rounded-lg border border-teal-700 px-4 py-2 font-semibold no-underline hover:bg-teal-700/10 dark:border-teal-400;
+  }
+  .nav-link {
+    @apply underline-offset-4 hover:underline;
+  }
+  .nav-link[aria-current="page"] {
+    @apply font-semibold text-teal-700 underline decoration-2 dark:text-teal-400;
+  }
+  .link {
+    @apply text-teal-700 underline underline-offset-2 hover:text-navy-900 dark:text-teal-400 dark:hover:text-soft-white;
+  }
+  .link-quiet {
+    @apply text-slate-600 hover:text-teal-700 hover:underline dark:text-slate-300 dark:hover:text-teal-400;
+  }
+  .measure {
+    max-width: 68ch;
+  }
+
+  /* Teks panjang (halaman Markdown & dokumentasi) */
+  .prose {
+    max-width: 70ch;
+  }
+  .prose > * + * {
+    margin-top: 1em;
+  }
+  .prose h2 {
+    @apply mt-12 font-display text-2xl font-semibold tracking-tight;
+  }
+  .prose h3 {
+    @apply mt-8 font-display text-lg font-semibold;
+  }
+  .prose a {
+    @apply text-teal-700 underline underline-offset-2 dark:text-teal-400;
+  }
+  .prose ul {
+    @apply list-disc pl-6;
+  }
+  .prose ol {
+    @apply list-decimal pl-6;
+  }
+  .prose li + li {
+    margin-top: 0.35em;
+  }
+  .prose code {
+    @apply rounded bg-slate-500/15 px-1 py-0.5 font-mono text-[0.88em];
+  }
+  .prose pre {
+    @apply overflow-x-auto rounded-lg bg-navy-900 p-4 text-sm text-soft-white dark:bg-navy-800;
+  }
+  .prose pre code {
+    @apply bg-transparent p-0;
+  }
+  .prose table {
+    @apply block w-full overflow-x-auto border-collapse text-[0.95rem];
+  }
+  .prose th,
+  .prose td {
+    @apply border-b border-slate-500/25 px-3 py-2 text-left align-top;
+  }
+  .prose th {
+    @apply font-semibold;
+  }
+  .prose blockquote {
+    @apply border-l-4 border-teal-600 pl-4 text-slate-600 dark:text-slate-300;
+  }
+  .prose strong {
+    @apply font-semibold;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

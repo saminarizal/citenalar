@@ -1,0 +1,12 @@
+---
+import { getCollection } from "astro:content";
+import DocPage from "../../../views/DocPage.astro";
+
+export async function getStaticPaths() {
+  const docs = await getCollection("docs", (e) => e.id.startsWith("en/"));
+  return docs.map((entry) => ({ params: { slug: entry.id.slice(3) }, props: { entry } }));
+}
+const { entry } = Astro.props;
+---
+
+<DocPage lang="en" entry={entry} />

@@ -1,0 +1,30 @@
+---
+import { getCollection, render, type CollectionEntry } from "astro:content";
+import Base from "../layouts/Base.astro";
+import { t, type Lang, localePath, REPO_URL } from "../i18n/ui";
+
+interface Props { lang: Lang; entry: CollectionEntry<"docs"> }
+const { lang, entry } = Astro.props;
+const { Content } = await render(entry);
+const all = (await getCollection("docs", (e) => e.id.startsWith(`${lang}/`))).sort((a, b) => a.data.order - b.data.order);
+const slug = (e: CollectionEntry<"docs">) => e.id.split("/")[1];
+---
+
+<Base lang={lang} title={entry.data.title} description={entry.data.description}>
+  <div class="mx-auto grid max-w-6xl gap-10 px-6 pt-14 lg:grid-cols-[14rem_1fr]">
+    <nav aria-label={t(lang, "docs.title")} class="text-sm">
+      <a href={localePath(lang, "docs")} class="link-quiet">{t(lang, "docs.back")}</a>
+      <ol class="mt-3 space-y-2 border-l border-slate-500/25 pl-3">
+        {all.map((d) => (
+          <li><a href={localePath(lang, `docs/${slug(d)}`)} class="nav-link" aria-current={d.id === entry.id ? "page" : undefined}>{d.data.title}</a></li>
+        ))}
+      </ol>
+    </nav>
+    <article>
+      <h1 class="measure font-display text-4xl font-bold tracking-tight">{entry.data.title}</h1>
+      <p class="measure mt-4 text-lg text-slate-600 dark:text-slate-300">{entry.data.description}</p>
+      <div class="prose mt-10"><Content /></div>
+      <p class="mt-12 text-sm"><a class="link-quiet" href={`${REPO_URL}/edit/main/website/src/content/docs/${entry.id}.md`}>{t(lang, "docs.edit")}</a></p>
+    </article>
+  </div>
+</Base>

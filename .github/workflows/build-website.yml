@@ -1,11 +1,14 @@
 name: build-website
 
+# Build + uji website. TIDAK men-deploy: publikasi situs menunggu persetujuan pemilik proyek (docs/19).
 on:
   push:
     branches: [main]
-    paths: ["website/**", "design-system/**", ".github/workflows/build-website.yml"]
+    paths: ["website/**", "design-system/**", "CHANGELOG.md", ".github/workflows/build-website.yml"]
   pull_request:
-    paths: ["website/**", "design-system/**", ".github/workflows/build-website.yml"]
+    paths: ["website/**", "design-system/**", "CHANGELOG.md", ".github/workflows/build-website.yml"]
+  release:
+    types: [published, edited, deleted]
   workflow_dispatch:
 
 permissions:
@@ -26,7 +29,28 @@ jobs:
           cache-dependency-path: website/package-lock.json
       - run: node ../design-system/build-tokens.mjs --check
       - run: npm ci
-      - run: npm run build
+      - run: npm test
+      - name: Build with a release fixture (download center rendering)
+        env:
+          CITENALAR_RELEASES_JSON: tests/fixtures/releases.json
+        run: |
+          npm run build
+          grep -q "1082785741c866abc29251c7f78ddcfd6b26399c6e57f28104a745b918f47a29" dist/download/index.html
+          ! grep -q "draft must not appear" dist/download/index.html
+      - name: Build with live GitHub Releases data
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CITENALAR_RELEASES_STRICT: "1"
+        run: npm run build
+      - run: npm run check:links
+      - name: Lighthouse (accessibility, best practices, SEO)
+        run: npx -y @lhci/cli@0.16.1 autorun
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: website-lighthouse
+          path: website/lighthouse
+          retention-days: 7
       - run: npm audit --omit=dev --audit-level=high
         continue-on-error: true
       - uses: actions/upload-artifact@v4

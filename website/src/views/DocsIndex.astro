@@ -1,0 +1,24 @@
+---
+import { getCollection } from "astro:content";
+import Base from "../layouts/Base.astro";
+import { t, type Lang, localePath } from "../i18n/ui";
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const docs = (await getCollection("docs", (e) => e.id.startsWith(`${lang}/`))).sort((a, b) => a.data.order - b.data.order);
+---
+
+<Base lang={lang} title={t(lang, "docs.title")} description={t(lang, "docs.intro")}>
+  <section class="mx-auto max-w-6xl px-6 pt-14">
+    <h1 class="font-display text-4xl font-bold tracking-tight">{t(lang, "docs.title")}</h1>
+    <p class="measure mt-4 text-lg text-slate-600 dark:text-slate-300">{t(lang, "docs.intro")}</p>
+    <ol class="mt-10 max-w-3xl divide-y divide-slate-500/20 border-y border-slate-500/20">
+      {docs.map((d) => (
+        <li class="py-5">
+          <a href={localePath(lang, `docs/${d.id.split("/")[1]}`)} class="font-display text-lg font-semibold link">{d.data.title}</a>
+          <p class="mt-1 text-slate-600 dark:text-slate-300">{d.data.description}</p>
+        </li>
+      ))}
+    </ol>
+  </section>
+</Base>

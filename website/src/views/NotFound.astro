@@ -1,0 +1,14 @@
+---
+import Base from "../layouts/Base.astro";
+import { t, type Lang, localePath } from "../i18n/ui";
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+---
+
+<Base lang={lang} title={t(lang, "notfound.title")}>
+  <section class="mx-auto max-w-6xl px-6 pt-20">
+    <h1 class="font-display text-4xl font-bold">{t(lang, "notfound.title")}</h1>
+    <p class="measure mt-4 text-lg">{t(lang, "notfound.body")}</p>
+    <p class="mt-8"><a href={localePath(lang)} class="btn-primary">{t(lang, "notfound.home")}</a></p>
+  </section>
+</Base>
