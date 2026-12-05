@@ -69,7 +69,7 @@
                         <div class="cn-author-head__name">@sel.Name</div>
                         @if (sel.Affiliations.Any()) { <div class="cn-small">@string.Join("; ", sel.Affiliations.Take(3))</div> }
                         <div class="cn-small cn-muted">
-                            @if (sel.Orcid is { } o) { <span>ORCID <a href="#" class="cn-mono" @onclick="() => Open(new Uri($"https://orcid.org/{o}"))" @onclick:preventDefault="true">@o</a> · </span> }
+                            @if (sel.Orcid is { } o) { <span>ORCID <a href="#" class="cn-mono" @onclick="() => OpenOrcid(o)" @onclick:preventDefault="true">@o</a> · </span> }
                             @foreach (var m in sel.Members)
                             {
                                 <span>@ProviderName(m.Provider) <span class="cn-mono">@m.AuthorId</span> </span>
@@ -245,6 +245,8 @@
 
     private static string Initials(string name) =>
         string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(p => char.IsLetter(p[0])).Take(2).Select(p => char.ToUpperInvariant(p[0])));
+
+    private static Task OpenOrcid(string orcid) => Open(new Uri("https://orcid.org/" + Uri.EscapeDataString(orcid)));
 
     private static async Task Open(Uri uri)
     {
