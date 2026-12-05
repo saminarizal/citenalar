@@ -26,12 +26,21 @@ public sealed record ConnectionResultDto(
     JsonElement? Quota,
     string? AccessLevel);
 
+/// <summary>
+/// Query terstruktur. <see cref="Keywords"/> menerima sintaks boolean: AND/OR/NOT (huruf besar),
+/// "frasa", -kata, title:/author:, kurung. Diterjemahkan per provider oleh engine.
+/// </summary>
 public sealed record SearchQueryDto
 {
     public string? Keywords { get; init; }
     public string? Title { get; init; }
     public string? Author { get; init; }
     public string? Doi { get; init; }
+    public string? Pmid { get; init; }
+    public string? ExactPhrase { get; init; }
+    public IReadOnlyList<string>? Exclude { get; init; }
+    public string? Journal { get; init; }
+    public string? Issn { get; init; }
     public int? YearFrom { get; init; }
     public int? YearTo { get; init; }
     public int MaxResults { get; init; } = 50;

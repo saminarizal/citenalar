@@ -43,6 +43,13 @@ jobs:
           "CITENALAR_ENGINE_PYTHON=$env:GITHUB_WORKSPACE\ai-engine\.venv\Scripts\python.exe" >> $env:GITHUB_ENV
           "CITENALAR_ENGINE_DIR=$env:GITHUB_WORKSPACE\ai-engine" >> $env:GITHUB_ENV
       - run: dotnet test desktop/CiteNalar.Tests/CiteNalar.Tests.csproj --configuration Release --logger "console;verbosity=normal"
+      - name: Print NuGet lock files that are not committed yet (K7 bootstrap)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          for f in $(git ls-files --others --exclude-standard -- '*packages.lock.json'); do
+            echo "=====BEGIN $f"; cat "$f"; echo; echo "=====END $f"
+          done
       - name: Vulnerable packages
         run: dotnet list desktop/CiteNalar.Tests/CiteNalar.Tests.csproj package --vulnerable --include-transitive
 

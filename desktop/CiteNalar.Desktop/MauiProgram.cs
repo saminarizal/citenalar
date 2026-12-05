@@ -1,5 +1,6 @@
 using CiteNalar.Application.Engine;
 using CiteNalar.Application.Providers;
+using CiteNalar.Application.Search;
 using CiteNalar.Desktop.Services;
 using CiteNalar.Infrastructure.Engine;
 using CiteNalar.Infrastructure.Persistence;
@@ -39,6 +40,9 @@ public static class MauiProgram
         builder.Services.AddSingleton<IProviderClient, EngineProviderClient>();
         builder.Services.AddSingleton<ProviderCredentialService>();
         builder.Services.AddSingleton<EngineCoordinator>();
+        builder.Services.AddSingleton<ISearchClient, EngineSearchClient>();
+        builder.Services.AddSingleton<ISearchHistoryStore, SqliteSearchHistoryStore>();
+        builder.Services.AddSingleton<SearchHistoryService>();
 
         return builder.Build();
     }

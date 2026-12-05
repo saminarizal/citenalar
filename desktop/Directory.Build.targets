@@ -1,0 +1,10 @@
+<Project>
+  <!--
+    K7: versi paket dikunci dengan packages.lock.json untuk proyek net10.0 (Domain, Application,
+    Infrastructure, Shared, Tests). Proyek MAUI dikecualikan: TFM-nya berbeda per OS sehingga satu
+    lock file tidak bisa dibuat untuk keduanya (paketnya: MAUI/MudBlazor terpin, Logging.Debug floating).
+  -->
+  <PropertyGroup Condition="'$(UseMaui)' != 'true'">
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+</Project>

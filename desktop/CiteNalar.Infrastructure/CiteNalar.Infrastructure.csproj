@@ -7,7 +7,7 @@
     <ProjectReference Include="..\CiteNalar.Application\CiteNalar.Application.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Floating patch versions pada Phase 1; dikunci dengan packages.lock.json di Phase 2. -->
+    <!-- Versi efektif dikunci packages.lock.json (Directory.Build.targets, K7). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.*" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.*" />
   </ItemGroup>

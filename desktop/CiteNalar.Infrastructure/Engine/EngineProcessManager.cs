@@ -12,7 +12,7 @@ namespace CiteNalar.Infrastructure.Engine;
 /// Menjalankan AI Engine sebagai proses anak, membaca handshake stdout, dan menghentikannya.
 /// Token sesi hanya disimpan di memori dan tidak pernah ditulis ke log.
 /// </summary>
-public sealed class EngineProcessManager : IEngineHost
+public sealed partial class EngineProcessManager : IEngineHost
 {
     private readonly Func<EngineLaunchOptions?> _optionsProvider;
     private readonly ILogger<EngineProcessManager> _logger;
@@ -92,7 +92,7 @@ public sealed class EngineProcessManager : IEngineHost
             {
                 if (!string.IsNullOrEmpty(e.Data))
                 {
-                    _logger.LogInformation("[engine] {Line}", e.Data);
+                    LogEngineLine(_logger, e.Data);
                 }
             };
             process.BeginErrorReadLine();
@@ -133,7 +133,7 @@ public sealed class EngineProcessManager : IEngineHost
 
             Connection = handshake;
             SetState(EngineState.Running);
-            _logger.LogInformation("AI Engine running: version {Version} on {Address}", handshake.Version, handshake.BaseAddress);
+            LogEngineRunning(_logger, handshake.Version, handshake.BaseAddress);
             return handshake;
         }
         finally
@@ -164,7 +164,7 @@ public sealed class EngineProcessManager : IEngineHost
                 }
                 catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
                 {
-                    _logger.LogWarning("Graceful engine shutdown failed: {Message}", ex.Message);
+                    LogShutdownFailed(_logger, ex.Message);
                 }
             }
 
@@ -223,4 +223,14 @@ public sealed class EngineProcessManager : IEngineHost
         LastError = error;
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    // K5: LoggerMessage source generator (CA1848/CA1873) — tanpa alokasi saat level log nonaktif.
+    [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "[engine] {Line}")]
+    private static partial void LogEngineLine(ILogger logger, string line);
+
+    [LoggerMessage(EventId = 2, Level = LogLevel.Information, Message = "AI Engine running: version {Version} on {Address}")]
+    private static partial void LogEngineRunning(ILogger logger, string version, Uri address);
+
+    [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Graceful engine shutdown failed: {Message}")]
+    private static partial void LogShutdownFailed(ILogger logger, string message);
 }

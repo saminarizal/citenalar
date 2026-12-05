@@ -23,7 +23,7 @@ public sealed class PersistenceTests : IDisposable
         Guid id;
         await using (var db = NewContext())
         {
-            await db.Database.EnsureCreatedAsync();
+            await AppDatabase.MigrateAsync(db);
             var project = new ResearchProject("Citation hallucination study", now, "Phase 1 smoke test");
             db.ResearchProjects.Add(project);
             await db.SaveChangesAsync();

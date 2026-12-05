@@ -1,0 +1,200 @@
+@page "/history"
+@inject SearchHistoryService History
+@inject ISearchClient SearchClient
+@inject EngineCoordinator Coordinator
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>Riwayat pencarian — CiteNalar</PageTitle>
+
+<MudText Typo="Typo.h4" tabindex="-1">Riwayat pencarian</MudText>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+    Setiap pencarian dicatat di basis data lokal (app.db) bersama status tiap sumber. Pencarian yang
+    sama persis digabung menjadi satu entri. Tidak ada yang dikirim keluar perangkat.
+</MudText>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-3">@_error</MudAlert>
+}
+
+@if (_items is null)
+{
+    <MudProgressLinear Indeterminate="true" />
+}
+else if (_items.Count == 0)
+{
+    <MudAlert Severity="Severity.Info">Belum ada pencarian. Mulai dari halaman <MudLink Href="search">Pencarian</MudLink>.</MudAlert>
+}
+else
+{
+    <MudSimpleTable Dense="true" Hover="true">
+        <thead>
+            <tr><th>Nama</th><th>Sumber</th><th>Terakhir dijalankan</th><th>Jumlah run</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var s in _items)
+            {
+                <tr>
+                    <td style="min-width:320px">
+                        @if (_editing == s.Id)
+                        {
+                            <MudStack Row="true" AlignItems="AlignItems.Center">
+                                <MudTextField @bind-Value="_editName" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Check" Size="Size.Small" OnClick="@(() => SaveName(s.Id))" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="@(() => _editing = null)" />
+                            </MudStack>
+                        }
+                        else
+                        {
+                            <div>@s.Name</div>
+                        }
+                    </td>
+                    <td>@ProvidersOf(s)</td>
+                    <td>@(s.LastRunAt?.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture) ?? "—")</td>
+                    <td>@s.RunCount</td>
+                    <td style="white-space:nowrap">
+                        <MudTooltip Text="Jalankan ulang"><MudIconButton Icon="@Icons.Material.Filled.PlayArrow" Size="Size.Small" OnClick="@(() => Nav.NavigateTo($"search?history={s.Id}&run=1"))" /></MudTooltip>
+                        <MudTooltip Text="Muat ke formulir"><MudIconButton Icon="@Icons.Material.Outlined.EditNote" Size="Size.Small" OnClick="@(() => Nav.NavigateTo($"search?history={s.Id}"))" /></MudTooltip>
+                        <MudTooltip Text="Ganti nama"><MudIconButton Icon="@Icons.Material.Outlined.DriveFileRenameOutline" Size="Size.Small" OnClick="@(() => StartEdit(s))" /></MudTooltip>
+                        <MudTooltip Text="Riwayat run"><MudIconButton Icon="@Icons.Material.Outlined.History" Size="Size.Small" OnClick="@(() => ShowRuns(s.Id))" /></MudTooltip>
+                        @if (_confirmDelete == s.Id)
+                        {
+                            <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Filled" OnClick="@(() => Delete(s.Id))">Hapus?</MudButton>
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => _confirmDelete = null)">Batal</MudButton>
+                        }
+                        else
+                        {
+                            <MudTooltip Text="Hapus"><MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="@(() => _confirmDelete = s.Id)" /></MudTooltip>
+                        }
+                    </td>
+                </tr>
+                @if (_runsFor == s.Id && _runs is not null)
+                {
+                    <tr>
+                        <td colspan="5">
+                            @foreach (var r in _runs)
+                            {
+                                <MudText Typo="Typo.body2">
+                                    @r.StartedAt.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture) — @r.ResultCount hasil ·
+                                    @string.Join(" · ", SearchHistoryService.ParseProviderStatus(r).Select(p => $"{p.Provider}: {p.State}{(p.Cached ? " (cache)" : "")} {p.Count}"))
+                                </MudText>
+                            }
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </MudSimpleTable>
+}
+
+<MudPaper Outlined="true" Class="pa-3 mt-4">
+    <MudText Typo="Typo.subtitle1">Cache hasil (engine.db)</MudText>
+    <MudText Typo="Typo.body2" Class="mb-2">
+        Hasil pencarian per sumber disimpan sementara agar pencarian ulang cepat dan tidak membebani kuota API.
+        Data cache menampilkan waktu pengambilan aslinya.
+    </MudText>
+    @if (_cache is { Providers: { } cp })
+    {
+        <MudSimpleTable Dense="true">
+            <thead><tr><th>Sumber</th><th>Entri</th><th>Tertua</th><th>Terbaru</th><th>Ukuran</th></tr></thead>
+            <tbody>
+                @foreach (var c in cp)
+                {
+                    <tr><td>@c.Provider</td><td>@c.Entries</td><td>@c.Oldest</td><td>@c.Newest</td><td>@(c.Bytes / 1024) KB</td></tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+        <MudText Typo="Typo.caption">Masa berlaku: @_cache.TtlHours jam</MudText>
+    }
+    <MudStack Row="true" Class="mt-2">
+        <MudButton Variant="Variant.Text" OnClick="LoadCache">Muat ulang</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="ClearCache">Kosongkan cache</MudButton>
+    </MudStack>
+</MudPaper>
+
+@code {
+    private IReadOnlyList<CiteNalar.Domain.Search.SavedSearch>? _items;
+    private IReadOnlyList<CiteNalar.Domain.Search.SearchRun>? _runs;
+    private CacheStatsDto? _cache;
+    private Guid? _editing;
+    private Guid? _confirmDelete;
+    private Guid? _runsFor;
+    private string? _editName;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Reload();
+        await LoadCache();
+    }
+
+    private async Task Reload()
+    {
+        try { _items = await History.ListAsync(); }
+        catch (Exception ex) { _error = $"Riwayat tidak dapat dibaca: {ex.Message}"; _items = []; }
+    }
+
+    private async Task LoadCache()
+    {
+        try
+        {
+            await Coordinator.EnsureReadyAsync();
+            _cache = await SearchClient.GetCacheStatsAsync();
+        }
+        catch (Exception ex) { _error = $"Statistik cache tidak tersedia: {ex.Message}"; }
+    }
+
+    private async Task ClearCache()
+    {
+        try
+        {
+            await SearchClient.ClearCacheAsync();
+            Snackbar.Add("Cache dikosongkan.", Severity.Success);
+            await LoadCache();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void StartEdit(CiteNalar.Domain.Search.SavedSearch s)
+    {
+        _editing = s.Id;
+        _editName = s.Name;
+    }
+
+    private async Task SaveName(Guid id)
+    {
+        try
+        {
+            await History.RenameAsync(id, _editName ?? "");
+            _editing = null;
+            await Reload();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task Delete(Guid id)
+    {
+        try
+        {
+            await History.DeleteAsync(id);
+            _confirmDelete = null;
+            if (_runsFor == id) { _runsFor = null; _runs = null; }
+            await Reload();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task ShowRuns(Guid id)
+    {
+        if (_runsFor == id) { _runsFor = null; _runs = null; return; }
+        _runsFor = id;
+        _runs = await History.ListRunsAsync(id);
+    }
+
+    private static string ProvidersOf(CiteNalar.Domain.Search.SavedSearch s)
+    {
+        try { return string.Join(", ", SearchHistoryService.DeserializeRequest(s).Providers); }
+        catch (System.Text.Json.JsonException) { return "?"; }
+    }
+}
