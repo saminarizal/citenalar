@@ -1,0 +1,97 @@
+@page "/documents"
+@inject WorkspaceService Workspace
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>Dokumen — CiteNalar</PageTitle>
+<MudText Typo="Typo.h4" tabindex="-1">Dokumen</MudText>
+
+@if (Workspace.ActiveProjectId is null)
+{
+    <MudAlert Severity="Severity.Info">Pilih atau buat proyek dulu di halaman <MudLink Href="projects">Proyek</MudLink>.</MudAlert>
+}
+else
+{
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+        PDF, DOCX, TXT, atau MD (maks. 50 MB). Dokumen disalin ke folder data lokal CiteNalar dan tidak pernah dikirim ke layanan luar.
+    </MudText>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile" Disabled="@_busy" OnClick="Import" Class="mb-3">Impor dokumen…</MudButton>
+    @if (_error is not null) { <MudAlert Severity="Severity.Warning" Class="mb-2">@_error</MudAlert> }
+    @if (_docs is null)
+    {
+        <MudProgressLinear Indeterminate="true" />
+    }
+    else if (_docs.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info">Belum ada dokumen di proyek ini.</MudAlert>
+    }
+    else
+    {
+        <MudSimpleTable Dense="true" Hover="true">
+            <thead><tr><th>Nama</th><th>Format</th><th>Ukuran</th><th>Diimpor</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var d in _docs)
+                {
+                    <tr>
+                        <td>@d.FileName</td>
+                        <td>@d.Format.ToUpperInvariant()</td>
+                        <td>@((d.SizeBytes / 1024.0).ToString("N0", System.Globalization.CultureInfo.CurrentCulture)) KB</td>
+                        <td>@d.CreatedAt.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)</td>
+                        <td style="white-space:nowrap">
+                            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => Nav.NavigateTo($"verify?document={d.Id}"))">Verifikasi</MudButton>
+                            @if (_confirm == d.Id)
+                            {
+                                <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Filled" OnClick="@(() => Delete(d.Id))">Hapus?</MudButton>
+                                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => _confirm = null)">Batal</MudButton>
+                            }
+                            else
+                            {
+                                <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="@(() => _confirm = d.Id)" aria-label="Hapus dokumen" />
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    }
+}
+
+@code {
+    private IReadOnlyList<CiteNalar.Domain.Documents.ProjectDocument>? _docs;
+    private string? _error;
+    private bool _busy;
+    private Guid? _confirm;
+
+    protected override async Task OnInitializedAsync() => await Reload();
+
+    private async Task Reload()
+    {
+        if (await Workspace.EnsureActiveProjectAsync() is not { } pid) { return; }
+        try { _docs = await Workspace.ListDocumentsAsync(pid); }
+        catch (Exception ex) { _error = ex.Message; _docs = []; }
+    }
+
+    private async Task Import()
+    {
+        if (Workspace.ActiveProjectId is not { } pid) { return; }
+        _busy = true; _error = null;
+        try
+        {
+            var file = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Pilih dokumen (PDF, DOCX, TXT, MD)" });
+            if (file is null) { return; }
+            if (WorkspaceService.FormatOf(file.FileName) is null) { _error = "Format didukung: PDF, DOCX, TXT, MD."; return; }
+            await using var stream = await file.OpenReadAsync();
+            var (doc, dup) = await Workspace.ImportDocumentAsync(pid, stream, file.FileName);
+            Snackbar.Add(dup ? $"{doc.FileName} sudah ada di proyek ini." : $"{doc.FileName} diimpor.", dup ? Severity.Info : Severity.Success);
+            await Reload();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task Delete(Guid id)
+    {
+        try { await Workspace.DeleteDocumentAsync(id); _confirm = null; await Reload(); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+}

@@ -1,0 +1,68 @@
+@* Status verifikasi: selalu ikon + teks + warna (docs/09 §5). Status netral tidak berwarna merah. *@
+<span class="cn-status" style="--cn-s:@Css" title="@Hint" role="status">
+    <MudIcon Icon="@Icon" Size="Size.Small" Style="color:var(--cn-s)" />
+    <span>@Label</span>
+</span>
+
+@code {
+    [Parameter, EditorRequired] public string Status { get; set; } = "";
+
+    public static string LabelOf(string s) => s switch
+    {
+        "supported" => "Didukung",
+        "unsupported" => "Tidak didukung",
+        "contradictory" => "Bertentangan",
+        "invalid_metadata" => "Metadata tidak valid",
+        "irrelevant_citation" => "Sitasi tidak relevan",
+        "suspected_fabricated" => "Diduga fabrikasi",
+        "unverified" => "Tidak terverifikasi",
+        "insufficient_evidence" => "Bukti tidak cukup",
+        "error" => "Gagal diproses",
+        _ => s,
+    };
+
+    public static readonly string[] All =
+    [
+        "supported", "unsupported", "contradictory", "invalid_metadata",
+        "irrelevant_citation", "suspected_fabricated", "unverified", "insufficient_evidence",
+    ];
+
+    private string Label => LabelOf(Status);
+
+    private string Css => Status switch
+    {
+        "supported" => "var(--cn-status-supported-light)",
+        "unsupported" => "var(--cn-status-unsupported)",
+        "contradictory" => "var(--cn-status-contradictory)",
+        "invalid_metadata" => "var(--cn-status-metadata)",
+        "irrelevant_citation" => "var(--cn-status-irrelevant)",
+        "suspected_fabricated" => "var(--cn-status-fabricated)",
+        _ => "var(--cn-status-neutral)",
+    };
+
+    private string Icon => Status switch
+    {
+        "supported" => Icons.Material.Filled.CheckCircle,
+        "unsupported" => Icons.Material.Filled.RemoveCircle,
+        "contradictory" => Icons.Material.Filled.Cancel,
+        "invalid_metadata" => Icons.Material.Filled.Label,
+        "irrelevant_citation" => Icons.Material.Filled.LinkOff,
+        "suspected_fabricated" => Icons.Material.Filled.Warning,
+        "unverified" => Icons.Material.Filled.HelpOutline,
+        "insufficient_evidence" => Icons.Material.Filled.Help,
+        _ => Icons.Material.Filled.ErrorOutline,
+    };
+
+    private string Hint => Status switch
+    {
+        "supported" => "Bukti mendukung klaim",
+        "unsupported" => "Bukti tersedia tetapi tidak mendukung klaim",
+        "contradictory" => "Bukti bertentangan dengan klaim",
+        "invalid_metadata" => "Publikasi ada, metadata yang dikutip salah",
+        "irrelevant_citation" => "Publikasi tidak relevan dengan klaim",
+        "suspected_fabricated" => "≥ 2 indikator fabrikasi independen",
+        "unverified" => "Tidak dapat diverifikasi (sistem abstain) — bukan tuduhan",
+        "insufficient_evidence" => "Publikasi ada, bukti yang dapat diakses tidak cukup — bukan tuduhan",
+        _ => "",
+    };
+}

@@ -47,6 +47,55 @@ public static class AppDatabase
             );
             CREATE INDEX ix_search_history_query ON search_history(query_id);
             """),
+        (3, """
+            CREATE TABLE documents (
+              id TEXT NOT NULL PRIMARY KEY,
+              project_id TEXT NOT NULL REFERENCES research_projects(id) ON DELETE CASCADE,
+              file_name TEXT NOT NULL,
+              stored_path TEXT NOT NULL,
+              sha256 TEXT NOT NULL,
+              size_bytes INTEGER NOT NULL,
+              format TEXT NOT NULL,
+              created_at TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX ux_documents_project_sha ON documents(project_id, sha256);
+            CREATE TABLE verification_jobs (
+              id TEXT NOT NULL PRIMARY KEY,
+              project_id TEXT NOT NULL REFERENCES research_projects(id) ON DELETE CASCADE,
+              document_id TEXT REFERENCES documents(id) ON DELETE SET NULL,
+              engine_job_id TEXT NOT NULL,
+              pipeline_version TEXT NOT NULL,
+              method TEXT NOT NULL,
+              config_json TEXT NOT NULL,
+              status TEXT NOT NULL,
+              total INTEGER NOT NULL,
+              done INTEGER NOT NULL DEFAULT 0,
+              counts_json TEXT NOT NULL DEFAULT '{}',
+              models_json TEXT NOT NULL DEFAULT '{}',
+              started_at TEXT NOT NULL,
+              finished_at TEXT,
+              error TEXT
+            );
+            CREATE INDEX ix_verification_jobs_project ON verification_jobs(project_id);
+            CREATE TABLE verification_results (
+              id TEXT NOT NULL PRIMARY KEY,
+              job_id TEXT NOT NULL REFERENCES verification_jobs(id) ON DELETE CASCADE,
+              citation_id TEXT NOT NULL,
+              marker TEXT,
+              claim_text TEXT NOT NULL,
+              reference_text TEXT,
+              final_status TEXT NOT NULL CHECK (final_status IN
+                ('supported','unsupported','contradictory','invalid_metadata','irrelevant_citation',
+                 'suspected_fabricated','unverified','insufficient_evidence','error')),
+              confidence REAL,
+              calibrated INTEGER NOT NULL DEFAULT 0,
+              explanation TEXT NOT NULL,
+              result_json TEXT NOT NULL,
+              verified_at TEXT NOT NULL
+            );
+            CREATE INDEX ix_verification_results_job ON verification_results(job_id);
+            CREATE INDEX ix_verification_results_status ON verification_results(final_status);
+            """),
     ];
 
     public static int LatestVersion => Migrations[^1].Version;

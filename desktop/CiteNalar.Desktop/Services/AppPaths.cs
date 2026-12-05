@@ -6,4 +6,6 @@ public static class AppPaths
     public static string DataDirectory => Path.Combine(FileSystem.AppDataDirectory, "CiteNalar");
 
     public static string EngineDataDirectory => Path.Combine(DataDirectory, "engine");
+
+    public static string ExportsDirectory => Path.Combine(DataDirectory, "exports");
 }

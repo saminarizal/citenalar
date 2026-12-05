@@ -26,13 +26,14 @@ STATUS_ORDER = [
     "unverified",
     "insufficient_evidence",
 ]
+# Sama dengan design-system/tokens (status.*, varian terang)
 STATUS_COLOR = {
-    "supported": "#1E7A4C",
-    "unsupported": "#A36A00",
-    "contradictory": "#B42318",
+    "supported": "#0D9488",
+    "unsupported": "#B45309",
+    "contradictory": "#B91C1C",
     "invalid_metadata": "#C2410C",
-    "irrelevant_citation": "#6B5B7B",
-    "suspected_fabricated": "#7A1F1F",
+    "irrelevant_citation": "#6D28D9",
+    "suspected_fabricated": "#7F1D1D",
     "unverified": "#475569",
     "insufficient_evidence": "#475569",
 }

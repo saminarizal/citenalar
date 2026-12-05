@@ -26,3 +26,10 @@ html, body {
 .cn-wordmark-cite { font-weight: 600; }
 .cn-wordmark-nalar { font-weight: 700; color: var(--cn-color-teal-600, #0D9488); }
 .status-bar-safe-area { display: none; }
+
+/* Status verifikasi (docs/09 §5): ikon + teks + warna */
+.cn-status { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--cn-s); white-space: nowrap; }
+.cn-evidence blockquote { margin: 4px 0 8px; padding: 4px 8px; border-left: 3px solid var(--cn-status-neutral); }
+.cn-step { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 16px; font-size: 0.85rem; }
+.cn-step.active { background: var(--mud-palette-primary); color: var(--mud-palette-primary-text); }
+.cn-step.done { opacity: 0.75; }

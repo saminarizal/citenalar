@@ -1,0 +1,119 @@
+@page "/verify/history"
+@inject WorkspaceService Workspace
+@inject VerificationService Verification
+
+<PageTitle>Riwayat verifikasi — CiteNalar</PageTitle>
+<MudText Typo="Typo.h4" tabindex="-1">Riwayat verifikasi</MudText>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">Hasil tersimpan di app.db; bukti dapat ditinjau ulang tanpa koneksi.</MudText>
+
+@if (_error is not null) { <MudAlert Severity="Severity.Warning" Class="mb-2">@_error</MudAlert> }
+
+@if (Workspace.ActiveProjectId is null)
+{
+    <MudAlert Severity="Severity.Info">Pilih proyek dulu di halaman <MudLink Href="projects">Proyek</MudLink>.</MudAlert>
+}
+else if (_jobs is null)
+{
+    <MudProgressLinear Indeterminate="true" />
+}
+else if (_jobs.Count == 0)
+{
+    <MudAlert Severity="Severity.Info">Belum ada verifikasi di proyek ini. Mulai di halaman <MudLink Href="verify">Verifikasi</MudLink>.</MudAlert>
+}
+else
+{
+    <MudSimpleTable Dense="true" Hover="true" Class="mb-3">
+        <thead><tr><th>Waktu</th><th>Dokumen</th><th>Metode</th><th>Status job</th><th>Ringkasan</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var j in _jobs)
+            {
+                <tr>
+                    <td>@j.StartedAt.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)</td>
+                    <td>@(j.DocumentId is { } d && _docNames.TryGetValue(d, out var n) ? n : "—")</td>
+                    <td>@j.Method</td>
+                    <td>@j.Status (@j.Done/@j.Total)</td>
+                    <td>
+                        @foreach (var kv in Counts(j))
+                        {
+                            <span style="margin-right:8px"><StatusChip Status="@kv.Key" /> @kv.Value</span>
+                        }
+                    </td>
+                    <td><MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Open(j.Id))">Buka</MudButton></td>
+                </tr>
+            }
+        </tbody>
+    </MudSimpleTable>
+
+    @if (_results is not null)
+    {
+        <MudGrid>
+            <MudItem xs="12" lg="@(_selected is null ? 12 : 6)">
+                <MudSimpleTable Dense="true" Hover="true" Style="max-height:600px;overflow:auto">
+                    <thead><tr><th>Marker</th><th>Klaim</th><th>Referensi</th><th>Status</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var r in _results)
+                        {
+                            <tr>
+                                <td>@r.Marker</td>
+                                <td style="max-width:420px">@r.ClaimText</td>
+                                <td style="max-width:260px">@r.ReferenceText</td>
+                                <td><StatusChip Status="@r.FinalStatus" /></td>
+                                <td><MudIconButton Icon="@Icons.Material.Outlined.Info" Size="Size.Small" OnClick="@(() => Select(r))" aria-label="Lihat bukti" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudItem>
+            @if (_selected is { } sel)
+            {
+                <MudItem xs="12" lg="6">
+                    <MudPaper Outlined="true" Class="pa-3">
+                        <EvidencePanel Item="@sel.Item" Claim="@sel.Record.ClaimText" ReferenceText="@sel.Record.ReferenceText" OnClose="@(() => _selected = null)" />
+                    </MudPaper>
+                </MudItem>
+            }
+        </MudGrid>
+    }
+}
+
+@code {
+    private IReadOnlyList<CiteNalar.Domain.Documents.VerificationJobRecord>? _jobs;
+    private Dictionary<Guid, string> _docNames = new();
+    private IReadOnlyList<CiteNalar.Domain.Documents.VerificationResultRecord>? _results;
+    private (CiteNalar.Domain.Documents.VerificationResultRecord Record, ItemResultDto Item)? _selected;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (await Workspace.EnsureActiveProjectAsync() is not { } pid) { return; }
+        try
+        {
+            _jobs = await Verification.ListJobsAsync(pid);
+            _docNames = (await Workspace.ListDocumentsAsync(pid)).ToDictionary(d => d.Id, d => d.FileName);
+        }
+        catch (Exception ex) { _error = ex.Message; _jobs = []; }
+    }
+
+    private static IEnumerable<KeyValuePair<string, int>> Counts(CiteNalar.Domain.Documents.VerificationJobRecord j)
+    {
+        try
+        {
+            var d = System.Text.Json.JsonSerializer.Deserialize(j.CountsJson, VerificationJsonContext.Default.DictionaryStringInt32) ?? [];
+            return StatusChip.All.Where(d.ContainsKey).Select(s => new KeyValuePair<string, int>(s, d[s]));
+        }
+        catch (System.Text.Json.JsonException) { return []; }
+    }
+
+    private async Task Open(Guid jobId)
+    {
+        try { _results = await Verification.ListResultsAsync(jobId); _selected = null; }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void Select(CiteNalar.Domain.Documents.VerificationResultRecord r)
+    {
+        var item = VerificationService.ParseResult(r);
+        if (item is null) { _error = "Data hasil tidak dapat dibaca."; return; }
+        _selected = (r, item);
+    }
+}

@@ -1,0 +1,150 @@
+@* Evidence Explorer (docs/09 §4.4): urutan klaim → sitasi → metadata → similarity → evidence → NLI →
+   confidence → status → penjelasan → URL → waktu → versi model. *@
+@using System.Text.Json
+<div class="cn-evidence">
+    <MudStack Row="true" AlignItems="AlignItems.Center">
+        <StatusChip Status="@(Item.Result?.Decision.FinalStatus ?? "error")" />
+        @if (Item.Result?.Decision.SecondaryStatus is { } sec)
+        {
+            <MudText Typo="Typo.caption">penilaian dukungan: <StatusChip Status="@sec" /></MudText>
+        }
+        <MudSpacer />
+        @if (OnClose.HasDelegate)
+        {
+            <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="OnClose" aria-label="Tutup panel" />
+        }
+    </MudStack>
+
+    <MudText Typo="Typo.subtitle2" Class="mt-2">1. Klaim</MudText>
+    <blockquote>@(Claim ?? Item.Result?.Claim)</blockquote>
+    <MudText Typo="Typo.subtitle2">2. Sitasi</MudText>
+    <MudText Typo="Typo.body2">@(Item.Marker ?? Item.CitationId) → @(ReferenceText ?? Item.ReferenceId)</MudText>
+
+    @if (Item.Result is { } r)
+    {
+        var m = r.Metadata;
+        <MudText Typo="Typo.subtitle2" Class="mt-2">3. Metadata (dikutip vs ditemukan)</MudText>
+        <MudText Typo="Typo.body2">
+            Keberadaan: <b>@Existence(m.Existence)</b> · cakupan sumber: @m.Coverage
+            @if (m.MatchMethod is { } mm) { <span> · dicocokkan lewat @mm</span> }
+            @if (m.Matched is { } rec) { <span> · @string.Join(", ", rec.Sources)</span> }
+        </MudText>
+        @if (m.Fields.Count > 0)
+        {
+            <MudSimpleTable Dense="true" Class="mt-1">
+                <thead><tr><th>Field</th><th>Dikutip</th><th>Ditemukan</th><th>Skor</th><th>Status</th></tr></thead>
+                <tbody>
+                    @foreach (var f in m.Fields)
+                    {
+                        <tr><td>@f.Field</td><td>@J(f.Cited)</td><td>@J(f.Found)</td><td>@(f.Score?.ToString("0.##", System.Globalization.CultureInfo.CurrentCulture))</td><td>@f.Status</td></tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+        <MudText Typo="Typo.subtitle2" Class="mt-2">4. Hasil verifikasi metadata</MudText>
+        <MudText Typo="Typo.body2">Tingkat masalah: @m.Severity</MudText>
+        @foreach (var ind in m.Indicators)
+        {
+            <MudText Typo="Typo.body2">⚠ @ind.Code — @ind.Detail</MudText>
+        }
+        @if (m.Attempts.Count > 0)
+        {
+            <MudText Typo="Typo.caption">Sumber: @string.Join(" · ", m.Attempts.Select(a => $"{a.Provider} {a.Operation}={a.Outcome}"))</MudText>
+        }
+
+        <MudText Typo="Typo.subtitle2" Class="mt-2">5. Kemiripan semantik</MudText>
+        <MudText Typo="Typo.body2">
+            @(r.Support?.Relevance?.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) ?? r.Similarity?.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) ?? "—")
+            <span class="mud-text-secondary"> (kemiripan bukan bukti kebenaran)</span>
+        </MudText>
+
+        <MudText Typo="Typo.subtitle2" Class="mt-2">6. Bukti teratas</MudText>
+        @if (r.Evidence.Count == 0)
+        {
+            <MudText Typo="Typo.body2">Tidak ada potongan bukti (@(r.Support?.EvidenceScope ?? "tidak ada teks bukti")).</MudText>
+        }
+        @foreach (var ev in r.Evidence)
+        {
+            <blockquote>
+                @ev.Chunk.Text
+                <div class="mud-text-secondary" style="font-size:0.75rem">
+                    #@ev.Rank · @ev.Chunk.SourceType @(ev.Chunk.SourceProvider is null ? "" : $"({ev.Chunk.SourceProvider})") · BM25 @ev.Bm25.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture)
+                    · dense @(ev.Dense?.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) ?? "—") · RRF @ev.Rrf.ToString("0.0000", System.Globalization.CultureInfo.CurrentCulture)
+                    @if (r.Nli is { } n && ev.Rank - 1 < n.PerChunk.Count)
+                    {
+                        var s = n.PerChunk[ev.Rank - 1];
+                        <span> · NLI E @s.Entail.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) / N @s.Neutral.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) / C @s.Contradict.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture)</span>
+                    }
+                </div>
+            </blockquote>
+        }
+
+        <MudText Typo="Typo.subtitle2" Class="mt-2">7. NLI (agregat)</MudText>
+        <MudText Typo="Typo.body2">
+            @if (r.Nli is { } agg)
+            {
+                <span>entailment @agg.Entail.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) · netral @agg.Neutral.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) · contradiction @agg.Contradict.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture)</span>
+            }
+            else { <span>tidak dijalankan</span> }
+        </MudText>
+
+        <MudText Typo="Typo.subtitle2" Class="mt-2">8. Confidence</MudText>
+        <MudText Typo="Typo.body2">
+            @(r.Decision.Confidence?.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) ?? "—")
+            @if (!r.Decision.Calibrated) { <span class="mud-text-secondary"> (margin, belum dikalibrasi — bukan probabilitas)</span> }
+            · profil ambang @r.Decision.Thresholds.Profile @(r.Decision.Thresholds.Provisional ? "(sementara)" : "")
+        </MudText>
+
+        <MudText Typo="Typo.subtitle2" Class="mt-2">9. Status & aturan</MudText>
+        <MudText Typo="Typo.body2"><StatusChip Status="@r.Decision.FinalStatus" /> <span class="mud-text-secondary">@string.Join(" → ", r.Decision.RulesFired)</span></MudText>
+        @foreach (var f in r.Decision.Findings)
+        {
+            <MudText Typo="Typo.caption">• @f.Detail</MudText>
+        }
+
+        <MudText Typo="Typo.subtitle2" Class="mt-2">10. Penjelasan</MudText>
+        <MudText Typo="Typo.body2">@r.Explanation.Text</MudText>
+
+        <MudText Typo="Typo.subtitle2" Class="mt-2">11. Sumber</MudText>
+        <MudStack Row="true" Spacing="1">
+            @if (m.Matched?.Identifiers.Doi is { } doi) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Open($"https://doi.org/{doi}"))">DOI</MudButton> }
+            @if (m.Matched?.OaUrl is { } oa) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Open(oa))">Open access</MudButton> }
+            @if (m.Matched?.SourceUrl is { } su) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Open(su))">Halaman sumber</MudButton> }
+        </MudStack>
+        <MudText Typo="Typo.caption">12. Diverifikasi @m.VerifiedAt · 13. Model: @(r.Models.Count == 0 ? "—" : string.Join(", ", r.Models.Select(kv => $"{kv.Key}={kv.Value}")))</MudText>
+    }
+    else if (Item.Error is { } err)
+    {
+        <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">@err.ToString()</MudAlert>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ItemResultDto Item { get; set; } = default!;
+    [Parameter] public string? Claim { get; set; }
+    [Parameter] public string? ReferenceText { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private static string J(JsonElement? e) => e is null ? "—" : e.Value.ValueKind switch
+    {
+        JsonValueKind.String => e.Value.GetString() ?? "",
+        JsonValueKind.Array => string.Join(", ", e.Value.EnumerateArray().Select(x => x.ToString())),
+        JsonValueKind.Null => "—",
+        _ => e.Value.ToString(),
+    };
+
+    private static string Existence(string e) => e switch
+    {
+        "found" => "ditemukan",
+        "not_found" => "tidak ditemukan di sumber yang menjawab",
+        _ => "tidak dapat diperiksa",
+    };
+
+    private static async Task Open(string url)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+        {
+            await Launcher.Default.OpenAsync(uri);
+        }
+    }
+}

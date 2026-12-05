@@ -1,6 +1,7 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 @inject IEngineHost Engine
+@inject WorkspaceService Workspace
 
 <MudThemeProvider Theme="@CiteNalarTheme.Theme" @bind-IsDarkMode="_dark" />
 <MudPopoverProvider />
@@ -15,6 +16,10 @@
             <span class="cn-wordmark-cite">Cite</span><span class="cn-wordmark-nalar">Nalar</span>
         </MudText>
         <MudSpacer />
+        <MudLink Href="projects" Color="Color.Inherit" Typo="Typo.body2" Class="mr-2">
+            <MudIcon Icon="@Icons.Material.Outlined.FolderOpen" Size="Size.Small" Style="vertical-align:middle" />
+            @(_projectTitle ?? "Pilih proyek")
+        </MudLink>
         <MudTooltip Text="@(_dark ? "Mode terang" : "Mode gelap")">
             <MudIconButton Icon="@(_dark ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)"
                            Color="Color.Inherit" aria-label="Ganti tema" OnClick="() => _dark = !_dark" />
@@ -24,10 +29,23 @@
     <MudDrawer @bind-Open="_drawer" Elevation="0" Variant="DrawerVariant.Mini" ClipMode="DrawerClipMode.Always">
         <MudNavMenu>
             <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.Dashboard">Dashboard</MudNavLink>
-            <MudNavLink Href="search" Icon="@Icons.Material.Outlined.Search">Pencarian</MudNavLink>
-            <MudNavLink Href="history" Icon="@Icons.Material.Outlined.History">Riwayat</MudNavLink>
-            <MudNavLink Href="settings/academic-apis" Icon="@Icons.Material.Outlined.Key">API Akademik</MudNavLink>
-            <MudNavLink Href="about" Icon="@Icons.Material.Outlined.Info">Tentang CiteNalar</MudNavLink>
+            <MudNavGroup Title="Temukan" Expanded="true" Icon="@Icons.Material.Outlined.TravelExplore">
+                <MudNavLink Href="search" Icon="@Icons.Material.Outlined.Search">Pencarian</MudNavLink>
+                <MudNavLink Href="history" Icon="@Icons.Material.Outlined.History">Riwayat pencarian</MudNavLink>
+            </MudNavGroup>
+            <MudNavGroup Title="Workspace" Expanded="true" Icon="@Icons.Material.Outlined.Work">
+                <MudNavLink Href="projects" Icon="@Icons.Material.Outlined.FolderOpen">Proyek</MudNavLink>
+                <MudNavLink Href="documents" Icon="@Icons.Material.Outlined.Description">Dokumen</MudNavLink>
+            </MudNavGroup>
+            <MudNavGroup Title="Verifikasi" Expanded="true" Icon="@Icons.Material.Outlined.FactCheck">
+                <MudNavLink Href="verify" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.FactCheck">Verifikasi sitasi</MudNavLink>
+                <MudNavLink Href="verify/history" Icon="@Icons.Material.Outlined.Assessment">Riwayat verifikasi</MudNavLink>
+            </MudNavGroup>
+            <MudNavGroup Title="Sistem" Expanded="true" Icon="@Icons.Material.Outlined.Settings">
+                <MudNavLink Href="settings/models" Icon="@Icons.Material.Outlined.Psychology">Model AI</MudNavLink>
+                <MudNavLink Href="settings/academic-apis" Icon="@Icons.Material.Outlined.Key">API Akademik</MudNavLink>
+                <MudNavLink Href="about" Icon="@Icons.Material.Outlined.Info">Tentang CiteNalar</MudNavLink>
+            </MudNavGroup>
         </MudNavMenu>
     </MudDrawer>
 
@@ -63,9 +81,38 @@
         _ => Color.Default,
     };
 
-    protected override void OnInitialized() => Engine.StateChanged += OnEngineChanged;
+    private string? _projectTitle;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Engine.StateChanged += OnEngineChanged;
+        Workspace.ActiveProjectChanged += OnProjectChanged;
+        await RefreshProjectAsync();
+    }
 
     private void OnEngineChanged(object? sender, EventArgs e) => InvokeAsync(StateHasChanged);
 
-    public void Dispose() => Engine.StateChanged -= OnEngineChanged;
+    private void OnProjectChanged() => _ = InvokeAsync(async () =>
+    {
+        await RefreshProjectAsync();
+        StateHasChanged();
+    });
+
+    private async Task RefreshProjectAsync()
+    {
+        try
+        {
+            _projectTitle = await Workspace.EnsureActiveProjectAsync() is { } id ? (await Workspace.GetProjectAsync(id))?.Title : null;
+        }
+        catch (Exception)
+        {
+            _projectTitle = null; // app.db belum siap — indikator proyek bukan bagian kritis
+        }
+    }
+
+    public void Dispose()
+    {
+        Engine.StateChanged -= OnEngineChanged;
+        Workspace.ActiveProjectChanged -= OnProjectChanged;
+    }
 }

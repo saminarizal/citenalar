@@ -1,0 +1,146 @@
+@page "/settings/models"
+@implements IDisposable
+@inject EngineCoordinator Coordinator
+@inject IVerificationClient Client
+@inject ISnackbar Snackbar
+
+<PageTitle>Model AI — CiteNalar</PageTitle>
+<MudText Typo="Typo.h4" tabindex="-1">Model AI lokal</MudText>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+    Model diunduh dari Hugging Face pada revisi yang dipin dan dijalankan sepenuhnya di perangkat ini.
+    Tanpa model, verifikasi hanya menilai keberadaan & metadata referensi (metode M1).
+</MudText>
+
+@if (_error is not null) { <MudAlert Severity="Severity.Warning" Class="mb-2">@_error</MudAlert> }
+@if (_models is { MlAvailable: false })
+{
+    <MudAlert Severity="Severity.Info" Class="mb-2">Paket ML (PyTorch, Transformers) belum terpasang di AI Engine. Pasang ML pack terlebih dahulu.</MudAlert>
+}
+
+@if (_models is null && _error is null)
+{
+    <MudProgressLinear Indeterminate="true" />
+}
+else if (_models is not null)
+{
+    <MudGrid>
+        @foreach (var m in _models.Models)
+        {
+            <MudItem xs="12" md="6">
+                <MudCard Outlined="true">
+                    <MudCardHeader><CardHeaderContent>
+                        <MudText Typo="Typo.h6">@m.Spec.RepoId</MudText>
+                        <MudText Typo="Typo.caption">@(m.Spec.Task == "nli" ? "NLI (dukungan bukti)" : "Embedding (relevansi & retrieval)") · lisensi @m.Spec.License · ±@m.Spec.ApproxSizeMb MB</MudText>
+                    </CardHeaderContent></MudCardHeader>
+                    <MudCardContent>
+                        <MudText Typo="Typo.body2">Revisi dipin: <code>@Short(m.Spec.Revision ?? "main")</code></MudText>
+                        <MudText Typo="Typo.body2">@m.Spec.Notes</MudText>
+                        @if (m.Installed && m.Manifest is { } man)
+                        {
+                            <MudText Typo="Typo.body2" Class="mt-1">✓ Terpasang @man.InstalledAt · commit <code>@Short(man.Revision)</code> · @man.Files.Count berkas</MudText>
+                        }
+                        else if (m.Downloading)
+                        {
+                            <MudProgressLinear Indeterminate="true" Class="mt-2" /><MudText Typo="Typo.caption">Mengunduh…</MudText>
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.body2" Class="mt-1">Belum terpasang.</MudText>
+                        }
+                        @if (m.Error is { } err) { <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">@err</MudAlert> }
+                        @if (_verify.TryGetValue(m.Spec.Id, out var v)) { <MudText Typo="Typo.caption">@v</MudText> }
+                    </MudCardContent>
+                    <MudCardActions>
+                        @if (!m.Installed)
+                        {
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(m.Downloading || !_models.MlAvailable)" OnClick="@(() => Download(m.Spec.Id))">Unduh</MudButton>
+                        }
+                        else
+                        {
+                            <MudButton Variant="Variant.Text" OnClick="@(() => Verify(m.Spec.Id))">Periksa integritas</MudButton>
+                            @if (_confirm == m.Spec.Id)
+                            {
+                                <MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="@(() => Delete(m.Spec.Id))">Hapus?</MudButton>
+                                <MudButton Variant="Variant.Text" OnClick="@(() => _confirm = null)">Batal</MudButton>
+                            }
+                            else
+                            {
+                                <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="@(() => _confirm = m.Spec.Id)">Hapus</MudButton>
+                            }
+                        }
+                    </MudCardActions>
+                </MudCard>
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    private ModelsDto? _models;
+    private string? _error;
+    private string? _confirm;
+    private readonly Dictionary<string, string> _verify = new();
+    private CancellationTokenSource? _poll;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { await Coordinator.EnsureReadyAsync(); await Reload(); }
+        catch (Exception ex) { _error = $"AI Engine belum siap: {ex.Message}"; }
+    }
+
+    private async Task Reload()
+    {
+        _models = await Client.GetModelsAsync();
+        if (_models.Models.Any(m => m.Downloading)) { StartPolling(); }
+    }
+
+    private void StartPolling()
+    {
+        if (_poll is not null) { return; }
+        _poll = new CancellationTokenSource();
+        _ = PollAsync(_poll.Token);
+    }
+
+    private async Task PollAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                _models = await Client.GetModelsAsync(ct);
+                await InvokeAsync(StateHasChanged);
+                if (!_models.Models.Any(m => m.Downloading)) { break; }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { _error = ex.Message; await InvokeAsync(StateHasChanged); }
+        finally { _poll?.Dispose(); _poll = null; }
+    }
+
+    private async Task Download(string id)
+    {
+        try { await Client.DownloadModelAsync(id); Snackbar.Add("Unduhan dimulai.", Severity.Info); await Reload(); StartPolling(); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task Verify(string id)
+    {
+        try
+        {
+            var r = await Client.VerifyModelAsync(id);
+            _verify[id] = r.Ok ? "Integritas cocok dengan manifest (sha256)." : $"Berkas berbeda: {string.Join(", ", r.MismatchedFiles)}";
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task Delete(string id)
+    {
+        try { await Client.DeleteModelAsync(id); _confirm = null; await Reload(); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private static string Short(string s) => s.Length > 12 ? s[..12] : s;
+
+    public void Dispose() { _poll?.Cancel(); }
+}

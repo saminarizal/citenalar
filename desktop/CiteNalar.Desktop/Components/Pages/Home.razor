@@ -2,15 +2,45 @@
 @inject IEngineHost Engine
 @inject IEngineClient EngineClient
 @inject CiteNalar.Desktop.Services.EngineCoordinator Coordinator
+@inject IWorkspaceStore Store
 
 <PageTitle>Dashboard — CiteNalar</PageTitle>
 
 <MudText Typo="Typo.h4" Class="mb-1" tabindex="-1">Dashboard</MudText>
 <MudText Typo="Typo.body2" Class="mb-4" Color="Color.Secondary">
-    Phase 1 — pemeriksaan kompatibilitas. Statistik riset muncul setelah ada data nyata.
+    Ringkasan data lokal Anda. Angka hanya muncul dari data nyata di perangkat ini.
 </MudText>
 
 <MudGrid>
+    <MudItem xs="12" md="6">
+        <MudCard Outlined="true">
+            <MudCardHeader><CardHeaderContent><MudText Typo="Typo.h6">Workspace</MudText></CardHeaderContent></MudCardHeader>
+            <MudCardContent>
+                @if (_counts is { } c && (c.Projects + c.Documents + c.Jobs) > 0)
+                {
+                    <MudSimpleTable Dense="true" Elevation="0">
+                        <tbody>
+                            <tr><td>Proyek aktif</td><td>@c.Projects</td></tr>
+                            <tr><td>Dokumen</td><td>@c.Documents</td></tr>
+                            <tr><td>Job verifikasi</td><td>@c.Jobs</td></tr>
+                        </tbody>
+                    </MudSimpleTable>
+                    @if (_statusCounts is { Count: > 0 })
+                    {
+                        <MudText Typo="Typo.subtitle2" Class="mt-3">Status sitasi terverifikasi</MudText>
+                        @foreach (var s in StatusChip.All.Append("error").Where(_statusCounts.ContainsKey))
+                        {
+                            <div><StatusChip Status="@s" /> @_statusCounts[s]</div>
+                        }
+                    }
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2">Belum ada data. Mulai dengan <MudLink Href="search">Pencarian</MudLink> atau buat <MudLink Href="projects">proyek</MudLink> lalu impor dokumen.</MudText>
+                }
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
     <MudItem xs="12" md="6">
         <MudCard Outlined="true">
             <MudCardHeader>
@@ -84,8 +114,20 @@
 
     private static string Flag(bool? value) => value switch { true => "ya", false => "tidak", null => "-" };
 
+    private (int Projects, int Documents, int Jobs)? _counts;
+    private IReadOnlyDictionary<string, int>? _statusCounts;
+
     protected override async Task OnInitializedAsync()
     {
+        try
+        {
+            _counts = await Store.CountsAsync();
+            _statusCounts = await Store.CountResultsByStatusAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Data lokal tidak dapat dibaca: {ex.Message}";
+        }
         if (Engine.State is EngineState.Stopped)
         {
             await StartAndCheck();

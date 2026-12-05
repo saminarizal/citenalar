@@ -1,0 +1,104 @@
+@page "/projects"
+@inject WorkspaceService Workspace
+@inject ISnackbar Snackbar
+
+<PageTitle>Proyek — CiteNalar</PageTitle>
+<MudText Typo="Typo.h4" tabindex="-1">Proyek penelitian</MudText>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">Dokumen dan hasil verifikasi dikelompokkan per proyek. Semua data tersimpan lokal.</MudText>
+
+<MudCard Outlined="true" Class="mb-3">
+    <MudCardContent>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Style="flex-wrap:wrap">
+            <MudTextField @bind-Value="_title" Label="Judul proyek baru" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:320px" />
+            <MudTextField @bind-Value="_desc" Label="Deskripsi (opsional)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:320px" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@string.IsNullOrWhiteSpace(_title)" OnClick="Create">Buat</MudButton>
+        </MudStack>
+    </MudCardContent>
+</MudCard>
+
+@if (_error is not null) { <MudAlert Severity="Severity.Warning" Class="mb-2">@_error</MudAlert> }
+
+@if (_projects is null)
+{
+    <MudProgressLinear Indeterminate="true" />
+}
+else if (_projects.Count == 0)
+{
+    <MudAlert Severity="Severity.Info">Belum ada proyek. Buat proyek pertama untuk mulai mengimpor dokumen.</MudAlert>
+}
+else
+{
+    <MudSimpleTable Dense="true" Hover="true">
+        <thead><tr><th></th><th>Judul</th><th>Status</th><th>Diperbarui</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var p in _projects)
+            {
+                <tr>
+                    <td>@if (Workspace.ActiveProjectId == p.Id) { <MudIcon Icon="@Icons.Material.Filled.Star" Size="Size.Small" Color="Color.Primary" Title="Proyek aktif" /> }</td>
+                    <td>
+                        @if (_editing == p.Id)
+                        {
+                            <MudStack Row="true"><MudTextField @bind-Value="_editTitle" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Check" Size="Size.Small" OnClick="@(() => Rename(p.Id))" /></MudStack>
+                        }
+                        else
+                        {
+                            <div>@p.Title</div><div class="mud-text-secondary" style="font-size:.8rem">@p.Description</div>
+                        }
+                    </td>
+                    <td>@(p.Status == CiteNalar.Domain.Projects.ResearchProjectStatus.Active ? "aktif" : "diarsipkan")</td>
+                    <td>@p.UpdatedAt.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)</td>
+                    <td style="white-space:nowrap">
+                        @if (p.Status == CiteNalar.Domain.Projects.ResearchProjectStatus.Active)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Activate(p.Id))">Jadikan aktif</MudButton>
+                            <MudIconButton Icon="@Icons.Material.Outlined.DriveFileRenameOutline" Size="Size.Small" OnClick="@(() => { _editing = p.Id; _editTitle = p.Title; })" aria-label="Ganti nama" />
+                            <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" OnClick="@(() => Archive(p.Id))" aria-label="Arsipkan" />
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </MudSimpleTable>
+}
+
+@code {
+    private IReadOnlyList<CiteNalar.Domain.Projects.ResearchProject>? _projects;
+    private string? _title, _desc, _editTitle, _error;
+    private Guid? _editing;
+
+    protected override async Task OnInitializedAsync() => await Reload();
+
+    private async Task Reload()
+    {
+        try { _projects = await Workspace.ListProjectsAsync(); }
+        catch (Exception ex) { _error = ex.Message; _projects = []; }
+    }
+
+    private async Task Create()
+    {
+        try
+        {
+            var p = await Workspace.CreateProjectAsync(_title!, _desc);
+            Workspace.SetActiveProject(p.Id);
+            _title = _desc = null;
+            Snackbar.Add("Proyek dibuat dan dijadikan aktif.", Severity.Success);
+            await Reload();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void Activate(Guid id) => Workspace.SetActiveProject(id);
+
+    private async Task Rename(Guid id)
+    {
+        try { await Workspace.RenameProjectAsync(id, _editTitle ?? ""); _editing = null; await Reload(); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task Archive(Guid id)
+    {
+        try { await Workspace.ArchiveProjectAsync(id); await Reload(); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+}

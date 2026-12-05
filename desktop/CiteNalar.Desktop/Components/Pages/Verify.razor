@@ -1,0 +1,441 @@
+@page "/verify"
+@implements IAsyncDisposable
+@inject EngineCoordinator Coordinator
+@inject WorkspaceService Workspace
+@inject VerificationService Verification
+@inject IVerificationClient Client
+@inject IProviderClient Providers
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>Verifikasi sitasi — CiteNalar</PageTitle>
+<MudText Typo="Typo.h4" tabindex="-1">Verifikasi sitasi</MudText>
+
+<MudStack Row="true" Spacing="1" Class="my-3" Style="flex-wrap:wrap" role="list" aria-label="Langkah verifikasi">
+    @foreach (var (n, label) in Steps)
+    {
+        <span role="listitem" class="cn-step @(n == _step ? "active" : n < _step ? "done" : "")">@n. @label</span>
+    }
+</MudStack>
+
+@if (_error is not null) { <MudAlert Severity="Severity.Warning" Class="mb-3">@_error</MudAlert> }
+
+@if (Workspace.ActiveProjectId is null)
+{
+    <MudAlert Severity="Severity.Info">Pilih proyek dulu di halaman <MudLink Href="projects">Proyek</MudLink>.</MudAlert>
+}
+else if (_step == 1)
+{
+    <MudCard Outlined="true"><MudCardContent>
+        @if (_docs is { Count: 0 })
+        {
+            <MudAlert Severity="Severity.Info">Belum ada dokumen. Impor di halaman <MudLink Href="documents">Dokumen</MudLink>.</MudAlert>
+        }
+        else
+        {
+            <MudSelect T="Guid?" @bind-Value="_docId" Label="Dokumen" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:520px">
+                @foreach (var d in _docs ?? [])
+                {
+                    <MudSelectItem T="Guid?" Value="@d.Id">@d.FileName</MudSelectItem>
+                }
+            </MudSelect>
+            <MudButton Class="mt-3" Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_docId is null || _busy)" OnClick="Parse">Ekstrak sitasi</MudButton>
+            @if (_busy) { <MudProgressLinear Indeterminate="true" Class="mt-2" /> }
+        }
+    </MudCardContent></MudCard>
+}
+else if (_step == 2 && _parsed is not null)
+{
+    var stats = _parsed.Extraction.Stats;
+    <MudText Typo="Typo.body2" Class="mb-2">
+        Gaya sitasi: <b>@_parsed.Extraction.Style</b> · @Stat(stats, "citations") sitasi (@Stat(stats, "mapped") terpetakan, @Stat(stats, "ambiguous") ambigu, @Stat(stats, "unmatched") tidak cocok)
+        · @Stat(stats, "references") entri daftar pustaka (@Stat(stats, "references_with_doi") ber-DOI)
+    </MudText>
+    @foreach (var w in _parsed.Document.Warnings.Concat(_parsed.Extraction.Warnings))
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-1">@w</MudAlert>
+    }
+    <MudTabs Elevation="0" Outlined="true" PanelClass="pa-3" Class="mt-2">
+        <MudTabPanel Text="@($"Pemetaan sitasi ({_rows.Count(r => r.Include && r.ReferenceId is not null)} dipilih)")">
+            <MudText Typo="Typo.body2" Class="mb-2">Periksa setiap sitasi: pilih referensi yang benar bila ambigu atau tidak cocok, atau kecualikan.</MudText>
+            <MudSimpleTable Dense="true" Hover="true" Style="max-height:560px;overflow:auto">
+                <thead><tr><th>Ikut</th><th>Marker</th><th>Klaim</th><th>Referensi</th><th>Pemetaan</th></tr></thead>
+                <tbody>
+                    @foreach (var row in _rows)
+                    {
+                        <tr>
+                            <td><MudCheckBox T="bool" @bind-Value="row.Include" Disabled="@(row.ReferenceId is null)" aria-label="Sertakan sitasi" /></td>
+                            <td>@row.Marker</td>
+                            <td style="max-width:420px">@row.Claim</td>
+                            <td style="min-width:300px">
+                                <MudSelect T="string" Value="@row.ReferenceId" ValueChanged="@(v => { row.ReferenceId = v; row.Include = v is not null; })"
+                                           Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Placeholder="(tidak dipetakan)">
+                                    @foreach (var r in _refs)
+                                    {
+                                        <MudSelectItem T="string" Value="@r.Id">@RefLabel(r)</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </td>
+                            <td>@MapLabel(row)</td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </MudTabPanel>
+        <MudTabPanel Text="@($"Daftar pustaka ({_refs.Count})")">
+            <MudText Typo="Typo.body2" Class="mb-2">Perbaiki DOI atau judul bila hasil parsing keliru — nilai ini yang dipakai untuk verifikasi.</MudText>
+            <MudSimpleTable Dense="true" Style="max-height:560px;overflow:auto">
+                <thead><tr><th>#</th><th>Teks asli</th><th>DOI</th><th>Judul</th><th>Tahun</th><th>Parsing</th></tr></thead>
+                <tbody>
+                    @foreach (var r in _refs)
+                    {
+                        <tr>
+                            <td>@(r.Number?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? r.Id)</td>
+                            <td style="max-width:360px;font-size:.8rem">@r.Raw</td>
+                            <td><MudTextField @bind-Value="r.Doi" Variant="Variant.Outlined" Margin="Margin.Dense" /></td>
+                            <td style="min-width:260px"><MudTextField @bind-Value="r.Title" Variant="Variant.Outlined" Margin="Margin.Dense" /></td>
+                            <td style="max-width:90px"><MudTextField @bind-Value="r.Year" Variant="Variant.Outlined" Margin="Margin.Dense" /></td>
+                            <td>@r.ParseConfidence</td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </MudTabPanel>
+    </MudTabs>
+    <MudStack Row="true" Class="mt-3">
+        <MudButton Variant="Variant.Text" OnClick="@(() => _step = 1)">Kembali</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!_rows.Any(r => r.Include && r.ReferenceId is not null))" OnClick="GoConfigure">Lanjut</MudButton>
+    </MudStack>
+}
+else if (_step == 3)
+{
+    <MudCard Outlined="true"><MudCardContent>
+        <MudSelect T="string" @bind-Value="_method" Label="Metode" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:520px">
+            <MudSelectItem T="string" Value="@("M7")" Disabled="@(!_modelsReady)">HCV-RAG penuh (metadata + retrieval + NLI)</MudSelectItem>
+            <MudSelectItem T="string" Value="@("M1")">Metadata saja (keberadaan & ketepatan referensi)</MudSelectItem>
+        </MudSelect>
+        @if (!_modelsReady)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">Model NLI/embedding belum terpasang — hanya metode metadata yang tersedia. Unduh di <MudLink Href="settings/models">Model AI</MudLink>.</MudAlert>
+        }
+        <MudText Typo="Typo.subtitle2" Class="mt-3">Sumber metadata</MudText>
+        <MudStack Row="true" Spacing="1" Style="flex-wrap:wrap">
+            @foreach (var c in _providerChoices)
+            {
+                <MudCheckBox T="bool" @bind-Value="c.Selected" Label="@($"{c.Name} · {c.Status}")" />
+            }
+        </MudStack>
+        <MudSelect T="string" @bind-Value="_lang" Label="Bahasa penjelasan" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:240px" Class="mt-3">
+            <MudSelectItem T="string" Value="@("id")">Indonesia</MudSelectItem>
+            <MudSelectItem T="string" Value="@("en")">English</MudSelectItem>
+        </MudSelect>
+        <MudAlert Severity="Severity.Normal" Dense="true" Class="mt-3">
+            Data terkirim: hanya DOI, judul, penulis, dan tahun referensi ke sumber yang dipilih. Isi dokumen, klaim, dan hasil verifikasi tetap di perangkat ini.
+        </MudAlert>
+    </MudCardContent>
+    <MudCardActions>
+        <MudButton Variant="Variant.Text" OnClick="@(() => _step = 2)">Kembali</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || !_providerChoices.Any(p => p.Selected))" OnClick="Start">Jalankan verifikasi</MudButton>
+    </MudCardActions></MudCard>
+}
+else if (_step == 4 && _status is not null)
+{
+    <MudCard Outlined="true"><MudCardContent>
+        <MudText Typo="Typo.body1">
+            @(_status.Phase == "metadata" ? $"Memeriksa referensi: {_status.ReferencesDone}/{_status.ReferencesTotal}" : $"Menilai dukungan klaim: {_status.Done}/{_status.Total}")
+        </MudText>
+        <MudProgressLinear Color="Color.Primary" Value="@Progress()" Class="my-2" />
+        <MudText Typo="Typo.caption">Metode @_status.Method · @string.Join(", ", _status.Models.Select(kv => $"{kv.Key}={kv.Value}"))</MudText>
+    </MudCardContent>
+    <MudCardActions><MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="Cancel">Batalkan</MudButton></MudCardActions></MudCard>
+}
+else if (_step == 5 && _status is not null)
+{
+    <MudStack Row="true" AlignItems="AlignItems.Center" Style="flex-wrap:wrap" Class="mb-2">
+        <MudText Typo="Typo.body1">@StateLabel(_status.State) · @_status.Done/@_status.Total sitasi</MudText>
+        @foreach (var st in StatusChip.All.Where(_status.Counts.ContainsKey))
+        {
+            <span><StatusChip Status="@st" /> @_status.Counts[st]</span>
+        }
+        @if (_status.Errors > 0) { <span><StatusChip Status="error" /> @_status.Errors</span> }
+        <MudSpacer />
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Export("html"))">Laporan HTML</MudButton>
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Export("csv"))">CSV</MudButton>
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Export("json"))">JSON</MudButton>
+        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="Restart">Verifikasi lagi</MudButton>
+    </MudStack>
+    @if (_status.Error is { } jerr) { <MudAlert Severity="Severity.Error" Class="mb-2">@jerr</MudAlert> }
+    <MudSelect T="string" @bind-Value="_filter" Label="Filter status" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Style="max-width:280px" Class="mb-2">
+        @foreach (var s in StatusChip.All) { <MudSelectItem T="string" Value="@s">@StatusChip.LabelOf(s)</MudSelectItem> }
+    </MudSelect>
+    <MudGrid>
+        <MudItem xs="12" lg="@(_selected is null ? 12 : 6)">
+            <MudSimpleTable Dense="true" Hover="true" Style="max-height:640px;overflow:auto">
+                <thead><tr><th>Marker</th><th>Klaim</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var it in Filtered())
+                    {
+                        <tr>
+                            <td>@it.Marker</td>
+                            <td style="max-width:460px">@(_claims.TryGetValue(it.CitationId, out var c) ? c.Claim : it.Result?.Claim)</td>
+                            <td><StatusChip Status="@(it.Result?.Decision.FinalStatus ?? "error")" /></td>
+                            <td><MudIconButton Icon="@Icons.Material.Outlined.Info" Size="Size.Small" OnClick="@(() => _selected = it)" aria-label="Lihat bukti" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </MudItem>
+        @if (_selected is { } sel)
+        {
+            <MudItem xs="12" lg="6">
+                <MudPaper Outlined="true" Class="pa-3">
+                    <EvidencePanel Item="@sel" Claim="@(_claims.TryGetValue(sel.CitationId, out var sc) ? sc.Claim : null)"
+                                   ReferenceText="@(_claims.TryGetValue(sel.CitationId, out var sr) ? sr.Reference.Title ?? sr.Reference.Raw : null)"
+                                   OnClose="@(() => _selected = null)" />
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    private static readonly (int, string)[] Steps =
+        [(1, "Pilih dokumen"), (2, "Tinjau ekstraksi"), (3, "Konfigurasi"), (4, "Jalankan"), (5, "Hasil")];
+
+    private sealed class RefEdit
+    {
+        public required string Id { get; init; }
+        public int? Number { get; init; }
+        public required string Raw { get; init; }
+        public string? Doi { get; set; }
+        public string? Title { get; set; }
+        public string? Year { get; set; }
+        public IReadOnlyList<string> Authors { get; init; } = [];
+        public string? Venue { get; init; }
+        public string? Url { get; init; }
+        public required string ParseConfidence { get; init; }
+
+        public ReferenceEntryDto ToDto() => new(Id, Number, Raw, Doi, Url, Year, Title, Authors, Venue, ParseConfidence);
+    }
+
+    private sealed class ProviderChoice
+    {
+        public required string Id { get; init; }
+        public required string Name { get; init; }
+        public required string Status { get; init; }
+        public bool Selected { get; set; }
+    }
+
+    private int _step = 1;
+    private IReadOnlyList<CiteNalar.Domain.Documents.ProjectDocument>? _docs;
+    private Guid? _docId;
+    private ParseResultDto? _parsed;
+    private List<MappingRow> _rows = [];
+    private List<RefEdit> _refs = [];
+    private List<ProviderChoice> _providerChoices = [];
+    private bool _modelsReady;
+    private string _method = "M1";
+    private string _lang = "id";
+    private VerifyJobStatusDto? _status;
+    private CiteNalar.Domain.Documents.VerificationJobRecord? _record;
+    private Dictionary<string, VerifyClaimDto> _claims = new();
+    private List<ItemResultDto> _items = [];
+    private ItemResultDto? _selected;
+    private string? _filter;
+    private string? _error;
+    private bool _busy;
+    private CancellationTokenSource? _poll;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (await Workspace.EnsureActiveProjectAsync() is not { } pid) { return; }
+        try
+        {
+            _docs = await Workspace.ListDocumentsAsync(pid);
+            var q = new Uri(Nav.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+                .Select(kv => kv.Split('=', 2)).Where(kv => kv.Length == 2).ToDictionary(kv => kv[0], kv => Uri.UnescapeDataString(kv[1]));
+            if (q.TryGetValue("document", out var raw) && Guid.TryParse(raw, out var id) && _docs.Any(d => d.Id == id)) { _docId = id; }
+            else if (_docs.Count > 0) { _docId = _docs[0].Id; }
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private static int Stat(IReadOnlyDictionary<string, int> s, string k) => s.TryGetValue(k, out var v) ? v : 0;
+
+    private string RefLabel(RefEdit r)
+    {
+        var who = r.Authors.Count > 0 ? r.Authors[0] : "?";
+        var title = r.Title ?? r.Raw;
+        if (title.Length > 70) { title = title[..70] + "…"; }
+        return $"[{r.Number?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? r.Id}] {who} {r.Year} — {title}";
+    }
+
+    private static string MapLabel(MappingRow r) => r.MapStatus switch
+    {
+        "mapped" => "otomatis",
+        "ambiguous" => $"ambigu ({r.Candidates.Count} kandidat)",
+        _ => "tidak cocok",
+    };
+
+    private async Task Parse()
+    {
+        var doc = _docs?.FirstOrDefault(d => d.Id == _docId);
+        if (doc is null) { return; }
+        _busy = true; _error = null;
+        try
+        {
+            await Coordinator.EnsureReadyAsync();
+            _parsed = await Client.ParseAsync(new ParseRequestDto(doc.StoredPath, null, null));
+            _refs = _parsed.Extraction.References.Select(r => new RefEdit
+            {
+                Id = r.Id, Number = r.Number, Raw = r.Raw, Doi = r.Doi, Title = r.Title, Year = r.Year, Authors = r.Authors,
+                Venue = r.Venue, Url = r.Url, ParseConfidence = r.ParseConfidence,
+            }).ToList();
+            _rows = VerificationService.CreateRows(_parsed.Extraction);
+            if (_rows.Count == 0) { _error = "Tidak ada sitasi yang terdeteksi di dokumen ini."; return; }
+            _step = 2;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task GoConfigure()
+    {
+        _busy = true; _error = null;
+        try
+        {
+            var models = await Client.GetModelsAsync();
+            _modelsReady = models.MlAvailable && models.Models.All(m => m.Installed);
+            _method = _modelsReady ? "M7" : "M1";
+            var providers = await Providers.GetProvidersAsync();
+            _providerChoices = providers.Where(p => p.AccessMode == "api").Select(p => new ProviderChoice
+            {
+                Id = p.Id, Name = p.DisplayName, Status = p.Status,
+                Selected = !p.RequiresApiKey || p.HasApiKey,
+            }).ToList();
+            _step = 3;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task Start()
+    {
+        if (Workspace.ActiveProjectId is not { } pid || _parsed is null) { return; }
+        _busy = true; _error = null;
+        try
+        {
+            var refs = _refs.ToDictionary(r => r.Id, r => r.ToDto());
+            var claims = VerificationService.BuildClaims(_rows, refs);
+            if (claims.Count == 0) { _error = "Tidak ada sitasi yang disertakan."; return; }
+            _claims = claims.ToDictionary(c => c.CitationId);
+            var request = new VerifyRequestDto(claims, new PipelineConfigDto
+            {
+                Method = _method, Lang = _lang, Providers = _providerChoices.Where(p => p.Selected).Select(p => p.Id).ToList(),
+            }, _docs?.FirstOrDefault(d => d.Id == _docId)?.FileName);
+            _status = await Client.StartAsync(request);
+            _record = await Verification.RecordStartAsync(pid, _docId, request, _status);
+            _items = [];
+            _selected = null;
+            _step = 4;
+            _poll?.Cancel();
+            _poll = new CancellationTokenSource();
+            _ = PollAsync(_status.JobId, _poll.Token);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task PollAsync(string jobId, CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(800));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                _status = await Client.GetStatusAsync(jobId, ct);
+                if (!_status.IsRunning)
+                {
+                    await FinishAsync(jobId, ct);
+                    return;
+                }
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { _error = ex.Message; await InvokeAsync(StateHasChanged); }
+    }
+
+    private async Task FinishAsync(string jobId, CancellationToken ct)
+    {
+        var all = new List<ItemResultDto>();
+        while (true)
+        {
+            var page = await Client.GetResultsAsync(jobId, all.Count, 500, ct);
+            all.AddRange(page.Items);
+            _status = page.Status;
+            if (page.Items.Count == 0 || all.Count >= page.Status.Done) { break; }
+        }
+        _items = all;
+        _step = 5;
+        if (_record is not null && _status is not null)
+        {
+            try { await Verification.RecordFinishAsync(_record, _status, _items, _claims, ct); }
+            catch (Exception ex) { _error = $"Hasil tidak tersimpan ke riwayat: {ex.Message}"; }
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task Cancel()
+    {
+        if (_status is null) { return; }
+        try { await Client.CancelAsync(_status.JobId); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task Export(string format)
+    {
+        if (_status is null) { return; }
+        try
+        {
+            var bytes = await Client.GetReportAsync(_status.JobId, format, _lang);
+            var dir = AppPaths.ExportsDirectory;
+            Directory.CreateDirectory(dir);
+            var name = $"citenalar-{DateTime.Now:yyyyMMdd-HHmmss}.{format}";
+            var path = Path.Combine(dir, name);
+            await File.WriteAllBytesAsync(path, bytes);
+            Snackbar.Add($"Disimpan: {path}", Severity.Success);
+            await Launcher.Default.OpenAsync(new OpenFileRequest(name, new ReadOnlyFile(path)));
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void Restart()
+    {
+        _step = 1; _parsed = null; _status = null; _items = []; _selected = null; _record = null;
+    }
+
+    private IEnumerable<ItemResultDto> Filtered() =>
+        _filter is null ? _items : _items.Where(i => (i.Result?.Decision.FinalStatus ?? "error") == _filter);
+
+    private double Progress()
+    {
+        if (_status is null) { return 0; }
+        var refPart = _status.ReferencesTotal == 0 ? 1.0 : (double)_status.ReferencesDone / _status.ReferencesTotal;
+        var supPart = _status.Total == 0 ? 1.0 : (double)_status.Done / _status.Total;
+        return Math.Round(100 * (0.3 * refPart + 0.7 * supPart));
+    }
+
+    private static string StateLabel(string s) => s switch
+    {
+        "completed" => "Selesai",
+        "cancelled" => "Dibatalkan (hasil parsial)",
+        "failed" => "Gagal",
+        _ => s,
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_poll is not null) { await _poll.CancelAsync(); _poll.Dispose(); }
+    }
+}
