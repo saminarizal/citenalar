@@ -33,7 +33,7 @@ class EvidenceChunk(BaseModel):
 class UserEvidence(BaseModel):
     text: str = Field(max_length=500_000)
     label: str | None = None
-    source_type: Literal["user_document", "fulltext"] = "user_document"
+    source_type: Literal["user_document", "fulltext", "abstract"] = "user_document"
 
 
 def windows(sentences: list[str], size: int = 3, stride: int = 2) -> list[str]:

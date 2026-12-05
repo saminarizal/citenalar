@@ -1,0 +1,304 @@
+"""CLI Lab: `python -m app.lab <perintah>` (docs/16 §5).
+
+Alur standar:
+  validate DATASET → snapshot DATASET → run --split val → tune → run --split test --thresholds TUNED → compare
+Kredensial provider dari environment (lihat app/cli.py). Model dari --models-dir (unduh via API/desktop).
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from app.cli import registry_from_env
+from app.decision_engine import DecisionThresholds
+from app.lab import (
+    Prediction,
+    TuneResult,
+    build_snapshot,
+    compute_metrics,
+    elapsed,
+    environment_info,
+    holm,
+    load_items,
+    load_snapshot,
+    mcnemar_exact,
+    now_id,
+    paired_bootstrap_diff,
+    run_items,
+    set_seed,
+    sha256_file,
+    tune,
+    validate_items,
+    write_jsonl,
+)
+from app.metadata_verification import MetadataVerifier
+from app.model_management import ModelManager
+from app.pipeline import PipelineConfig
+
+
+def _print(obj: Any) -> None:
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False, indent=2, default=str) + "\n")
+
+
+def cmd_validate(a: argparse.Namespace) -> int:
+    rep = validate_items(load_items(Path(a.dataset)))
+    _print(rep.model_dump())
+    return 1 if rep.errors else 0
+
+
+def cmd_snapshot(a: argparse.Namespace) -> int:
+    items = load_items(Path(a.dataset))
+    providers = a.providers.split(",") if a.providers else None
+
+    async def go() -> int:
+        reg = registry_from_env()
+        try:
+            rows = await build_snapshot(items, MetadataVerifier(reg), providers, a.concurrency)
+        finally:
+            await reg.aclose()
+        write_jsonl(Path(a.out), rows)
+        found = sum(r.metadata.existence == "found" for r in rows)
+        print(f"snapshot: {len(rows)} item, ditemukan {found}, ditulis ke {a.out}")
+        return 0
+
+    return asyncio.run(go())
+
+
+def _load_preds(path: Path) -> list[Prediction]:
+    return [
+        Prediction.model_validate_json(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()
+    ]
+
+
+def _apply_tuned(cfg: PipelineConfig, path: Path) -> PipelineConfig:
+    t = TuneResult.model_validate_json(path.read_text(encoding="utf-8"))
+    if t.method != cfg.method:
+        raise SystemExit(f"File ambang untuk {t.method}, bukan {cfg.method}.")
+    profile = f"tuned:{sha256_file(path)[:8]}"
+    th = cfg.thresholds.model_copy(
+        update={
+            **{k: v for k, v in t.best.items() if k.startswith("tau_")},
+            "profile": profile,
+            "provisional": False,
+        }
+    )
+    upd: dict[str, Any] = {"thresholds": th}
+    if "similarity_threshold" in t.best:
+        upd["similarity_threshold"] = t.best["similarity_threshold"]
+    return cfg.model_copy(update=upd)
+
+
+def cmd_run(a: argparse.Namespace) -> int:
+    dataset = Path(a.dataset)
+    items = load_items(dataset)
+    if a.split != "all":
+        items = [i for i in items if i.split == a.split]
+    if a.limit:
+        items = items[: a.limit]
+    if not items:
+        raise SystemExit("Tidak ada item untuk split ini.")
+    cfg = PipelineConfig(
+        method=a.method,
+        retrieval=a.retrieval,
+        top_k=a.top_k,
+        providers=a.providers.split(",") if a.providers else None,
+    )
+    if a.thresholds:
+        cfg = _apply_tuned(cfg, Path(a.thresholds))
+    elif a.split == "test" and a.method != "M1":
+        print(
+            "PERINGATAN: split test dijalankan dengan ambang provisional (belum di-tune pada val).",
+            file=sys.stderr,
+        )
+    snapshot = load_snapshot(Path(a.snapshot)) if a.snapshot else None
+    if a.metadata_source == "snapshot" and snapshot is None:
+        raise SystemExit("--snapshot wajib untuk metadata_source=snapshot.")
+    set_seed(a.seed)
+    models = ModelManager(Path(a.models_dir))
+    reg = registry_from_env()
+    corpus = None
+    if a.method == "M2":
+        # TF-IDF di-fit tanpa label pada teks publikasi semua item split yang dijalankan
+        corpus = [x for i in items for x in (i.reference_title, i.abstract, i.evidence_text) if x]
+        if snapshot:
+            corpus += [s.metadata.matched.abstract or "" for s in snapshot.values() if s.metadata.matched]
+
+    async def go() -> list[Prediction]:
+        try:
+            return await run_items(
+                items, cfg, MetadataVerifier(reg), models, snapshot, a.metadata_source, corpus
+            )
+        finally:
+            await reg.aclose()
+
+    t0 = time.perf_counter()
+    preds = asyncio.run(go())
+    out = Path(a.out_dir) / now_id(a.method)
+    out.mkdir(parents=True, exist_ok=True)
+    write_jsonl(out / "predictions.jsonl", preds)
+    gold, pred = [p.gold for p in preds], [p.pred for p in preds]
+    metrics: dict[str, Any] = {"all": compute_metrics(gold, pred, seed=a.seed).model_dump()}
+    for origin in sorted({p.error_origin for p in preds}):
+        sub = [p for p in preds if p.error_origin == origin]
+        metrics[origin] = compute_metrics(
+            [p.gold for p in sub], [p.pred for p in sub], seed=a.seed
+        ).model_dump()
+    (out / "metrics.json").write_text(json.dumps(metrics, indent=2, ensure_ascii=False), encoding="utf-8")
+    model_tags = {}
+    if a.method in ("M3", "M6", "M7"):
+        from app.model_management import DEFAULTS
+
+        model_tags = {"embedding": models.tag(DEFAULTS["embedding"])}
+        if a.method != "M3":
+            model_tags["nli"] = models.tag(DEFAULTS["nli"])
+    config = {
+        "run_id": out.name,
+        "method": a.method,
+        "split": a.split,
+        "n_items": len(items),
+        "metadata_source": a.metadata_source,
+        "pipeline_config": cfg.model_dump(),
+        "dataset": {"path": str(dataset), "sha256": sha256_file(dataset)},
+        "snapshot": {
+            "path": a.snapshot,
+            "sha256": sha256_file(Path(a.snapshot)) if a.snapshot else None,
+            "dates": sorted({s.snapshot_at[:10] for s in snapshot.values()}) if snapshot else None,
+        },
+        "thresholds_file": a.thresholds,
+        "seed": a.seed,
+        "models": model_tags,
+        "environment": environment_info(models),
+        "duration_s": elapsed(t0),
+        "mean_item_ms": round(sum(p.timings_ms.get("total", 0) for p in preds) / len(preds), 1),
+    }
+    (out / "config.json").write_text(
+        json.dumps(config, indent=2, ensure_ascii=False, default=str), encoding="utf-8"
+    )
+    m = metrics["all"]
+    print(
+        f"{out}: n={m['n']} macro-F1={m['macro_f1']} CI95={m['macro_f1_ci95']} "
+        f"akurasi={m['accuracy']} abstain={m['abstention_rate']}"
+    )
+    return 0
+
+
+def cmd_tune(a: argparse.Namespace) -> int:
+    run_dir = Path(a.run)
+    cfg = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
+    res = tune(
+        _load_preds(run_dir / "predictions.jsonl"),
+        cfg["method"],
+        DecisionThresholds(**cfg["pipeline_config"]["thresholds"]),
+    )
+    res.dataset_sha256 = cfg["dataset"]["sha256"]
+    Path(a.out).write_text(res.model_dump_json(indent=2), encoding="utf-8")
+    print(
+        f"ambang terbaik {res.best} → macro-F1 val {res.best_score} "
+        f"(grid {res.grid_size}); ditulis ke {a.out}"
+    )
+    return 0
+
+
+def cmd_metrics(a: argparse.Namespace) -> int:
+    preds = _load_preds(Path(a.predictions))
+    _print(compute_metrics([p.gold for p in preds], [p.pred for p in preds]).model_dump())
+    return 0
+
+
+def cmd_compare(a: argparse.Namespace) -> int:
+    base = _load_preds(Path(a.baseline) / "predictions.jsonl")
+    base_by = {p.citation_id: p for p in base}
+    rows = {}
+    pvals = {}
+    for other in a.others:
+        o = {p.citation_id: p for p in _load_preds(Path(other) / "predictions.jsonl")}
+        ids = sorted(set(base_by) & set(o))
+        if len(ids) != len(base_by):
+            print(f"PERINGATAN: {other} hanya berbagi {len(ids)} item dengan baseline.", file=sys.stderr)
+        gold = [base_by[i].gold for i in ids]
+        pa, pb = [base_by[i].pred for i in ids], [o[i].pred for i in ids]
+        b01, b10, p = mcnemar_exact(
+            [x == g for x, g in zip(pa, gold, strict=True)], [x == g for x, g in zip(pb, gold, strict=True)]
+        )
+        diff, ci = paired_bootstrap_diff(gold, pa, pb)
+        rows[other] = {
+            "n": len(ids),
+            "macro_f1_diff": diff,
+            "diff_ci95": ci,
+            "mcnemar_b01": b01,
+            "mcnemar_b10": b10,
+            "p": round(p, 6),
+        }
+        pvals[other] = p
+    for k, v in holm(pvals).items():
+        rows[k]["p_holm"] = v
+    _print({"baseline": a.baseline, "comparisons": rows})
+    return 0
+
+
+def cmd_import_scifact(a: argparse.Namespace) -> int:
+    from app.lab.scifact import convert
+
+    items = convert(Path(a.data_dir))
+    write_jsonl(Path(a.out), items)
+    rep = validate_items(items)
+    print(f"{len(items)} item ditulis ke {a.out}; per split: {rep.by_split}")
+    for w in rep.warnings:
+        print(f"  ! {w}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m app.lab")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    v = sub.add_parser("validate")
+    v.add_argument("dataset")
+    v.set_defaults(fn=cmd_validate)
+    s = sub.add_parser("snapshot")
+    s.add_argument("dataset")
+    s.add_argument("--out", required=True)
+    s.add_argument("--providers")
+    s.add_argument("--concurrency", type=int, default=4)
+    s.set_defaults(fn=cmd_snapshot)
+    r = sub.add_parser("run")
+    r.add_argument("--dataset", required=True)
+    r.add_argument("--method", required=True, choices=["M1", "M2", "M3", "M6", "M7"])
+    r.add_argument("--split", default="val", choices=["train", "val", "test", "all"])
+    r.add_argument("--metadata-source", default="snapshot", choices=["snapshot", "provided"])
+    r.add_argument("--snapshot")
+    r.add_argument("--thresholds")
+    r.add_argument("--retrieval", default="hybrid", choices=["hybrid", "bm25", "dense"])
+    r.add_argument("--top-k", type=int, default=5)
+    r.add_argument("--providers")
+    r.add_argument("--seed", type=int, default=13)
+    r.add_argument("--limit", type=int, default=0)
+    r.add_argument("--models-dir", default="engine-data")
+    r.add_argument("--out-dir", default="runs")
+    r.set_defaults(fn=cmd_run)
+    t = sub.add_parser("tune")
+    t.add_argument("run")
+    t.add_argument("--out", required=True)
+    t.set_defaults(fn=cmd_tune)
+    m = sub.add_parser("metrics")
+    m.add_argument("predictions")
+    m.set_defaults(fn=cmd_metrics)
+    c = sub.add_parser("compare")
+    c.add_argument("baseline")
+    c.add_argument("others", nargs="+")
+    c.set_defaults(fn=cmd_compare)
+    i = sub.add_parser("import-scifact")
+    i.add_argument("data_dir")
+    i.add_argument("--out", required=True)
+    i.set_defaults(fn=cmd_import_scifact)
+    a = ap.parse_args(argv)
+    return int(a.fn(a))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

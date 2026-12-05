@@ -108,7 +108,8 @@ class CandidateBrief(BaseModel):
 class MetadataVerification(BaseModel):
     existence: Literal["found", "not_found", "unknown"]
     coverage: Literal["full", "partial", "none"]
-    match_method: Literal["doi", "title", "raw"] | None = None
+    # "provided": metadata dari dataset Lab (mode support-only), bukan hasil lookup — selalu dilabeli
+    match_method: Literal["doi", "title", "raw", "provided"] | None = None
     match_score: float | None = None
     matched: UnifiedRecord | None = None
     doi_resolves_to: UnifiedRecord | None = None  # bila I2: karya pemilik DOI yang dikutip

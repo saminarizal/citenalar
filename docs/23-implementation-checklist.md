@@ -42,7 +42,10 @@
 - [ ] Uji interaktif halaman Pencarian & Riwayat di T470/Mac
 
 ## Phase 4 — Core AI Engine
-- [ ] Parsing & extraction · Metadata verification · Semantic · Hybrid retrieval · NLI · Decision engine · Template explanation · Lab runner
+- [x] Parsing & extraction · Metadata verification · Semantic · Hybrid retrieval · NLI · Decision engine · Template explanation · Lab runner (2026-12-05)
+- [x] Model asli lulus di Windows & macOS CI (revision dipin) · vertical slice M-A lulus live
+- [ ] Gate "M1/M2/M3/M6/M7 pada dev set": runner siap; dev set DS-SUPPORT belum ada (D8/riset). Pembanding eksternal: workflow `lab-scifact` (manual)
+- [ ] Full-text OA · job verifikasi dokumen · kalibrasi · M4/M5 · RAG explanation
 
 ## Phase 5 — Desktop
 - [ ] Layout & tema · Dashboard · Search UI · Workspace · Verification UI · Evidence Explorer · Reports · Settings · Model mgmt · i18n · a11y audit

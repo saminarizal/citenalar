@@ -30,6 +30,14 @@
 | `reporting/` | PDF (mis. WeasyPrint/ReportLab ❓lisensi), CSV, JSON | |
 | `lab/` | Dataset registry, runner M1–M7, metrik | |
 
+### Status implementasi (Phase 4, 2026-12-05)
+| Modul | Status |
+|---|---|
+| `document_processing`, `citation_extraction`, `metadata_verification`, `decision_engine`, `explainability` | ✅ 4a |
+| `model_management`, `semantic_verification`, `evidence_retrieval`, `hybrid_retrieval` (BM25 + ExactVectorIndex + RRF, tanpa FAISS — ADR-0011), `nli`, `pipeline` (M1/M2/M3/M6/M7) | ✅ 4b |
+| `lab` (validate/snapshot/run/tune/metrics/compare, adaptor SciFact) — panduan di docs/24 | ✅ 4c |
+| Full-text OA (PMC OA, `openAccessPdf`), reranker cross-encoder, `rag` (penjelasan generatif), job verifikasi dokumen, kalibrasi (CN-048), M4/M5 | ⏳ belum |
+
 ## 2. Provider Interface
 
 ```python

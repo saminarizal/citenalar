@@ -31,6 +31,10 @@
 | R25 | Biaya kuota OpenAlex: pencarian `search` $1/1.000 panggilan vs $0,10 untuk list+filter; kredit gratis $1/hari per key | Operasional | 3 | 2 | 6 | Cache 7 hari; paging cursor; tampilkan sisa kuota di Test Connection | Dev |
 | R26 | Filter OpenAlex `title.search` dinyatakan deprecated (masih berfungsi) | Teknis | 3 | 2 | 6 | Live test mingguan; ganti ke parameter pencarian per-field saat dihapus | Dev |
 | R27 | Filter pasca-ambil (NOT/ISSN/nama jurnal di Crossref/S2/OpenAlex) mengurangi jumlah hasil di bawah batas per sumber dan hanya memeriksa judul/abstrak | Riset | 4 | 2 | 8 | Selalu ditampilkan sebagai peringatan + jumlah yang dibuang; gunakan sumber dengan boolean penuh (PubMed/Scopus) untuk query ketat | Dev |
+| R28 | Model NLI & embedding default berbahasa Inggris → klaim berbahasa Indonesia (N4) tidak didukung secara andal | Riset | 4 | 4 | **16** | Ukur di DS-ID; evaluasi model multibahasa sebelum klaim N4; UI memberi peringatan bahasa | Dev/Peneliti |
+| R29 | Evidence MVP hanya abstrak (+ dokumen pengguna): banyak klaim tak bisa dinilai → abstain tinggi | Riset | 5 | 3 | 15 | Full-text OA legal (PMC OA, openAccessPdf) Phase berikut; laporkan coverage/abstain | Dev |
+| R30 | Heuristik ekstraksi (D11) gagal pada format daftar pustaka tak lazim / PDF dua kolom | Teknis | 4 | 3 | 12 | Ukur akurasi ekstraksi di Lab; UI tinjau & edit mapping (CN-033) | Dev |
+| R31 | Lisensi data SciFact (dicatat CC BY-NC 2.0) membatasi penggunaan komersial | Legal | 2 | 2 | 4 | Hanya untuk evaluasi riset; data tidak didistribusikan di repo | Peneliti |
 
 ## Top-5 untuk ditangani sebelum Phase 1
 1. R02 Novelty → SLR cepat (2–3 minggu) paralel Phase 1.

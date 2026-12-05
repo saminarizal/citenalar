@@ -95,7 +95,7 @@ Item hasil:
 | Method | Path | Deskripsi |
 |---|---|---|
 | POST | `/v1/verify` | Job verifikasi dokumen/daftar referensi |
-| POST | `/v1/verify/citation` | Verifikasi tunggal sinkron (klaim + referensi) untuk UI interaktif |
+| POST | `/v1/verify/citation` | Verifikasi tunggal sinkron (klaim + referensi) untuk UI interaktif. **Phase 4b:** body `{claim, context?, reference, evidence_texts?[{text, label?, source_type}], config{method M1/M2/M3/M6/M7, providers?, top_k, retrieval, thresholds, similarity_threshold?, lang}}` → `metadata`, `evidence[]` (skor bm25/dense/rrf + asal), `support`, `nli` (per potongan + agregat), `decision`, `explanation`, `models` (`repo@commit`), `timings_ms`. Model belum terpasang → 409 `MODEL_NOT_INSTALLED`. |
 | GET | `/v1/verify/{job_id}/results` | Hasil per sitasi |
 
 Request `POST /v1/verify`:
@@ -141,6 +141,9 @@ Hasil per sitasi (selaras `verification_results`):
 ### Models
 | Method | Path | Deskripsi |
 |---|---|---|
+| GET | `/v1/models` | `ml_available` + registry (repo, lisensi, revision dipin, ukuran) + status terpasang/mengunduh/error |
+| POST | `/v1/models/{id}/download` | 202; unduh di latar belakang dari Hugging Face pada revision yang dipin; manifest mencatat commit + sha256 per file |
+| POST | `/v1/models/{id}/verify` | Bandingkan sha256 file terpasang dengan manifest |
 | GET | `/v1/models` | Registry + status instalasi + kompatibilitas |
 | POST | `/v1/models/{id}/install` | Job unduh (progress SSE), verifikasi SHA-256 |
 | DELETE | `/v1/models/{id}` | Hapus |
