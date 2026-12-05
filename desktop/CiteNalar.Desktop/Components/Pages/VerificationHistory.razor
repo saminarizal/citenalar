@@ -79,6 +79,7 @@ else
                             <span class="cn-job__meta cn-num">
                                 @j.StartedAt.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture) · @j.Method ·
                                 @DashboardService.JobStateLabel(j.Status) · @j.Done/@j.Total sitasi
+                                @if (j.Error is { } jerr) { <span class="cn-job__err">@jerr</span> }
                             </span>
                             <span class="cn-job__dist">
                                 @if (counts.Count > 0)

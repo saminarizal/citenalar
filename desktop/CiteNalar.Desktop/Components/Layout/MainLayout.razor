@@ -2,6 +2,7 @@
 @implements IAsyncDisposable
 @inject UiPreferences Prefs
 @inject EngineMonitor Monitor
+@inject VerificationJobTracker Jobs
 @inject IJSRuntime JS
 
 <MudThemeProvider @ref="_themeProvider" Theme="@CiteNalarTheme.Theme" IsDarkMode="@_dark" />
@@ -44,6 +45,7 @@
         _dark = _mode == UiPreferences.ThemeMode.Dark;
         Prefs.Changed += OnPrefsChanged;
         Monitor.StartMonitoring();
+        _ = Jobs.MarkOrphansOnceAsync();
     }
 
     private void OnPrefsChanged() => _ = InvokeAsync(() =>

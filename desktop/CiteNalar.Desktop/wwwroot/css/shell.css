@@ -222,3 +222,6 @@ kbd {
 @media (max-width: 900px) {
   .cn-pill span:not(.cn-dot) { display: none; }
 }
+.cn-statusbar__job { color: var(--cn-primary); font-weight: 600; text-decoration: none; overflow: hidden; text-overflow: ellipsis; }
+.cn-statusbar__job:hover { text-decoration: underline; }
+.cn-statusbar__job .cn-dot { animation: cn-pulse 1.2s ease-in-out infinite; }

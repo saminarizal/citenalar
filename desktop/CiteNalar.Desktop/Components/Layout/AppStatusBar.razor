@@ -1,6 +1,7 @@
 @* AppStatusBar (docs/27 §5): status engine, workspace, dan versi aplikasi. Hanya data nyata. *@
 @implements IDisposable
 @inject EngineMonitor Monitor
+@inject VerificationJobTracker Jobs
 
 <footer class="cn-statusbar" role="status" aria-live="polite" aria-label="Status aplikasi">
     <span class="cn-statusbar__item cn-statusbar__engine cn-statusbar__engine--@Tone">
@@ -14,6 +15,14 @@
     @if (Monitor.LastCheckedAt is { } at)
     {
         <span class="cn-statusbar__item cn-num">Diperiksa @at.ToString("HH:mm:ss", System.Globalization.CultureInfo.CurrentCulture)</span>
+    }
+    @if (Jobs.Current is { Finished: false } job)
+    {
+        <a class="cn-statusbar__item cn-statusbar__job" href="verify" title="Buka halaman Verifikasi">
+            <span class="cn-dot" aria-hidden="true"></span>
+            Verifikasi berjalan@(job.DocumentName is null ? "" : $" · {job.DocumentName}") ·
+            <span class="cn-num">@(job.Status?.Phase == "metadata" ? $"referensi {job.Status.ReferencesDone}/{job.Status.ReferencesTotal}" : $"{job.Status?.Done}/{job.Status?.Total} sitasi") · @job.Progress.ToString("0", System.Globalization.CultureInfo.CurrentCulture)%</span>
+        </a>
     }
     <span class="cn-statusbar__spacer"></span>
     <span class="cn-statusbar__item">Data tersimpan lokal</span>
@@ -49,9 +58,17 @@
         _ => "berhenti",
     };
 
-    protected override void OnInitialized() => Monitor.Changed += OnChanged;
+    protected override void OnInitialized()
+    {
+        Monitor.Changed += OnChanged;
+        Jobs.Changed += OnChanged;
+    }
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);
 
-    public void Dispose() => Monitor.Changed -= OnChanged;
+    public void Dispose()
+    {
+        Monitor.Changed -= OnChanged;
+        Jobs.Changed -= OnChanged;
+    }
 }

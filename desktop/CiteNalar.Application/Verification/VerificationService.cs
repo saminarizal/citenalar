@@ -113,6 +113,30 @@ public sealed class VerificationService(IWorkspaceStore store, TimeProvider? clo
         await store.UpdateJobAsync(job, ct).ConfigureAwait(false);
     }
 
+    /// <summary>Tutup job yang terhenti di tengah jalan (engine berhenti, job hilang) sebagai gagal dengan alasan.</summary>
+    public async Task RecordInterruptedAsync(VerificationJobRecord job, string reason, int? done = null, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        job.Finish("failed", done ?? job.Done, job.CountsJson, job.ModelsJson, _clock.GetUtcNow(), reason);
+        await store.UpdateJobAsync(job, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Saat aplikasi dimulai belum ada job yang dipantau, sehingga job app.db yang masih "berjalan" berasal dari sesi
+    /// sebelumnya yang tertutup; job engine-nya sudah hilang bersama proses engine. Ditandai gagal agar tidak menggantung.
+    /// </summary>
+    /// <param name="startedBefore">Hanya job yang dimulai sebelum waktu ini (awal sesi), agar job baru tidak ikut tertutup.</param>
+    public async Task<int> MarkOrphanedJobsAsync(string reason, DateTimeOffset startedBefore, CancellationToken ct = default)
+    {
+        var open = (await store.ListAllJobsAsync(ct).ConfigureAwait(false))
+            .Where(j => j.FinishedAt is null && j.StartedAt < startedBefore).ToList();
+        foreach (var job in open)
+        {
+            await RecordInterruptedAsync(job, reason, null, ct).ConfigureAwait(false);
+        }
+        return open.Count;
+    }
+
     public static ItemResultDto? ParseResult(VerificationResultRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);

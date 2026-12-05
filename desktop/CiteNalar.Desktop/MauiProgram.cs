@@ -55,6 +55,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<UiPreferences>();
         builder.Services.AddSingleton<NotificationCenter>();
         builder.Services.AddSingleton<EngineMonitor>();
+        builder.Services.AddSingleton<VerificationJobTracker>();
 
         return builder.Build();
     }

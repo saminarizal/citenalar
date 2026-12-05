@@ -423,3 +423,4 @@ a.cn-timeline__title:hover { text-decoration: underline; }
 .cn-about__facts { width: 100%; margin-top: 8px; }
 .cn-about__facts > div { grid-template-columns: 140px minmax(0, 1fr); }
 .cn-checktable .cn-right, .cn-checktable thead th { white-space: nowrap; overflow-wrap: normal; }
+.cn-job__err { display: block; color: var(--cn-st-contradictory); overflow-wrap: anywhere; }

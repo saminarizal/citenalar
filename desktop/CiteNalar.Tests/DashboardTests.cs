@@ -112,6 +112,30 @@ public sealed class DashboardTests : IDisposable
     }
 
     [Fact]
+    public async Task Orphaned_running_jobs_from_previous_session_are_closed_as_failed()
+    {
+        var p = new ResearchProject("Tesis", T0);
+        await _store.AddProjectAsync(p);
+        var old = new VerificationJobRecord(p.Id, null, "e1", "0.1", "M7", "{}", 10, T0);
+        await _store.AddJobAsync(old);
+        var current = new VerificationJobRecord(p.Id, null, "e2", "0.1", "M7", "{}", 10, T0.AddHours(2));
+        await _store.AddJobAsync(current);
+        await FinishedJob(p, null, T0.AddMinutes(5), "supported");
+
+        var svc = new CiteNalar.Application.Verification.VerificationService(_store);
+        var n = await svc.MarkOrphanedJobsAsync("Terputus", startedBefore: T0.AddHours(1));
+
+        Assert.Equal(1, n);
+        var jobs = await _store.ListAllJobsAsync();
+        var closed = jobs.Single(j => j.Id == old.Id);
+        Assert.Equal("failed", closed.Status);
+        Assert.Equal("Terputus", closed.Error);
+        Assert.NotNull(closed.FinishedAt);
+        Assert.Null(jobs.Single(j => j.Id == current.Id).FinishedAt); // job sesi ini tidak disentuh
+        Assert.Equal(1, (await _dashboard.GetAsync()).RunningJobs);
+    }
+
+    [Fact]
     public async Task Archived_projects_are_not_listed_as_recent()
     {
         var p = new ResearchProject("Lama", T0);

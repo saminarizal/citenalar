@@ -7,7 +7,7 @@
 @inject IProviderClient Providers
 @inject NavigationManager Nav
 @inject ISnackbar Snackbar
-@inject NotificationCenter Notifications
+@inject VerificationJobTracker Tracker
 
 <PageTitle>Verifikasi sitasi — CiteNalar</PageTitle>
 
@@ -172,7 +172,7 @@ else if (_step == 3)
         </p>
         <div class="d-flex gap-2 mt-3">
             <MudButton Variant="Variant.Text" OnClick="@(() => _step = 2)">Kembali</MudButton>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.PlayArrow" Disabled="@(_busy || !_providerChoices.Any(p => p.Selected))" OnClick="Start">Jalankan verifikasi</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.PlayArrow" Disabled="@(_busy || Tracker.IsRunning || !_providerChoices.Any(p => p.Selected))" OnClick="Start">Jalankan verifikasi</MudButton>
         </div>
     </Panel>
 }
@@ -184,6 +184,12 @@ else if (_step == 4 && _status is not null)
         </p>
         <MudProgressLinear Color="Color.Primary" Value="@Progress()" Rounded="true" Size="Size.Medium" Class="my-2" aria-label="Progres verifikasi" />
         <p class="cn-hint">Metode @_status.Method · @string.Join(", ", _status.Models.Select(kv => $"{kv.Key}={kv.Value}"))</p>
+        <p class="cn-privacy-note mt-3">
+            <MudIcon Icon="@Icons.Material.Rounded.Info" Size="Size.Small" aria-hidden="true" />
+            Verifikasi berjalan di latar belakang. Anda boleh membuka menu lain: progres terlihat di status bar bawah, hasil
+            otomatis tersimpan ke Riwayat verifikasi, dan notifikasi muncul saat selesai atau gagal.
+            Jangan menutup aplikasi atau menghentikan AI Engine sampai selesai.
+        </p>
         <MudButton Class="mt-3" Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Rounded.Stop" OnClick="Cancel">Batalkan</MudButton>
     </Panel>
 }
@@ -193,7 +199,18 @@ else if (_step == 5 && _status is not null)
         <span class="cn-resultbar__state">@StateLabel(_status.State) · <span class="cn-num">@_status.Done/@_status.Total</span> sitasi</span>
         @if (_status.Error is { } jerr) { <MudAlert Severity="Severity.Error" Dense="true">@jerr</MudAlert> }
     </div>
-    <VerificationWorkspace Entries="@_entries" PaneKey="verify" />
+    @if (_entries.Count == 0)
+    {
+        <Panel Class="cn-narrow">
+            <EmptyState Icon="@Icons.Material.Rounded.ErrorOutline" Title="Tidak ada hasil" Text="@(_error ?? "Job berakhir sebelum ada sitasi yang selesai diperiksa.")">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Restart">Verifikasi lagi</MudButton>
+            </EmptyState>
+        </Panel>
+    }
+    else
+    {
+        <VerificationWorkspace Entries="@_entries" PaneKey="verify" />
+    }
 }
 </div>
 
@@ -242,10 +259,11 @@ else if (_step == 5 && _status is not null)
     private List<CitationEntry> _entries = [];
     private string? _error;
     private bool _busy;
-    private CancellationTokenSource? _poll;
 
     protected override async Task OnInitializedAsync()
     {
+        Tracker.Changed += OnTrackerChanged;
+        SyncFromTracker(); // job yang berjalan/selesai saat halaman ditinggalkan tetap terlihat
         if (await Workspace.EnsureActiveProjectAsync() is not { } pid) { return; }
         try
         {
@@ -326,77 +344,48 @@ else if (_step == 5 && _status is not null)
             var refs = _refs.ToDictionary(r => r.Id, r => r.ToDto());
             var claims = VerificationService.BuildClaims(_rows, refs);
             if (claims.Count == 0) { _error = "Tidak ada sitasi yang disertakan."; return; }
-            _claims = claims.ToDictionary(c => c.CitationId);
+            var docName = _docs?.FirstOrDefault(d => d.Id == _docId)?.FileName;
             var request = new VerifyRequestDto(claims, new PipelineConfigDto
             {
                 Method = _method, Lang = _lang, Providers = _providerChoices.Where(p => p.Selected).Select(p => p.Id).ToList(),
-            }, _docs?.FirstOrDefault(d => d.Id == _docId)?.FileName);
-            _status = await Client.StartAsync(request);
-            _record = await Verification.RecordStartAsync(pid, _docId, request, _status);
-            _items = [];
-            _step = 4;
-            _poll?.Cancel();
-            _poll = new CancellationTokenSource();
-            _ = PollAsync(_status.JobId, _poll.Token);
+            }, docName);
+            await Tracker.StartAsync(pid, _docId, docName, request, claims.ToDictionary(c => c.CitationId), _lang);
+            SyncFromTracker();
         }
         catch (Exception ex) { _error = ex.Message; }
         finally { _busy = false; }
     }
 
-    private async Task PollAsync(string jobId, CancellationToken ct)
+    /// <summary>Salin keadaan job dari pelacak latar belakang ke halaman.</summary>
+    private void SyncFromTracker()
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(800));
-        try
-        {
-            while (await timer.WaitForNextTickAsync(ct))
-            {
-                _status = await Client.GetStatusAsync(jobId, ct);
-                if (!_status.IsRunning)
-                {
-                    await FinishAsync(jobId, ct);
-                    return;
-                }
-                await InvokeAsync(StateHasChanged);
-            }
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { _error = ex.Message; await InvokeAsync(StateHasChanged); }
-    }
-
-    private async Task FinishAsync(string jobId, CancellationToken ct)
-    {
-        var all = new List<ItemResultDto>();
-        while (true)
-        {
-            var page = await Client.GetResultsAsync(jobId, all.Count, 500, ct);
-            all.AddRange(page.Items);
-            _status = page.Status;
-            if (page.Items.Count == 0 || all.Count >= page.Status.Done) { break; }
-        }
-        _items = all;
-        _entries = all.Select(it => new CitationEntry(
+        if (Tracker.Current is not { } job) { return; }
+        _record = job.Record;
+        _status = job.Status;
+        _claims = job.Claims.ToDictionary(kv => kv.Key, kv => kv.Value);
+        _lang = job.Lang;
+        if (!job.Finished) { _step = 4; return; }
+        if (_step == 5 && _items.Count == job.Items.Count && _entries.Count > 0) { return; }
+        _items = job.Items.ToList();
+        _entries = _items.Select(it => new CitationEntry(
             it.CitationId, it.Marker,
             _claims.TryGetValue(it.CitationId, out var c) ? c.Claim : it.Result?.Claim,
             _claims.TryGetValue(it.CitationId, out var c2) ? c2.Reference.Title ?? c2.Reference.Raw : it.ReferenceId,
             it.Result?.Decision.FinalStatus ?? "error",
             () => it)).ToList();
+        _error = job.FailReason ?? job.SaveError;
         _step = 5;
-        var docName = _docs?.FirstOrDefault(d => d.Id == _docId)?.FileName;
-        Notifications.Add($"Verifikasi {StateLabel(_status?.State ?? "").ToLowerInvariant()}: {_status?.Done}/{_status?.Total} sitasi", docName,
-            _record is null ? "verify/history" : $"verify/history?job={_record.Id}",
-            _status?.State == "completed" ? NotificationKind.Success : NotificationKind.Warning);
-        if (_record is not null && _status is not null)
-        {
-            try { await Verification.RecordFinishAsync(_record, _status, _items, _claims, ct); }
-            catch (Exception ex) { _error = $"Hasil tidak tersimpan ke riwayat: {ex.Message}"; }
-        }
-        await InvokeAsync(StateHasChanged);
     }
+
+    private void OnTrackerChanged() => _ = InvokeAsync(() =>
+    {
+        SyncFromTracker();
+        StateHasChanged();
+    });
 
     private async Task Cancel()
     {
-        if (_status is null) { return; }
-        try { await Client.CancelAsync(_status.JobId); }
+        try { await Tracker.CancelAsync(); }
         catch (Exception ex) { _error = ex.Message; }
     }
 
@@ -419,16 +408,11 @@ else if (_step == 5 && _status is not null)
 
     private void Restart()
     {
-        _step = 1; _parsed = null; _status = null; _items = []; _entries = []; _record = null;
+        Tracker.Dismiss();
+        _step = 1; _parsed = null; _status = null; _items = []; _entries = []; _record = null; _error = null;
     }
 
-    private double Progress()
-    {
-        if (_status is null) { return 0; }
-        var refPart = _status.ReferencesTotal == 0 ? 1.0 : (double)_status.ReferencesDone / _status.ReferencesTotal;
-        var supPart = _status.Total == 0 ? 1.0 : (double)_status.Done / _status.Total;
-        return Math.Round(100 * (0.3 * refPart + 0.7 * supPart));
-    }
+    private double Progress() => Tracker.Current?.Progress ?? 0;
 
     private static string StateLabel(string s) => s switch
     {
@@ -438,8 +422,9 @@ else if (_step == 5 && _status is not null)
         _ => s,
     };
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (_poll is not null) { await _poll.CancelAsync(); _poll.Dispose(); }
+        Tracker.Changed -= OnTrackerChanged; // job tetap berjalan; hanya halaman yang berhenti mendengarkan
+        return ValueTask.CompletedTask;
     }
 }
