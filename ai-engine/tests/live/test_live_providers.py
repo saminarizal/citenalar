@@ -104,31 +104,32 @@ async def test_pubmed_live() -> None:
 async def test_semantic_scholar_live() -> None:
     p = await _make(SemanticScholarProvider, "S2_API_KEY")
     try:
-        try:
-            conn = await p.test_connection()
-        except ProviderError as err:
-            if err.status is ProviderStatus.RATE_LIMITED and not env("S2_API_KEY"):
-                pytest.skip(
-                    "Pool anonim Semantic Scholar sedang di-throttle (429) — tidak diuji (BUKAN lulus)"
-                )
-            raise
-        assert conn.status is ProviderStatus.CONNECTED
-        # DOI diambil dari hasil pencarian S2 sendiri: cakupan lookup DOI S2 tidak sama dengan
-        # Crossref (10.1038/nature14539 → 404 di S2). 404 berarti "tidak ditemukan di S2", bukan palsu.
-        res = await p.search(
-            SearchQuery(keywords="citation hallucination large language models", max_results=20)
-        )
-        assert res.items
-        sample = next((x for x in res.items if x.identifiers.doi), None)
-        assert sample is not None, "tidak ada hasil S2 ber-DOI pada 20 teratas"
-        doi = sample.identifiers.doi
-        assert doi is not None
-        found = await p.get_by_doi([doi, MISSING_DOI])
-        hit = found[doi]
-        assert hit is not None and hit.title == sample.title
-        assert found[MISSING_DOI] is None
+        await _s2_checks(p)
+    except ProviderError as err:
+        # Tanpa key, S2 memakai pool anonim bersama yang bisa 429 di panggilan mana pun.
+        # Itu bukan kegagalan CiteNalar, tapi juga bukan bukti lulus. Dengan key, 429 = gagal.
+        if err.status is ProviderStatus.RATE_LIMITED and not env("S2_API_KEY"):
+            pytest.skip("Pool anonim Semantic Scholar sedang di-throttle (429) — tidak diuji (BUKAN lulus)")
+        raise
     finally:
         await p.aclose()
+
+
+async def _s2_checks(p: HttpProvider) -> None:
+    conn = await p.test_connection()
+    assert conn.status is ProviderStatus.CONNECTED
+    # DOI diambil dari hasil pencarian S2 sendiri: cakupan lookup DOI S2 tidak sama dengan
+    # Crossref (10.1038/nature14539 → 404 di S2). 404 berarti "tidak ditemukan di S2", bukan palsu.
+    res = await p.search(SearchQuery(keywords="citation hallucination large language models", max_results=20))
+    assert res.items
+    sample = next((x for x in res.items if x.identifiers.doi), None)
+    assert sample is not None, "tidak ada hasil S2 ber-DOI pada 20 teratas"
+    doi = sample.identifiers.doi
+    assert doi is not None
+    found = await p.get_by_doi([doi, MISSING_DOI])
+    hit = found[doi]
+    assert hit is not None and hit.title == sample.title
+    assert found[MISSING_DOI] is None
 
 
 async def test_scopus_live() -> None:
