@@ -363,3 +363,18 @@ Yang diimplementasikan untuk alur verifikasi Desktop berbeda dari DDL target di 
 | `hallucination_findings`, `verification_reports` | Belum dibuat | Temuan ada di `result_json.result.decision.findings`; laporan dibuat ulang dari engine saat ekspor. |
 
 Kolom terpisah dan tabel normalisasi akan ditambah bila Phase 6 membutuhkan query lintas hasil (mis. analisis galat per temuan).
+
+### Migrasi v4 — `library_items` (pustaka referensi, redesign UI gelombang 2)
+
+Target §3 memecah publikasi ke `publication_metadata`, `publication_identifiers`, `publication_sources`, `authors`, dan `publication_authors` (cache lintas proyek). Yang dibuat adalah satu tabel `library_items` per proyek:
+
+| Kolom | Isi |
+|---|---|
+| `doi` | DOI ternormalisasi (huruf kecil, tanpa `https://doi.org/`); indeks unik `(project_id, doi)` bila tidak null |
+| `authors_json`, `identifiers_json`, `sources_json`, `tags_json` | Larik/objek JSON |
+| `citation_counts_json` | `[{provider, count, retrieved_at}]`, **satu entri per sumber**; tidak pernah dijumlahkan |
+| `record_json` | Rekaman sumber pertama yang menambahkan publikasi (PublicationDto atau UnifiedRecord), untuk audit |
+| `origin` | `search`, `import`, atau `author` |
+| `collection`, `note` | Organisasi oleh pengguna |
+
+Dedup saat menambah: DOI sama, atau (tanpa DOI) judul ternormalisasi sama dan tahun sama/kosong. Rekaman yang sudah ada digabung: sumber disatukan, jumlah sitasi per sumber diganti nilai yang lebih baru dari sumber yang sama, field kosong diisi; koleksi, tag, dan catatan pengguna tidak diubah. Alasan tabel tunggal: pustaka adalah pilihan pengguna per proyek (bukan cache), skala ribuan baris, dan seluruh analitik bibliometrik dihitung di memori. Normalisasi `authors` ditunda sampai disambiguasi penulis lintas proyek dibutuhkan.

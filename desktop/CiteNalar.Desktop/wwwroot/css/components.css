@@ -473,3 +473,35 @@ a.cn-timeline__title:hover { text-decoration: underline; }
 .cn-filerow { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 4px; border: 0; border-radius: 6px; background: transparent; color: var(--cn-text); font: inherit; font-size: .75rem; text-align: left; cursor: pointer; }
 .cn-filerow:hover { background: var(--cn-elevated); }
 .cn-filerow span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Wave 2: pustaka, bibliometrik, profil penulis ---------- */
+.cn-collection { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; margin: 1px 0;
+  border: 0; border-radius: 6px; background: transparent; color: var(--cn-text); font: inherit; font-size: .8125rem; text-align: left; cursor: pointer; }
+.cn-collection:hover { background: var(--cn-elevated); }
+.cn-collection.is-on { background: var(--cn-primary-soft); color: var(--cn-primary-strong); font-weight: 600; }
+.cn-collection:focus-visible { outline: 2px solid var(--cn-primary); outline-offset: 1px; }
+.cn-libtable tbody tr { cursor: pointer; }
+.cn-libtable tbody tr.is-selected { background: var(--cn-primary-soft); box-shadow: inset 3px 0 0 var(--cn-primary); }
+.cn-libtable tbody tr:focus-visible { outline: 2px solid var(--cn-primary); outline-offset: -2px; }
+.cn-libtitle { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 500; }
+
+.cn-vbars { display: flex; align-items: flex-end; gap: 4px; height: 168px; padding-top: 8px; overflow-x: auto; }
+.cn-vbar { flex: 1 0 18px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 4px; }
+.cn-vbar__fill { display: block; width: 100%; min-height: 2px; border-radius: 3px 3px 0 0; background: var(--cn-primary); }
+.cn-vbar__label { font-size: .6875rem; color: var(--cn-text-2); }
+
+.cn-author-grid { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .cn-author-grid { grid-template-columns: 1fr; } }
+.cn-input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--cn-border); border-radius: 6px;
+  background: var(--cn-surface); color: var(--cn-text); font: inherit; font-size: .875rem; }
+.cn-input:focus { outline: 2px solid var(--cn-primary); outline-offset: -1px; border-color: transparent; }
+.cn-candidate { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 10px 12px; border: 1px solid var(--cn-border); border-radius: 8px;
+  background: var(--cn-surface); color: var(--cn-text); font: inherit; text-align: left; cursor: pointer; }
+.cn-candidate:hover { border-color: var(--cn-primary); }
+.cn-candidate.is-selected { border-color: var(--cn-primary); background: var(--cn-primary-soft); box-shadow: inset 3px 0 0 var(--cn-primary); }
+.cn-candidate:focus-visible { outline: 2px solid var(--cn-primary); outline-offset: 1px; }
+.cn-candidate__name { font-weight: 600; font-size: .9375rem; }
+.cn-author-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.cn-author-head__name { font-family: var(--cn-font-display); font-size: 1.25rem; font-weight: 700; }
+.cn-avatar { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; flex: none;
+  background: var(--cn-primary-soft); color: var(--cn-primary-strong); font-weight: 700; }

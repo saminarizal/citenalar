@@ -1,0 +1,346 @@
+@page "/library"
+@inject WorkspaceService Workspace
+@inject LibraryService Library
+@inject EngineCoordinator Coordinator
+@inject IProviderClient Providers
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<PageTitle>Pustaka referensi — CiteNalar</PageTitle>
+
+<div class="cn-3pane-page">
+<PageHeader Title="Pustaka referensi"
+            Subtitle="Publikasi yang Anda simpan dari pencarian, profil penulis, atau berkas impor. Duplikat digabung per DOI; jumlah sitasi tetap per sumber.">
+    <Actions>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.UploadFile" Disabled="@(_busy || _pid is null)" OnClick="ImportFile">Impor BibTeX/RIS/CSV</MudButton>
+        <MudMenu Label="Ekspor" Variant="Variant.Outlined" EndIcon="@Icons.Material.Rounded.ExpandMore" Disabled="@(Visible.Count == 0)" Dense="true">
+            <MudMenuItem OnClick="@(() => Export("bib"))">BibTeX (.bib)</MudMenuItem>
+            <MudMenuItem OnClick="@(() => Export("ris"))">RIS (.ris)</MudMenuItem>
+            <MudMenuItem OnClick="@(() => Export("json"))">CSL-JSON (.json)</MudMenuItem>
+        </MudMenu>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Search" Href="search">Tambah dari pencarian</MudButton>
+    </Actions>
+</PageHeader>
+
+@if (_error is not null) { <MudAlert Severity="Severity.Warning" Class="mb-2">@_error</MudAlert> }
+
+@if (_pid is null && !_loading)
+{
+    <Panel><EmptyState Icon="@Icons.Material.Rounded.FolderOpen" Title="Belum ada proyek aktif" Text="Pustaka referensi disimpan per proyek."><MudButton Variant="Variant.Filled" Color="Color.Primary" Href="projects?new=1">Buat proyek</MudButton></EmptyState></Panel>
+}
+else
+{
+<ThreePane Key="library" LeftLabel="Koleksi" CenterLabel="Daftar publikasi" RightLabel="Detail publikasi" LeftDefault="230" LeftMin="190" RightDefault="380">
+    <Left>
+        <div class="cn-pane-sec">
+            <div class="cn-pane-sec__title">Koleksi</div>
+            @Filter("all", "Semua", _items.Count)
+            @foreach (var c in Collections) { @Filter("c:" + c, c, _items.Count(i => i.Collection == c)) }
+            @Filter("c:", "Tanpa koleksi", _items.Count(i => i.Collection is null))
+        </div>
+        <div class="cn-pane-sec">
+            <div class="cn-pane-sec__title">Daftar pintar</div>
+            @Filter("nodoi", "Tanpa DOI", _items.Count(i => i.Doi is null))
+            @Filter("problem", "Bermasalah saat verifikasi", _items.Count(i => _usage.TryGetValue(i.Id, out var u) && u.WorstStatus is { } w && StatusChip.NeedsReview.Contains(w)))
+            @Filter("cited", "Dikutip di dokumen", _items.Count(i => _usage.ContainsKey(i.Id)))
+            @Filter("uncited", "Belum dikutip", _items.Count(i => !_usage.ContainsKey(i.Id)))
+            @Filter("oa", "Akses terbuka", _items.Count(i => i.IsOpenAccess == true))
+        </div>
+    </Left>
+    <Center>
+        <div class="cn-pane-toolbar">
+            <MudTextField @bind-Value="_text" Placeholder="Cari judul, penulis, DOI, tag" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Search" Clearable="true" Style="max-width:300px" />
+            <MudSelect T="string" @bind-Value="_sort" Label="Urutkan" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:180px">
+                <MudSelectItem Value="@("added")">Terakhir ditambah</MudSelectItem>
+                <MudSelectItem Value="@("year")">Tahun terbaru</MudSelectItem>
+                <MudSelectItem Value="@("title")">Judul A–Z</MudSelectItem>
+                <MudSelectItem Value="@("cited")">Paling sering dikutip</MudSelectItem>
+            </MudSelect>
+            <span class="cn-small cn-muted" style="margin-left:auto"><span class="cn-num">@Visible.Count</span> dari <span class="cn-num">@_items.Count</span> publikasi</span>
+        </div>
+        <div class="cn-pane-scroll">
+            @if (_loading)
+            {
+                <div class="pa-4"><MudSkeleton Height="48px" /><MudSkeleton Height="48px" /><MudSkeleton Height="48px" /></div>
+            }
+            else if (_items.Count == 0)
+            {
+                <EmptyState Icon="@Icons.Material.Rounded.LibraryBooks" Title="Pustaka masih kosong"
+                            Text="Simpan hasil dari Pencarian akademik atau Profil penulis, atau impor berkas BibTeX/RIS dari Zotero, Mendeley, dan Google Scholar.">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="search">Cari publikasi</MudButton>
+                    <MudButton Variant="Variant.Outlined" OnClick="ImportFile">Impor berkas</MudButton>
+                </EmptyState>
+            }
+            else if (Visible.Count == 0)
+            {
+                <EmptyState Compact="true" Icon="@Icons.Material.Rounded.SearchOff" Title="Tidak ada publikasi yang cocok" />
+            }
+            else
+            {
+                <table class="cn-srctable cn-libtable">
+                    <thead><tr><th scope="col">Judul</th><th scope="col">Tahun</th><th scope="col">Venue</th><th scope="col">DOI</th><th scope="col">Sumber</th><th scope="col" class="cn-right">Dikutip</th><th scope="col">Verifikasi</th></tr></thead>
+                    <tbody>
+                        <Virtualize Items="@Visible" Context="i" ItemSize="58" SpacerElement="tr">
+                            @{ var u = _usage.GetValueOrDefault(i.Id); }
+                            <tr class="@(i.Id == _selected?.Id ? "is-selected" : "")" @onclick="() => Select(i)" tabindex="0" @onkeydown="@(e => { if (e.Key == "Enter") { Select(i); } })">
+                                <th scope="row"><span class="cn-libtitle">@i.Title</span><span class="cn-small cn-muted d-block">@AuthorsShort(i)</span></th>
+                                <td class="cn-num">@i.Year</td>
+                                <td class="cn-small">@i.Venue</td>
+                                <td class="cn-mono cn-small">@(i.Doi ?? "—")</td>
+                                <td>@foreach (var src in LibraryService.Sources(i)) { <span class="cn-chip-src">@src</span> }</td>
+                                <td class="cn-right cn-num">@(u?.Citations ?? 0)</td>
+                                <td>@if (u?.WorstStatus is { } w) { <StatusChip Status="@w" /> } else { <span class="cn-small cn-muted">—</span> }</td>
+                            </tr>
+                        </Virtualize>
+                    </tbody>
+                </table>
+            }
+        </div>
+    </Center>
+    <Right>
+        @if (_selected is { } s)
+        {
+            var u = _usage.GetValueOrDefault(s.Id);
+            <article class="cn-detail">
+                <div class="d-flex align-start gap-2">
+                    <h2 class="cn-detail__title" style="flex:1">@s.Title</h2>
+                    <MudIconButton Icon="@Icons.Material.Rounded.Close" Size="Size.Small" OnClick="@(() => _selected = null)" aria-label="Tutup detail" />
+                </div>
+                <p class="cn-detail__by">@string.Join("; ", LibraryService.Authors(s))</p>
+                <p class="cn-detail__venue">@s.Venue @s.Year @(s.DocumentType is null ? "" : $"· {s.DocumentType}")</p>
+                @if (s.Doi is { } doi) { <p class="cn-mono cn-small mb-0">@doi</p> }
+
+                <h3>Jumlah sitasi per sumber (tidak dijumlahkan)</h3>
+                @if (LibraryService.CitationCounts(s) is { Count: > 0 } counts)
+                {
+                    <ul class="cn-cites">
+                        @foreach (var c in counts) { <li><span class="cn-cites__n cn-num">@c.Count</span><span>@c.Provider</span><span class="cn-cites__when cn-num">diambil @c.RetrievedAt[..Math.Min(10, c.RetrievedAt.Length)]</span></li> }
+                    </ul>
+                }
+                else { <p class="cn-small cn-muted">Tidak ada data sitasi dari sumber.</p> }
+
+                <h3>Dikutip di</h3>
+                @if (u is null)
+                {
+                    <p class="cn-small cn-muted">Belum ditemukan di hasil verifikasi terakhir.</p>
+                }
+                else
+                {
+                    <p class="cn-small mb-1">@string.Join(", ", u.Documents) · <span class="cn-num">@u.Citations</span> sitasi</p>
+                    @if (u.WorstStatus is { } w)
+                    {
+                        <div class="d-flex align-center gap-2"><StatusChip Status="@w" /><a class="cn-small" href="@($"verify/history?job={u.JobId}")">buka hasil</a></div>
+                    }
+                }
+
+                <h3>Organisasi</h3>
+                <MudAutocomplete T="string" @bind-Value="_editCollection" Label="Koleksi" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                 SearchFunc="SearchCollections" CoerceValue="true" Clearable="true" ResetValueOnEmptyText="true" />
+                <MudTextField @bind-Value="_editTags" Label="Tag (pisahkan koma)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField @bind-Value="_editNote" Label="Catatan" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="3" />
+                <MudButton Class="mt-2" Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Disabled="@_busy" OnClick="SaveOrganize">Simpan</MudButton>
+
+                @if (s.Abstract is { } abs)
+                {
+                    <h3>Abstrak</h3>
+                    <p class="cn-detail__abstract">@abs</p>
+                }
+
+                <div class="cn-detail__actions">
+                    @if (s.Doi is { } d2) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.OpenInNew" OnClick="@(() => Open($"https://doi.org/{d2}"))">Buka DOI</MudButton> }
+                    @if (s.OaUrl is { } oa) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.LockOpen" OnClick="@(() => Open(oa))">Akses terbuka</MudButton> }
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.ContentCopy" OnClick="@(() => CopyApa(s))">Salin sitasi APA</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="@(() => Delete(s))">Hapus</MudButton>
+                </div>
+                <p class="cn-hint">Ditambahkan @Home.Ago(s.AddedAt) dari @OriginLabel(s.Origin).</p>
+            </article>
+        }
+        else
+        {
+            <EmptyState Icon="@Icons.Material.Rounded.MenuBook" Title="Pilih publikasi" Text="Detail, sitasi per sumber, pemakaian di dokumen, koleksi, tag, dan catatan tampil di sini." />
+        }
+    </Right>
+</ThreePane>
+}
+</div>
+
+@code {
+    private Guid? _pid;
+    private List<LibraryItem> _items = [];
+    private IReadOnlyDictionary<Guid, LibraryUsage> _usage = new Dictionary<Guid, LibraryUsage>();
+    private string _filter = "all", _sort = "added";
+    private string? _text, _error, _editCollection, _editTags, _editNote;
+    private bool _loading = true, _busy;
+    private LibraryItem? _selected;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _pid = await Workspace.EnsureActiveProjectAsync();
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _loading = true;
+        try
+        {
+            if (_pid is not { } pid) { _items = []; return; }
+            _items = (await Library.ListAsync(pid)).ToList();
+            _usage = await Library.UsageAsync(pid, _items);
+            if (_selected is not null) { _selected = _items.FirstOrDefault(i => i.Id == _selected.Id); }
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private IEnumerable<string> Collections => _items.Select(i => i.Collection).OfType<string>().Distinct().Order();
+
+    private List<LibraryItem> Visible
+    {
+        get
+        {
+            IEnumerable<LibraryItem> q = _filter switch
+            {
+                "nodoi" => _items.Where(i => i.Doi is null),
+                "problem" => _items.Where(i => _usage.TryGetValue(i.Id, out var u) && u.WorstStatus is { } w && StatusChip.NeedsReview.Contains(w)),
+                "cited" => _items.Where(i => _usage.ContainsKey(i.Id)),
+                "uncited" => _items.Where(i => !_usage.ContainsKey(i.Id)),
+                "oa" => _items.Where(i => i.IsOpenAccess == true),
+                "c:" => _items.Where(i => i.Collection is null),
+                var f when f.StartsWith("c:", StringComparison.Ordinal) => _items.Where(i => i.Collection == f[2..]),
+                _ => _items,
+            };
+            if (!string.IsNullOrWhiteSpace(_text))
+            {
+                var t = _text.Trim();
+                q = q.Where(i => i.Title.Contains(t, StringComparison.OrdinalIgnoreCase)
+                    || (i.Doi?.Contains(t, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || LibraryService.Authors(i).Any(a => a.Contains(t, StringComparison.OrdinalIgnoreCase))
+                    || LibraryService.Tags(i).Any(a => a.Contains(t, StringComparison.OrdinalIgnoreCase)));
+            }
+            return (_sort switch
+            {
+                "year" => q.OrderByDescending(i => i.Year ?? int.MinValue),
+                "title" => q.OrderBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase),
+                "cited" => q.OrderByDescending(i => _usage.GetValueOrDefault(i.Id)?.Citations ?? 0),
+                _ => q.OrderByDescending(i => i.AddedAt),
+            }).ToList();
+        }
+    }
+
+    private RenderFragment Filter(string key, string label, int count) => __builder =>
+    {
+        <button type="button" class="cn-collection @(_filter == key ? "is-on" : "")" @onclick="() => _filter = key" aria-pressed="@((_filter == key).ToString().ToLowerInvariant())">
+            <span>@label</span><span class="cn-num cn-muted">@count</span>
+        </button>
+    };
+
+    private void Select(LibraryItem i)
+    {
+        _selected = i;
+        _editCollection = i.Collection;
+        _editTags = string.Join(", ", LibraryService.Tags(i));
+        _editNote = i.Note;
+    }
+
+    private Task<IEnumerable<string>> SearchCollections(string? value, CancellationToken ct)
+    {
+        var all = Collections.ToList();
+        return Task.FromResult<IEnumerable<string>>(string.IsNullOrWhiteSpace(value) ? all : all.Where(c => c.Contains(value, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private async Task SaveOrganize()
+    {
+        if (_selected is null) { return; }
+        _busy = true;
+        try
+        {
+            await Library.OrganizeAsync(_selected, _editCollection, (_editTags ?? "").Split(','), _editNote);
+            Snackbar.Add("Disimpan.", Severity.Success);
+            await ReloadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task Delete(LibraryItem i)
+    {
+        var ok = await Dialogs.ShowMessageBoxAsync("Hapus dari pustaka?", $"“{i.Title}” dihapus dari pustaka proyek ini. Hasil verifikasi tidak terpengaruh.",
+            yesText: "Hapus", cancelText: "Batal");
+        if (ok != true) { return; }
+        await Library.DeleteAsync(i.Id);
+        _selected = null;
+        await ReloadAsync();
+    }
+
+    private async Task ImportFile()
+    {
+        if (_pid is not { } pid) { return; }
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Coordinator.EnsureReadyAsync();
+            var file = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Pilih berkas bibliografi (BibTeX, RIS, CSV, CSL-JSON)" });
+            if (file is null) { return; }
+            var format = Path.GetExtension(file.FileName).ToLowerInvariant() switch
+            {
+                ".bib" or ".bibtex" => "bibtex",
+                ".ris" or ".txt" => "ris",
+                ".csv" or ".tsv" => "csv",
+                ".json" => "json",
+                var ext => throw new InvalidOperationException($"Format {ext} belum didukung."),
+            };
+            await using var stream = await file.OpenReadAsync();
+            if (stream.CanSeek && stream.Length > 20 * 1024 * 1024) { throw new InvalidOperationException("Berkas lebih dari 20 MB."); }
+            using var reader = new StreamReader(stream);
+            var res = await Providers.ImportAsync(new ImportRequest(format, "other", await reader.ReadToEndAsync(), file.FileName));
+            var r = await Library.AddAsync(pid, res.Records.Select(p => LibraryEntry.From(p)).ToList(), "import");
+            Snackbar.Add($"{file.FileName}: {r.Added} ditambahkan, {r.Merged} sudah ada" + (r.Skipped + res.Skipped > 0 ? $", {r.Skipped + res.Skipped} dilewati" : "") + ".", Severity.Success);
+            await ReloadAsync();
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task Export(string ext)
+    {
+        try
+        {
+            var list = Visible;
+            var text = ext switch { "bib" => LibraryExport.BibTeX(list), "ris" => LibraryExport.Ris(list), _ => LibraryExport.CslJson(list) };
+            Directory.CreateDirectory(AppPaths.ExportsDirectory);
+            var name = $"citenalar-pustaka-{DateTime.Now:yyyyMMdd-HHmmss}.{ext}";
+            var path = Path.Combine(AppPaths.ExportsDirectory, name);
+            await File.WriteAllTextAsync(path, text, new System.Text.UTF8Encoding(false));
+            Snackbar.Add($"{list.Count} publikasi diekspor ke {name} (folder Ekspor laporan).", Severity.Success);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task CopyApa(LibraryItem i)
+    {
+        await Clipboard.Default.SetTextAsync(LibraryExport.Apa(i));
+        Snackbar.Add("Sitasi APA disalin. Periksa kembali sebelum dipakai.", Severity.Success);
+    }
+
+    private static string AuthorsShort(LibraryItem i)
+    {
+        var a = LibraryService.Authors(i);
+        return a.Count switch { 0 => "", 1 => a[0], 2 => $"{a[0]}; {a[1]}", _ => $"{a[0]} dkk." };
+    }
+
+    private static string OriginLabel(string o) => o switch
+    {
+        "search" => "pencarian", "import" => "impor berkas", "author" => "profil penulis", _ => o,
+    };
+
+    private static async Task Open(string url)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+        {
+            await Launcher.Default.OpenAsync(uri);
+        }
+    }
+}

@@ -1,0 +1,124 @@
+@page "/analytics/bibliometrics"
+@inject WorkspaceService Workspace
+@inject LibraryService Library
+
+<PageTitle>Analitik bibliometrik — CiteNalar</PageTitle>
+
+<PageHeader Title="Analitik bibliometrik"
+            Subtitle="Dihitung dari pustaka referensi proyek aktif. Jumlah sitasi dan indeks memakai satu sumber yang Anda pilih; publikasi tanpa data di sumber itu tidak ikut dihitung.">
+    <Actions>
+        @if (_b is { CitationProviders.Count: > 0 })
+        {
+            <MudSelect T="string" Value="@_b.CitationProvider" ValueChanged="SetProvider" Label="Sitasi dari" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:200px">
+                @foreach (var p in _b.CitationProviders) { <MudSelectItem Value="@p">@p</MudSelectItem> }
+            </MudSelect>
+        }
+    </Actions>
+</PageHeader>
+
+@if (_error is not null) { <MudAlert Severity="Severity.Warning" Class="mb-3">@_error</MudAlert> }
+
+@if (_b is null)
+{
+    <MudSkeleton Height="80px" /><MudSkeleton Height="220px" />
+}
+else if (_b.Total == 0)
+{
+    <Panel>
+        <EmptyState Icon="@Icons.Material.Rounded.BarChart" Title="Pustaka proyek ini masih kosong"
+                    Text="Analitik bibliometrik dihitung dari publikasi di pustaka referensi. Simpan hasil pencarian atau impor berkas dulu.">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="library">Buka pustaka</MudButton>
+        </EmptyState>
+    </Panel>
+}
+else
+{
+    var c = System.Globalization.CultureInfo.CurrentCulture;
+    <div class="cn-metrics cn-metrics--5" role="list" aria-label="Ringkasan">
+        @Kpi("Publikasi", _b.Total.ToString(c), $"{_b.WithCitationData} dengan data sitasi {_b.CitationProvider}")
+        @Kpi("Rentang tahun", _b.FirstYear is { } f ? $"{f}–{_b.LastYear}" : "—", _b.MedianYear is { } m ? $"median {m}" : "tanpa data tahun")
+        @Kpi($"Total sitasi ({_b.CitationProvider})", _b.TotalCitations.ToString("N0", c), $"{_b.Total - _b.WithCitationData} publikasi tanpa data")
+        @Kpi($"h · g · i10 ({_b.CitationProvider})", $"{_b.HIndex} · {_b.GIndex} · {_b.I10Index}", $"atas {_b.WithCitationData} publikasi")
+        @Kpi("Akses terbuka", _b.OpenAccessKnown == 0 ? "—" : $"{100.0 * _b.OpenAccess / _b.Total:0}%", $"{_b.OpenAccess} dari {_b.Total}; {_b.Total - _b.OpenAccessKnown} tidak diketahui")
+    </div>
+
+    <div class="cn-dash-mid">
+        <Panel Title="Publikasi per tahun" Subtitle="@(_b.Total - _b.WithYear > 0 ? $"{_b.Total - _b.WithYear} publikasi tanpa tahun tidak ditampilkan" : null)">
+            @{ var max = _b.PerYear.Select(y => y.Count).DefaultIfEmpty(1).Max(); }
+            <div class="cn-vbars" role="img" aria-label="@string.Join(", ", _b.PerYear.Select(y => $"{y.Key}: {y.Count}"))">
+                @foreach (var y in _b.PerYear)
+                {
+                    <div class="cn-vbar" title="@($"{y.Key}: {y.Count}")"><span class="cn-vbar__fill" style="height:@Pct(y.Count, max)"></span><span class="cn-vbar__label cn-num">@y.Key[2..]</span></div>
+                }
+            </div>
+        </Panel>
+        <Panel Title="Venue teratas">@Bars(_b.Venues, "var(--cn-primary)")</Panel>
+    </div>
+    <div class="cn-dash-mid">
+        <Panel Title="Penulis teratas" Subtitle="Menurut jumlah publikasi di pustaka; nama ditulis seperti di sumber">@Bars(_b.Authors, "var(--cn-primary)")</Panel>
+        <Panel Title="Cakupan sumber data" Subtitle="Publikasi yang tercatat di tiap sumber">@Bars(_b.Sources, "var(--cn-st-irrelevant)")</Panel>
+    </div>
+    <Panel Title="@($"Paling banyak disitasi ({_b.CitationProvider})")">
+        @if (_b.MostCited.Count == 0)
+        {
+            <p class="cn-small cn-muted">Tidak ada data sitasi dari @_b.CitationProvider.</p>
+        }
+        else
+        {
+            <table class="cn-srctable">
+                <thead><tr><th scope="col">Judul</th><th scope="col">Tahun</th><th scope="col" class="cn-right">Sitasi</th><th scope="col" class="cn-right">Sitasi/tahun</th></tr></thead>
+                <tbody>
+                    @foreach (var mc in _b.MostCited)
+                    {
+                        <tr><th scope="row" style="font-weight:500">@mc.Title</th><td class="cn-num">@mc.Year</td><td class="cn-right cn-num">@mc.Citations.ToString("N0", c)</td><td class="cn-right cn-num">@(mc.PerYear?.ToString("0.0", c) ?? "—")</td></tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </Panel>
+}
+
+@code {
+    private Bibliometrics? _b;
+    private IReadOnlyList<LibraryItem> _items = [];
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (await Workspace.EnsureActiveProjectAsync() is { } pid) { _items = await Library.ListAsync(pid); }
+            _b = BibliometricsCalculator.Compute(_items, "openalex", DateTime.Now.Year);
+        }
+        catch (Exception ex) { _error = ex.Message; _b = BibliometricsCalculator.Compute([], null, DateTime.Now.Year); }
+    }
+
+    private void SetProvider(string p) => _b = BibliometricsCalculator.Compute(_items, p, DateTime.Now.Year);
+
+    private static string Pct(int v, int max) => (max <= 0 ? 0 : 100.0 * v / max).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    private static RenderFragment Bars(IReadOnlyList<KeyCount> rows, string color) => __builder =>
+    {
+        if (rows.Count == 0)
+        {
+            <p class="cn-small cn-muted">Tidak ada data.</p>
+        }
+        else
+        {
+            var max = rows.Max(r => r.Count);
+            foreach (var r in rows)
+            {
+                <div class="cn-hbar"><span class="cn-hbar__label" title="@r.Key">@r.Key</span><span class="cn-hbar__track"><span style="width:@Pct(r.Count, max); background:@color"></span></span><span class="cn-num cn-right">@r.Count</span></div>
+            }
+        }
+    };
+
+    private static RenderFragment Kpi(string label, string value, string note) => __builder =>
+    {
+        <div class="cn-metric" role="listitem">
+            <span class="cn-metric__label">@label</span>
+            <span class="cn-metric__value cn-num">@value</span>
+            <span class="cn-metric__note">@note</span>
+        </div>
+    };
+}

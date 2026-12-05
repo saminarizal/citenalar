@@ -6,6 +6,8 @@
 @inject SearchHistoryService History
 @inject ISnackbar Snackbar
 @inject NavigationManager Nav
+@inject LibraryService Library
+@inject WorkspaceService Workspace
 
 <PageTitle>Pencarian akademik — CiteNalar</PageTitle>
 
@@ -194,6 +196,13 @@
                             <MudSelectItem Value="@p">@p</MudSelectItem>
                         }
                     </MudSelect>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.LibraryAdd" Disabled="@(_busy || !Filtered().Any())"
+                               OnClick="@(() => SaveToLibrary(Filtered().Select(r => LibraryEntry.From(r)), "search"))">Simpan @Filtered().Count() ke pustaka</MudButton>
+                }
+                @if (_tab == "import" && _imported is not null)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.LibraryAdd" Disabled="@(_busy || _imported.Count == 0)"
+                               OnClick="@(() => SaveToLibrary(_imported.Select(r => LibraryEntry.From(r)), "import"))">Simpan @_imported.Count ke pustaka</MudButton>
                 }
             </div>
         }
@@ -320,6 +329,8 @@
                     @if (s.Identifiers.Doi is { } d2) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.OpenInNew" OnClick="@(() => Open($"https://doi.org/{d2}"))">Buka DOI</MudButton> }
                     @if (s.OaUrl is { } oa) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.LockOpen" OnClick="@(() => Open(oa))">Versi open access</MudButton> }
                     @if (s.SourceUrl is { } su) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Open(su))">Halaman sumber</MudButton> }
+                    <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.LibraryAdd" Disabled="@_busy"
+                               OnClick="@(() => SaveToLibrary([LibraryEntry.From(s)], "search"))">Simpan ke pustaka</MudButton>
                 </div>
 
                 <h3>Jumlah sitasi per sumber (tidak dijumlahkan)</h3>
@@ -679,6 +690,17 @@
             _tab = "import";
             _importSummary = $"{res.Records.Count} record diimpor dari {file.FileName}" + (res.Skipped > 0 ? $", {res.Skipped} dilewati" : "")
                 + (res.Errors.Count > 0 ? $". {string.Join(" · ", res.Errors.Take(3))}" : "");
+        });
+    }
+
+    private async Task SaveToLibrary(IEnumerable<LibraryEntry?> entries, string origin)
+    {
+        await Guard(async () =>
+        {
+            if (await Workspace.EnsureActiveProjectAsync() is not { } pid) { throw new InvalidOperationException("Buat atau pilih proyek dulu."); }
+            var r = await Library.AddAsync(pid, entries.ToList(), origin);
+            Snackbar.Add($"Pustaka: {r.Added} ditambahkan, {r.Merged} sudah ada (data digabung)" + (r.Skipped > 0 ? $", {r.Skipped} tanpa judul dilewati" : "") + ".",
+                Severity.Success);
         });
     }
 

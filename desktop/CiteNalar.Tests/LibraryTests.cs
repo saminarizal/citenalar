@@ -69,8 +69,8 @@ public sealed class LibraryTests : IDisposable
         var items = await _library.ListAsync(p.Id);
         Assert.Equal(2, items.Count);
         var a = items.Single(i => i.Doi == "10.1234/a");
-        Assert.Equal(["openalex", "s2"], LibraryService.CitationCounts(a).Select(c => c.Provider)); // tidak dijumlahkan
-        Assert.Equal(["openalex", "s2"], LibraryService.Sources(a));
+        Assert.Equal(new[] { "openalex", "s2" }, LibraryService.CitationCounts(a).Select(c => c.Provider)); // tidak dijumlahkan
+        Assert.Equal(new[] { "openalex", "s2" }, LibraryService.Sources(a));
         Assert.Equal("Rina Contoh", LibraryService.Authors(a).Single());
         Assert.Equal("W1", LibraryService.Identifiers(a).Openalex);
         Assert.Equal("S1", LibraryService.Identifiers(a).S2);
@@ -137,7 +137,7 @@ public sealed class LibraryTests : IDisposable
         Assert.Equal(2, b.OpenAccess);
         Assert.Equal(2020, b.MedianYear);
         Assert.Equal(1.1, b.MostCited[0].PerYear);  // 10 / (2026-2018+1)
-        Assert.Equal(["openalex", "s2"], b.CitationProviders);
+        Assert.Equal(new[] { "openalex", "s2" }, b.CitationProviders);
         Assert.Equal(50, BibliometricsCalculator.Compute(items, "s2", 2026).MostCited[1].Citations);
     }
 
@@ -170,5 +170,37 @@ public sealed class LibraryTests : IDisposable
         Assert.Equal(2, u.Citations);
         Assert.Equal("invalid_metadata", u.WorstStatus);
         Assert.Equal(["bab2.docx"], u.Documents);
+    }
+}
+
+public sealed class AuthorGroupingTests
+{
+    private static AuthorCandidateDto C(string prov, string id, string name, string? orcid, int works) =>
+        new(prov, id, name, orcid, [], works, null, null, null, [], [], null, "2026-12-01");
+
+    [Fact]
+    public void Groups_only_by_orcid_never_by_name()
+    {
+        var g = AuthorGrouping.Group([
+            C("openalex", "A1", "Rina Contoh", "0000-0002-1825-0097", 42),
+            C("s2", "S1", "Rina Contoh", "0000-0002-1825-0097", 39),
+            C("openalex", "A2", "Rina Contoh", null, 17),   // nama sama, tanpa ORCID → terpisah
+            C("s2", "S2", "R. Contoh", null, 6),
+        ]);
+        Assert.Equal(3, g.Count);
+        Assert.Equal(new[] { "openalex", "s2" }, g[0].Members.Select(m => m.Provider));
+        Assert.Equal("openalex:A2", g[1].Key);
+    }
+
+    [Fact]
+    public void Merge_works_by_doi_keeps_counts_per_source()
+    {
+        static PublicationDto W(string prov, string? doi, string title, int cites) =>
+            new(prov, null, title, [], 2024, null, null, [], null, null, null, new IdentifiersDto(doi, null, null, null, null, null, null),
+                null, null, new CitationCountDto(prov, cites, "t"), null, "t", null);
+        var m = AuthorGrouping.MergeWorks([W("openalex", "10.1/X", "A", 31), W("s2", "10.1/x", "A", 28), W("s2", null, "B", 50)]);
+        Assert.Equal(2, m.Count);
+        Assert.Equal("B", m[0].First.Title); // diurutkan menurut jumlah sitasi tertinggi di satu sumber
+        Assert.Equal(new[] { 31, 28 }, m[1].Counts.Select(c => c.Count));
     }
 }

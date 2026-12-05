@@ -21,12 +21,14 @@ public static class NavCatalog
         new("Temukan",
         [
             new("search", "Pencarian akademik", Icons.Material.Rounded.Search, "Temukan", "cari publikasi doi jurnal crossref openalex"),
+            new("authors", "Profil penulis", Icons.Material.Rounded.PersonSearch, "Temukan", "orcid h-index peneliti dosen karya"),
             new("history", "Riwayat pencarian", Icons.Material.Rounded.History, "Temukan", "query tersimpan"),
         ]),
         new("Workspace",
         [
             new("projects", "Proyek riset", Icons.Material.Rounded.FolderOpen, "Workspace", "workspace"),
             new("documents", "Dokumen", Icons.Material.Rounded.Description, "Workspace", "impor pdf docx naskah"),
+            new("library", "Pustaka referensi", Icons.Material.Rounded.LibraryBooks, "Workspace", "bibtex ris zotero mendeley koleksi tag referensi"),
         ]),
         new("Integritas riset",
         [
@@ -37,6 +39,7 @@ public static class NavCatalog
         new("Analitik",
         [
             new("analytics/citations", "Analitik sitasi", Icons.Material.Rounded.PieChart, "Analitik", "status masalah metadata referensi bermasalah"),
+            new("analytics/bibliometrics", "Analitik bibliometrik", Icons.Material.Rounded.BarChart, "Analitik", "h-index venue penulis tahun publikasi tren"),
             new("reports", "Laporan riset", Icons.Material.Rounded.Summarize, "Analitik", "ekspor laporan docx html csv pembimbing"),
         ]),
         new("Sistem",
@@ -52,7 +55,7 @@ public static class NavCatalog
     /// <summary>Fitur yang direncanakan — tidak punya halaman, tidak bisa diklik.</summary>
     public static readonly IReadOnlyList<string> Planned =
     [
-        "Profil penulis", "Pustaka referensi", "Analitik bibliometrik", "Dataset", "Eksperimen", "Evaluasi model & ablasi",
+        "Dataset", "Eksperimen", "Evaluasi model & ablasi",
     ];
 
     public static IEnumerable<NavItem> All => Groups.SelectMany(g => g.Items);
