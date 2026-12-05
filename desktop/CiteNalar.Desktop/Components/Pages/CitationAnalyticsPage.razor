@@ -1,0 +1,191 @@
+@page "/analytics/citations"
+@inject WorkspaceService Workspace
+@inject CitationAnalyticsService Analytics
+
+<PageTitle>Analitik sitasi — CiteNalar</PageTitle>
+
+<PageHeader Title="Analitik sitasi"
+            Subtitle="Ringkasan hasil verifikasi terakhir tiap dokumen: di mana masalahnya, jenis kesalahan apa yang paling sering, dan referensi mana yang sebaiknya dibenahi lebih dulu.">
+    <Actions>
+        <MudSwitch T="bool" Value="@_allProjects" ValueChanged="SetScope" Color="Color.Primary" Label="Semua proyek" />
+    </Actions>
+</PageHeader>
+
+@if (_error is not null) { <MudAlert Severity="Severity.Warning" Class="mb-3">@_error</MudAlert> }
+
+@if (_a is null)
+{
+    <MudSkeleton Height="80px" /><MudSkeleton Height="220px" />
+}
+else if (_a.Documents.Count == 0)
+{
+    <Panel>
+        <EmptyState Icon="@Icons.Material.Rounded.PieChart" Title="Belum ada hasil verifikasi" Text="Analitik dihitung dari hasil verifikasi yang tersimpan. Jalankan verifikasi pada minimal satu dokumen.">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="verify">Verifikasi dokumen</MudButton>
+        </EmptyState>
+    </Panel>
+}
+else
+{
+    <div class="cn-metrics cn-metrics--5" role="list" aria-label="Ringkasan">
+        @Kpi("Dokumen diverifikasi", _a.Documents.Count, "hasil terakhir tiap dokumen")
+        @Kpi("Sitasi", _a.Citations, $"{_a.Supported} didukung")
+        @Kpi("Perlu ditinjau", _a.NeedsReview, "5 status yang meminta tindakan")
+        @Kpi("Referensi bermasalah", _a.ProblemReferences.Count, $"{_a.ProblemReferences.Count(p => p.Citations > 1)} dikutip lebih dari sekali")
+        @Kpi("Abstain", _a.Abstained, "bukan tuduhan")
+    </div>
+
+    <div class="cn-dash-mid">
+        <Panel Title="Status per dokumen">
+            <ul class="cn-docdist">
+                @foreach (var d in _a.Documents)
+                {
+                    <li>
+                        <a href="@($"verify/history?job={d.JobId}")" class="cn-docdist__name">@d.Name</a>
+                        <span class="cn-dist__bar" role="img" aria-label="@string.Join(", ", d.Counts.Select(kv => $"{StatusChip.LabelOf(kv.Key)} {kv.Value}"))">
+                            @foreach (var s in StatusChip.All.Append("error").Where(s => d.Counts.GetValueOrDefault(s) > 0))
+                            {
+                                <span class="cn-dist__seg @(s == "insufficient_evidence" ? "cn-dist__seg--hatch" : "")" style="flex-grow:@d.Counts[s]; background-color:@StatusChip.FillVar(s)" title="@($"{StatusChip.LabelOf(s)}: {d.Counts[s]}")"></span>
+                            }
+                        </span>
+                        <span class="cn-num cn-small">@d.Total</span>
+                        <span class="cn-small cn-muted cn-num">@d.Method · @Home.Ago(d.VerifiedAt)</span>
+                    </li>
+                }
+            </ul>
+            <div class="cn-filterbar mt-3 mb-0">
+                @foreach (var s in StatusChip.All) { <StatusChip Status="@s" Plain="true" /> }
+            </div>
+        </Panel>
+
+        <Panel Title="Jenis masalah metadata" Subtitle="Dari pengecekan field dan indikator; satu sitasi bisa punya lebih dari satu masalah.">
+            @if (_a.Issues.Count == 0)
+            {
+                <p class="cn-small cn-muted">Tidak ada masalah metadata pada hasil terakhir.</p>
+            }
+            else
+            {
+                var max = _a.Issues.Max(i => i.Count);
+                @foreach (var i in _a.Issues)
+                {
+                    <div class="cn-hbar"><span class="cn-hbar__label">@i.Label</span><span class="cn-hbar__track"><span style="width:@Pct(i.Count, max); background:var(--cn-st-metadata)"></span></span><span class="cn-num cn-right">@i.Count</span></div>
+                }
+            }
+        </Panel>
+    </div>
+
+    <div class="cn-dash-mid">
+        <Panel Title="Referensi bermasalah" Subtitle="Diurutkan menurut jumlah sitasi: membenahi satu referensi di atas memperbaiki beberapa sitasi sekaligus.">
+            @if (_a.ProblemReferences.Count == 0)
+            {
+                <p class="cn-small cn-muted">Tidak ada referensi dengan status yang perlu ditinjau.</p>
+            }
+            else
+            {
+                <table class="cn-srctable">
+                    <thead><tr><th scope="col">Referensi</th><th scope="col" class="cn-right">Dikutip</th><th scope="col">Status</th><th scope="col">Dokumen</th></tr></thead>
+                    <tbody>
+                        @foreach (var p in _a.ProblemReferences.Take(_showAllRefs ? int.MaxValue : 10))
+                        {
+                            <tr>
+                                <th scope="row" style="font-weight:500">@p.Reference @if (p.Doi is { } doi) { <span class="cn-mono cn-small cn-muted d-block">@doi</span> }</th>
+                                <td class="cn-right cn-num">@p.Citations</td>
+                                <td><StatusChip Status="@p.Status" /></td>
+                                <td class="cn-small">@string.Join(", ", p.Documents)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (_a.ProblemReferences.Count > 10 && !_showAllRefs)
+                {
+                    <button type="button" class="cn-linkbtn mt-2" @onclick="() => _showAllRefs = true">Tampilkan semua (@_a.ProblemReferences.Count)</button>
+                }
+            }
+        </Panel>
+
+        <Panel Title="Setelah verifikasi ulang" Subtitle="Dua hasil terakhir untuk dokumen yang diverifikasi lebih dari sekali.">
+            @if (_a.Reruns.Count == 0)
+            {
+                <p class="cn-small cn-muted">Belum ada dokumen yang diverifikasi ulang.</p>
+            }
+            @foreach (var r in _a.Reruns)
+            {
+                <p class="cn-small mb-1"><b>@r.DocumentName</b> · <span class="cn-num cn-muted">@Home.Ago(r.Before) → @Home.Ago(r.After)</span></p>
+                <table class="cn-srctable mb-3">
+                    <thead><tr><th scope="col">Status</th><th scope="col" class="cn-right">Sebelum</th><th scope="col" class="cn-right">Sesudah</th></tr></thead>
+                    <tbody>
+                        @foreach (var s in StatusChip.All.Where(s => r.BeforeCounts.GetValueOrDefault(s) + r.AfterCounts.GetValueOrDefault(s) > 0))
+                        {
+                            <tr><td><StatusChip Status="@s" Plain="true" /></td><td class="cn-right cn-num">@r.BeforeCounts.GetValueOrDefault(s)</td><td class="cn-right cn-num">@r.AfterCounts.GetValueOrDefault(s)</td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </Panel>
+    </div>
+
+    <Panel Title="Cakupan sumber metadata" Subtitle="Hasil setiap permintaan ke sumber saat memeriksa referensi. Tidak ditemukan di satu sumber tidak berarti referensi palsu.">
+        @if (_a.Coverage.Count == 0)
+        {
+            <p class="cn-small cn-muted">Tidak ada catatan permintaan.</p>
+        }
+        else
+        {
+            <table class="cn-srctable">
+                <thead><tr><th scope="col">Sumber</th><th scope="col">Ditemukan dari yang menjawab</th><th scope="col" class="cn-right">Ditemukan</th><th scope="col" class="cn-right">Tidak ditemukan</th><th scope="col" class="cn-right">Galat</th><th scope="col" class="cn-right">Dilewati</th></tr></thead>
+                <tbody>
+                    @foreach (var c in _a.Coverage)
+                    {
+                        <tr>
+                            <th scope="row">@c.Provider</th>
+                            <td><span class="cn-minibar"><span style="width:@Pct(c.Found, Math.Max(1, c.Answered))"></span></span><span class="cn-num cn-small">@(c.Answered == 0 ? "—" : Pct(c.Found, c.Answered))</span></td>
+                            <td class="cn-right cn-num">@c.Found</td><td class="cn-right cn-num">@c.NotFound</td><td class="cn-right cn-num">@c.Error</td><td class="cn-right cn-num">@c.Skipped</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </Panel>
+}
+
+@code {
+    private CitationAnalytics? _a;
+    private string? _error;
+    private bool _allProjects, _showAllRefs;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task SetScope(bool all)
+    {
+        _allProjects = all;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _a = null;
+        _error = null;
+        try
+        {
+            Guid? pid = _allProjects ? null : await Workspace.EnsureActiveProjectAsync();
+            _a = await Analytics.GetAsync(pid);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            _a = new CitationAnalytics([], 0, 0, 0, 0, [], [], [], []);
+        }
+    }
+
+    private static string Pct(int v, int total) =>
+        (total <= 0 ? 0 : 100.0 * v / total).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    private static RenderFragment Kpi(string label, int value, string note) => __builder =>
+    {
+        <div class="cn-metric" role="listitem">
+            <span class="cn-metric__label">@label</span>
+            <span class="cn-metric__value cn-num">@value</span>
+            <span class="cn-metric__note">@note</span>
+        </div>
+    };
+}

@@ -1,0 +1,269 @@
+@page "/evidence"
+@inject WorkspaceService Workspace
+@inject IWorkspaceStore Store
+
+<PageTitle>Evidence explorer — CiteNalar</PageTitle>
+
+<div class="cn-3pane-page">
+<PageHeader Title="Evidence explorer"
+            Subtitle="Semua potongan bukti yang diambil saat verifikasi (hasil terakhir tiap dokumen). Skor retrieval dan NLI membantu menyaring, bukan bukti kebenaran." />
+
+@if (_error is not null) { <MudAlert Severity="Severity.Warning" Class="mb-2">@_error</MudAlert> }
+
+<ThreePane Key="evidence" LeftLabel="Saringan" CenterLabel="Potongan bukti" RightLabel="Klaim dan bukti" LeftDefault="280" RightDefault="440">
+    <Left>
+        <div class="cn-pane-sec">
+            <MudTextField @bind-Value="_text" Placeholder="Cari teks bukti atau klaim" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Search" Clearable="true" />
+            <MudSwitch T="bool" Value="@_allProjects" ValueChanged="SetScope" Color="Color.Primary" Label="Semua proyek" Class="mt-2" />
+        </div>
+        <div class="cn-pane-sec">
+            <div class="cn-pane-sec__title">Status sitasi</div>
+            <div class="cn-filterbar mb-0">
+                <button type="button" class="cn-fchip @(_status is null ? "is-on" : "")" @onclick="() => _status = null">Semua</button>
+                @foreach (var s in StatusChip.All.Where(s => _rows.Any(r => r.FinalStatus == s)))
+                {
+                    var st = s;
+                    <button type="button" class="cn-fchip @(_status == st ? "is-on" : "")" style="--cn-s:@StatusChip.CssVar(st)" @onclick="() => _status = _status == st ? null : st">
+                        <MudIcon Icon="@StatusChip.IconOf(st)" Size="Size.Small" aria-hidden="true" />@StatusChip.LabelOf(st)
+                    </button>
+                }
+            </div>
+        </div>
+        <div class="cn-pane-sec">
+            <div class="cn-pane-sec__title">Asal bukti</div>
+            @foreach (var t in _sourceTypes)
+            {
+                var tt = t;
+                <MudCheckBox T="bool" Value="@(!_hiddenTypes.Contains(tt))" ValueChanged="@(v => Toggle(_hiddenTypes, tt, v))" Label="@SourceLabel(tt)" Dense="true" Size="Size.Small" />
+            }
+        </div>
+        <div class="cn-pane-sec">
+            <div class="cn-pane-sec__title">Penyedia</div>
+            @foreach (var p in _providers)
+            {
+                var pp = p;
+                <MudCheckBox T="bool" Value="@(!_hiddenProviders.Contains(pp))" ValueChanged="@(v => Toggle(_hiddenProviders, pp, v))" Label="@pp" Dense="true" Size="Size.Small" />
+            }
+        </div>
+        <div class="cn-pane-sec">
+            <div class="cn-pane-sec__title" id="nli-min">NLI entailment minimal: <span class="cn-num">@_minEntail.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture)</span></div>
+            <MudSlider T="double" @bind-Value="_minEntail" Min="0" Max="1" Step="0.05" Color="Color.Primary" aria-labelledby="nli-min" />
+            <p class="cn-hint">Potongan tanpa skor NLI (metode M1, atau model belum terpasang) disembunyikan bila nilai ini di atas 0.</p>
+        </div>
+        @if (_documents.Count > 1)
+        {
+            <div class="cn-pane-sec">
+                <div class="cn-pane-sec__title">Dokumen</div>
+                @foreach (var d in _documents)
+                {
+                    var dd = d;
+                    <MudCheckBox T="bool" Value="@(!_hiddenDocs.Contains(dd))" ValueChanged="@(v => Toggle(_hiddenDocs, dd, v))" Label="@dd" Dense="true" Size="Size.Small" />
+                }
+            </div>
+        }
+    </Left>
+    <Center>
+        <div class="cn-pane-toolbar">
+            <span class="cn-small"><b class="cn-num">@Visible.Count</b> potongan bukti dari <b class="cn-num">@Visible.Select(r => (r.JobId, r.CitationId)).Distinct().Count()</b> sitasi</span>
+            <MudSelect T="string" @bind-Value="_sort" Label="Urutkan" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:200px; margin-left:auto">
+                <MudSelectItem Value="@("entail")">NLI entailment tertinggi</MudSelectItem>
+                <MudSelectItem Value="@("contradict")">NLI contradiction tertinggi</MudSelectItem>
+                <MudSelectItem Value="@("doc")">Dokumen dan urutan sitasi</MudSelectItem>
+            </MudSelect>
+        </div>
+        <div class="cn-pane-scroll">
+            @if (_loading)
+            {
+                <div class="pa-4"><MudSkeleton Height="72px" /><MudSkeleton Height="72px" /><MudSkeleton Height="72px" /></div>
+            }
+            else if (_rows.Count == 0)
+            {
+                <EmptyState Icon="@Icons.Material.Rounded.ManageSearch" Title="Belum ada bukti tersimpan"
+                            Text="Bukti muncul setelah verifikasi dengan metode HCV-RAG (M7) selesai. Metode metadata saja (M1) tidak mengambil teks bukti.">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="verify">Verifikasi dokumen</MudButton>
+                </EmptyState>
+            }
+            else if (Visible.Count == 0)
+            {
+                <EmptyState Compact="true" Icon="@Icons.Material.Rounded.SearchOff" Title="Tidak ada bukti yang cocok dengan saringan" />
+            }
+            else
+            {
+                <ul class="cn-evlist">
+                    <Virtualize Items="@Visible" Context="r" ItemSize="120">
+                        <li>
+                            <button type="button" class="cn-evrow @(r.Key == _selected?.Key ? "is-selected" : "")" @onclick="() => _selected = r"
+                                    aria-pressed="@((r.Key == _selected?.Key).ToString().ToLowerInvariant())">
+                                <span class="cn-evrow__text">@r.Text</span>
+                                <span class="cn-evrow__meta">
+                                    <span class="cn-chip-src">@r.Marker @r.DocumentName</span>
+                                    <span>#@r.Rank · @SourceLabel(r.SourceType)@(r.Provider is null ? "" : $" · {r.Provider}")</span>
+                                    @if (r.Nli is { } n)
+                                    {
+                                        <span class="cn-num">NLI E @n.Entail.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) · C @n.Contradict.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture)</span>
+                                    }
+                                    <span class="cn-evrow__status"><StatusChip Status="@r.FinalStatus" /></span>
+                                </span>
+                            </button>
+                        </li>
+                    </Virtualize>
+                </ul>
+            }
+        </div>
+    </Center>
+    <Right>
+        @if (_selected is { } s)
+        {
+            var c = System.Globalization.CultureInfo.CurrentCulture;
+            <article class="cn-detail">
+                <h2 class="cn-pane-sec__title">Klaim · <span class="cn-mono">@s.Marker</span> @s.DocumentName</h2>
+                <blockquote class="cn-claim">@Highlight(s.Claim, s.Text)</blockquote>
+                <h3>Bukti #@s.Rank · @SourceLabel(s.SourceType)@(s.Provider is null ? "" : $" · {s.Provider}")</h3>
+                <p class="cn-evtext">@Highlight(s.Text, s.Claim)</p>
+                <p class="cn-hint">Kata yang ditandai muncul di klaim dan bukti. Penanda ini bantuan membaca, bukan penilaian.</p>
+
+                <h3>NLI potongan ini</h3>
+                @if (s.Nli is { } n)
+                {
+                    <div class="cn-nli">
+                        @NliRow("Mendukung (entailment)", n.Entail, "supported")
+                        @NliRow("Netral", n.Neutral, "unverified")
+                        @NliRow("Bertentangan (contradiction)", n.Contradict, "contradictory")
+                    </div>
+                }
+                else
+                {
+                    <p class="cn-small cn-muted">Tidak dijalankan untuk potongan ini.</p>
+                }
+                <p class="cn-hint cn-num">BM25 @s.Bm25.ToString("0.00", c) · dense @(s.Dense?.ToString("0.00", c) ?? "—") · RRF @s.Rrf.ToString("0.0000", c) · peringkat @s.Rank dari @s.EvidenceCount</p>
+
+                <h3>Referensi</h3>
+                <p class="cn-refcited">@(s.ReferenceText ?? "—")</p>
+                <div class="d-flex align-center gap-2 mt-2"><StatusChip Status="@s.FinalStatus" /><span class="cn-small cn-muted">vonis sitasi ini</span></div>
+
+                @{ var siblings = _rows.Where(r => r.JobId == s.JobId && r.CitationId == s.CitationId && r.Key != s.Key).OrderBy(r => r.Rank).ToList(); }
+                @if (siblings.Count > 0)
+                {
+                    <h3>Bukti lain untuk klaim ini (@siblings.Count)</h3>
+                    @foreach (var o in siblings)
+                    {
+                        <button type="button" class="cn-evmini" @onclick="() => _selected = o">#@o.Rank · @Trim(o.Text)</button>
+                    }
+                }
+                <div class="cn-detail__actions">
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Href="@($"verify/history?job={s.JobId}")">Buka hasil verifikasi</MudButton>
+                    @if (s.Url is { } url) { <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Rounded.OpenInNew" OnClick="@(() => Open(url))">Sumber bukti</MudButton> }
+                </div>
+            </article>
+        }
+        else
+        {
+            <EmptyState Icon="@Icons.Material.Rounded.FormatQuote" Title="Pilih potongan bukti" Text="Klaim dan bukti ditampilkan berdampingan beserta skor NLI-nya." />
+        }
+    </Right>
+</ThreePane>
+</div>
+
+@code {
+    private List<EvidenceRow> _rows = [];
+    private List<string> _sourceTypes = [], _providers = [], _documents = [];
+    private readonly HashSet<string> _hiddenTypes = [], _hiddenProviders = [], _hiddenDocs = [];
+    private string? _text, _status, _error;
+    private string _sort = "entail";
+    private double _minEntail;
+    private bool _allProjects, _loading = true;
+    private EvidenceRow? _selected;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task SetScope(bool all)
+    {
+        _allProjects = all;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            Guid? pid = _allProjects ? null : await Workspace.EnsureActiveProjectAsync();
+            if (!_allProjects && pid is null) { _rows = []; return; }
+            var latest = await Store.ListLatestJobResultsAsync(pid);
+            var names = (await Store.ListAllDocumentsAsync()).ToDictionary(d => d.Id, d => d.FileName);
+            _rows = EvidenceIndex.Build(latest, names).ToList();
+            _sourceTypes = _rows.Select(r => r.SourceType).Distinct().Order().ToList();
+            _providers = _rows.Select(r => r.Provider ?? "lainnya").Distinct().Order().ToList();
+            _documents = _rows.Select(r => r.DocumentName ?? "Tanpa dokumen").Distinct().Order().ToList();
+            _selected = Visible.FirstOrDefault();
+        }
+        catch (Exception ex) { _error = ex.Message; _rows = []; }
+        finally { _loading = false; }
+    }
+
+    private List<EvidenceRow> Visible
+    {
+        get
+        {
+            IEnumerable<EvidenceRow> q = _rows.Where(r => !_hiddenTypes.Contains(r.SourceType)
+                && !_hiddenProviders.Contains(r.Provider ?? "lainnya")
+                && !_hiddenDocs.Contains(r.DocumentName ?? "Tanpa dokumen"));
+            if (_status is not null) { q = q.Where(r => r.FinalStatus == _status); }
+            if (_minEntail > 0) { q = q.Where(r => r.Nli is { } n && n.Entail >= _minEntail); }
+            if (!string.IsNullOrWhiteSpace(_text))
+            {
+                var t = _text.Trim();
+                q = q.Where(r => r.Text.Contains(t, StringComparison.OrdinalIgnoreCase) || r.Claim.Contains(t, StringComparison.OrdinalIgnoreCase));
+            }
+            return (_sort switch
+            {
+                "contradict" => q.OrderByDescending(r => r.Nli?.Contradict ?? -1),
+                "doc" => q.OrderBy(r => r.DocumentName).ThenBy(r => r.CitationId, StringComparer.Ordinal).ThenBy(r => r.Rank),
+                _ => q.OrderByDescending(r => r.Nli?.Entail ?? -1),
+            }).ToList();
+        }
+    }
+
+    private static void Toggle(HashSet<string> hidden, string key, bool show)
+    {
+        if (show) { hidden.Remove(key); } else { hidden.Add(key); }
+    }
+
+    private static string SourceLabel(string t) => t switch
+    {
+        "abstract" => "abstrak",
+        "fulltext" => "teks lengkap",
+        "user_document" => "dokumen Anda",
+        "title" => "judul",
+        _ => t,
+    };
+
+    private static string Trim(string s) => s.Length > 120 ? s[..120] + "…" : s;
+
+    private static RenderFragment Highlight(string text, string other) => __builder =>
+    {
+        foreach (var seg in TermHighlighter.Segments(text, other))
+        {
+            if (seg.Hit) { <mark>@seg.Text</mark> } else { @seg.Text }
+        }
+    };
+
+    private static RenderFragment NliRow(string label, double value, string status) => __builder =>
+    {
+        <div class="cn-nli__row">
+            <span class="cn-nli__label">@label</span>
+            <span class="cn-nli__bar" aria-hidden="true"><span style="width:@((value * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%; background:@StatusChip.FillVar(status)"></span></span>
+            <span class="cn-nli__val cn-num">@value.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture)</span>
+        </div>
+    };
+
+    private static async Task Open(string url)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+        {
+            await Launcher.Default.OpenAsync(uri);
+        }
+    }
+}

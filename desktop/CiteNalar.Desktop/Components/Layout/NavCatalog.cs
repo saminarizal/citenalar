@@ -31,7 +31,13 @@ public static class NavCatalog
         new("Integritas riset",
         [
             new("verify", "Verifikasi sitasi", Icons.Material.Rounded.FactCheck, "Integritas riset", "cek referensi klaim bukti halusinasi fabrikasi", ExactMatch: true),
-            new("verify/history", "Riwayat verifikasi", Icons.Material.Rounded.Rule, "Integritas riset", "hasil job laporan"),
+            new("evidence", "Evidence explorer", Icons.Material.Rounded.ManageSearch, "Integritas riset", "bukti potongan abstrak nli"),
+            new("verify/history", "Riwayat verifikasi", Icons.Material.Rounded.Rule, "Integritas riset", "hasil job"),
+        ]),
+        new("Analitik",
+        [
+            new("analytics/citations", "Analitik sitasi", Icons.Material.Rounded.PieChart, "Analitik", "status masalah metadata referensi bermasalah"),
+            new("reports", "Laporan riset", Icons.Material.Rounded.Summarize, "Analitik", "ekspor laporan docx html csv pembimbing"),
         ]),
         new("Sistem",
         [
@@ -46,8 +52,7 @@ public static class NavCatalog
     /// <summary>Fitur yang direncanakan — tidak punya halaman, tidak bisa diklik.</summary>
     public static readonly IReadOnlyList<string> Planned =
     [
-        "Profil penulis", "Pustaka referensi", "Evidence explorer", "Analitik bibliometrik", "Analitik sitasi",
-        "Laporan riset", "Dataset", "Eksperimen", "Evaluasi model & ablasi",
+        "Profil penulis", "Pustaka referensi", "Analitik bibliometrik", "Dataset", "Eksperimen", "Evaluasi model & ablasi",
     ];
 
     public static IEnumerable<NavItem> All => Groups.SelectMany(g => g.Items);

@@ -142,16 +142,34 @@ public sealed class SqliteWorkspaceStore(IDbContextFactory<AppDbContext> factory
             .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct).ConfigureAwait(false);
     }
 
+    private static async Task<List<VerificationJobRecord>> LatestFinishedJobsAsync(AppDbContext db, Guid? projectId, CancellationToken ct)
+    {
+        var q = db.VerificationJobs.AsNoTracking().Where(j => j.FinishedAt != null);
+        if (projectId is { } pid) { q = q.Where(j => j.ProjectId == pid); }
+        var jobs = await q.ToListAsync(ct).ConfigureAwait(false);
+        return jobs.GroupBy(j => (j.ProjectId, Key: j.DocumentId ?? j.Id))
+            .Select(g => g.OrderByDescending(j => j.StartedAt).First()).ToList();
+    }
+
     public async Task<IReadOnlyDictionary<string, int>> CountLatestResultsByStatusAsync(CancellationToken ct = default)
     {
         await using var db = await OpenAsync(ct).ConfigureAwait(false);
-        var jobs = await db.VerificationJobs.AsNoTracking().Where(j => j.FinishedAt != null)
-            .Select(j => new { j.Id, j.ProjectId, j.DocumentId, j.StartedAt }).ToListAsync(ct).ConfigureAwait(false);
-        var latest = jobs.GroupBy(j => (j.ProjectId, Key: j.DocumentId ?? j.Id))
-            .Select(g => g.OrderByDescending(j => j.StartedAt).First().Id).ToList();
+        var latest = (await LatestFinishedJobsAsync(db, null, ct).ConfigureAwait(false)).Select(j => j.Id).ToList();
         if (latest.Count == 0) { return new Dictionary<string, int>(); }
         return await db.VerificationResults.AsNoTracking().Where(r => latest.Contains(r.JobId)).GroupBy(r => r.FinalStatus)
             .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<LatestJobResults>> ListLatestJobResultsAsync(Guid? projectId, CancellationToken ct = default)
+    {
+        await using var db = await OpenAsync(ct).ConfigureAwait(false);
+        var jobs = await LatestFinishedJobsAsync(db, projectId, ct).ConfigureAwait(false);
+        if (jobs.Count == 0) { return []; }
+        var ids = jobs.Select(j => j.Id).ToList();
+        var results = (await db.VerificationResults.AsNoTracking().Where(r => ids.Contains(r.JobId)).ToListAsync(ct).ConfigureAwait(false))
+            .ToLookup(r => r.JobId);
+        return jobs.OrderByDescending(j => j.StartedAt)
+            .Select(j => new LatestJobResults(j, results[j.Id].ToList())).ToList();
     }
 
     public async Task<IReadOnlyList<ProjectDocument>> ListAllDocumentsAsync(CancellationToken ct = default)

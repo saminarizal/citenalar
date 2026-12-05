@@ -56,7 +56,16 @@ public interface IWorkspaceStore
     /// </summary>
     Task<IReadOnlyDictionary<string, int>> CountLatestResultsByStatusAsync(CancellationToken ct = default);
 
+    /// <summary>
+    /// Job selesai TERAKHIR per dokumen beserta hasilnya (job tanpa dokumen berdiri sendiri), untuk analitik,
+    /// evidence explorer, dan laporan. projectId null = semua proyek.
+    /// </summary>
+    Task<IReadOnlyList<LatestJobResults>> ListLatestJobResultsAsync(Guid? projectId, CancellationToken ct = default);
+
     /// <summary>Semua dokumen dan job lintas proyek — untuk ringkasan Dashboard dan log aktivitas.</summary>
     Task<IReadOnlyList<ProjectDocument>> ListAllDocumentsAsync(CancellationToken ct = default);
     Task<IReadOnlyList<VerificationJobRecord>> ListAllJobsAsync(CancellationToken ct = default);
 }
+
+/// <summary>Satu job selesai terakhir untuk satu dokumen, dengan hasil per sitasinya.</summary>
+public sealed record LatestJobResults(VerificationJobRecord Job, IReadOnlyList<VerificationResultRecord> Results);

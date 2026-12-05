@@ -1,0 +1,206 @@
+@page "/reports"
+@inject WorkspaceService Workspace
+@inject IWorkspaceStore Store
+@inject ProjectReportService Reports
+@inject ISnackbar Snackbar
+
+<PageTitle>Laporan riset — CiteNalar</PageTitle>
+
+<PageHeader Title="Laporan riset"
+            Subtitle="Laporan verifikasi tingkat proyek untuk pembimbing atau lampiran tesis. Isinya hanya angka, status, dan bukti yang tersimpan; kalimatnya dari template, bukan teks buatan AI." />
+
+@if (_error is not null) { <MudAlert Severity="Severity.Warning" Class="mb-3">@_error</MudAlert> }
+
+@if (Workspace.ActiveProjectId is null && _docs is not null)
+{
+    <Panel><EmptyState Icon="@Icons.Material.Rounded.FolderOpen" Title="Belum ada proyek aktif"><MudButton Variant="Variant.Filled" Color="Color.Primary" Href="projects">Buka Proyek</MudButton></EmptyState></Panel>
+}
+else
+{
+<div class="cn-report-grid">
+    <Panel Title="Susun laporan">
+        <div class="cn-field__label">Dokumen (hasil verifikasi terakhir)</div>
+        @if (_docs is null)
+        {
+            <MudSkeleton Height="32px" />
+        }
+        else if (_docs.Count == 0)
+        {
+            <p class="cn-small cn-muted">Belum ada dokumen yang selesai diverifikasi di proyek ini.</p>
+        }
+        @foreach (var d in _docs ?? [])
+        {
+            var dd = d;
+            <MudCheckBox T="bool" Value="@_selectedJobs.Contains(dd.JobId)" ValueChanged="@(v => ToggleJob(dd.JobId, v))" Dense="true" Size="Size.Small"
+                         Label="@($"{dd.Name} · {dd.Citations} sitasi · {Home.Ago(dd.VerifiedAt)}")" />
+        }
+
+        <div class="cn-field__label mt-4">Bagian</div>
+        <MudCheckBox T="bool" @bind-Value="_summary" Label="Ringkasan" Dense="true" Size="Size.Small" />
+        <MudCheckBox T="bool" @bind-Value="_distribution" Label="Distribusi status" Dense="true" Size="Size.Small" />
+        <MudCheckBox T="bool" @bind-Value="_review" Label="Sitasi yang perlu ditinjau" Dense="true" Size="Size.Small" />
+        <MudCheckBox T="bool" @bind-Value="_details" Label="Detail per sitasi beserta bukti (laporan jauh lebih panjang)" Dense="true" Size="Size.Small" />
+        <MudCheckBox T="bool" @bind-Value="_method" Label="Metodologi dan versi model" Dense="true" Size="Size.Small" />
+        <MudCheckBox T="bool" @bind-Value="_log" Label="Lampiran: sumber yang ditanya" Dense="true" Size="Size.Small" />
+
+        <div class="cn-field__label mt-4" id="fmt">Format</div>
+        <MudToggleGroup T="string" @bind-Value="_format" Size="Size.Small" Outlined="true" aria-labelledby="fmt">
+            <MudToggleItem Value="@("docx")" Text="DOCX" />
+            <MudToggleItem Value="@("html")" Text="HTML" />
+            <MudToggleItem Value="@("csv")" Text="CSV" />
+        </MudToggleGroup>
+        <p class="cn-hint">PDF: buat HTML, lalu di browser pilih Cetak → Simpan sebagai PDF. Tata letaknya sudah disiapkan untuk dicetak.</p>
+
+        <div class="cn-field__label mt-3" id="lng">Bahasa</div>
+        <MudToggleGroup T="string" @bind-Value="_lang" Size="Size.Small" Outlined="true" aria-labelledby="lng">
+            <MudToggleItem Value="@("id")" Text="Indonesia" />
+            <MudToggleItem Value="@("en")" Text="English" />
+        </MudToggleGroup>
+
+        <MudButton Class="mt-4" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" StartIcon="@Icons.Material.Rounded.Download"
+                   Disabled="@(_busy || _selectedJobs.Count == 0)" OnClick="CreateAsync">Buat laporan</MudButton>
+        <p class="cn-hint">Disimpan di folder Ekspor laporan lalu dibuka dengan aplikasi bawaan.</p>
+
+        <div class="cn-field__label mt-4">Laporan tersimpan</div>
+        @if (_history.Count == 0)
+        {
+            <p class="cn-small cn-muted">Belum ada.</p>
+        }
+        @foreach (var f in _history.Take(8))
+        {
+            <button type="button" class="cn-filerow" @onclick="() => OpenFile(f.FullName)">
+                <MudIcon Icon="@Icons.Material.Rounded.Description" Size="Size.Small" aria-hidden="true" />
+                <span>@f.Name</span>
+                <span class="cn-muted cn-num">@f.LastWriteTime.ToString("d MMM HH.mm", System.Globalization.CultureInfo.CurrentCulture)</span>
+            </button>
+        }
+    </Panel>
+
+    <section class="cn-paperwrap" aria-label="Pratinjau laporan">
+        @if (_preview is null)
+        {
+            <EmptyState Icon="@Icons.Material.Rounded.Summarize" Title="Pratinjau muncul di sini" Text="Pilih minimal satu dokumen." />
+        }
+        else
+        {
+            var m = _preview with { Options = Options() }; // bagian, bahasa: diterapkan langsung tanpa membaca ulang data
+            <article class="cn-paper">
+                <div class="cn-paper__meta"><span>CiteNalar · @ReportText.T(m.Options.Lang, "laporan verifikasi sitasi", "citation verification report")</span><span>@ReportText.Date(m.GeneratedAt, m.Options.Lang)</span></div>
+                <h2>@ReportText.Title(m)</h2>
+                <p class="cn-paper__sub">@m.Documents.Count @ReportText.T(m.Options.Lang, "dokumen", "document(s)") · @m.Total @ReportText.T(m.Options.Lang, "sitasi", "citations")</p>
+                @if (m.Options.Summary)
+                {
+                    <h3>@ReportText.T(m.Options.Lang, "Ringkasan", "Summary")</h3>
+                    <p>@ReportText.Summary(m)</p>
+                }
+                @if (m.Options.Distribution && m.Total > 0)
+                {
+                    <h3>@ReportText.T(m.Options.Lang, "Distribusi status", "Status distribution")</h3>
+                    <StatusDistributionBar Counts="@m.Counts" ShowAll="false" />
+                }
+                @if (m.Options.NeedsReview)
+                {
+                    var list = ReportText.ReviewList(m).ToList();
+                    <h3>@ReportText.T(m.Options.Lang, "Sitasi yang perlu ditinjau", "Citations needing review") (@list.Count)</h3>
+                    @foreach (var x in list.Take(6))
+                    {
+                        <p class="cn-paper__item"><StatusChip Status="@x.Status" Plain="true" /> <b>@x.Document @x.Marker</b> — @x.Claim</p>
+                    }
+                    @if (list.Count > 6) { <p class="cn-muted">… @(list.Count - 6) @ReportText.T(m.Options.Lang, "lainnya di laporan", "more in the report")</p> }
+                }
+                @if (m.Options.Methodology)
+                {
+                    <h3>@ReportText.T(m.Options.Lang, "Metodologi dan versi", "Methodology and versions")</h3>
+                    <p class="cn-mono cn-small">@string.Join(" · ", m.Models.Select(kv => $"{kv.Key}={kv.Value}"))</p>
+                }
+            </article>
+        }
+    </section>
+</div>
+}
+
+@code {
+    private sealed record DocChoice(Guid JobId, string Name, int Citations, DateTimeOffset VerifiedAt);
+
+    private List<DocChoice>? _docs;
+    private readonly HashSet<Guid> _selectedJobs = [];
+    private bool _summary = true, _distribution = true, _review = true, _details, _method = true, _log, _busy;
+    private string _format = "docx", _lang = "id";
+    private string? _error;
+    private ReportModel? _preview;
+    private List<FileInfo> _history = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (await Workspace.EnsureActiveProjectAsync() is not { } pid) { _docs = []; return; }
+            var names = (await Store.ListAllDocumentsAsync()).ToDictionary(d => d.Id, d => d.FileName);
+            _docs = (await Store.ListLatestJobResultsAsync(pid))
+                .Select(l => new DocChoice(l.Job.Id, l.Job.DocumentId is { } d && names.TryGetValue(d, out var n) ? n : "Tanpa dokumen",
+                    l.Results.Count, l.Job.FinishedAt ?? l.Job.StartedAt)).ToList();
+            foreach (var d in _docs) { _selectedJobs.Add(d.JobId); }
+            LoadHistory();
+            await RefreshPreview();
+        }
+        catch (Exception ex) { _error = ex.Message; _docs ??= []; }
+    }
+
+    private async Task ToggleJob(Guid id, bool on)
+    {
+        if (on) { _selectedJobs.Add(id); } else { _selectedJobs.Remove(id); }
+        await RefreshPreview();
+    }
+
+    private ReportOptions Options() => new(Workspace.ActiveProjectId!.Value, _selectedJobs.ToList(), _lang, _summary, _distribution, _review, _details, _method, _log);
+
+    private async Task RefreshPreview()
+    {
+        if (Workspace.ActiveProjectId is null || _selectedJobs.Count == 0) { _preview = null; return; }
+        try { _preview = await Reports.BuildAsync(Options()); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task CreateAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var model = await Reports.BuildAsync(Options());
+            _preview = model;
+            var bytes = _format switch
+            {
+                "html" => System.Text.Encoding.UTF8.GetBytes(HtmlReportRenderer.Render(model)),
+                "csv" => CsvReportRenderer.Render(model),
+                _ => DocxReportRenderer.Render(model),
+            };
+            Directory.CreateDirectory(AppPaths.ExportsDirectory);
+            var slug = new string(model.ProjectTitle.Where(char.IsLetterOrDigit).Take(24).ToArray());
+            var name = $"citenalar-laporan-{(slug.Length == 0 ? "proyek" : slug)}-{DateTime.Now:yyyyMMdd-HHmmss}.{_format}";
+            var path = Path.Combine(AppPaths.ExportsDirectory, name);
+            await File.WriteAllBytesAsync(path, bytes);
+            Snackbar.Add($"Laporan disimpan: {name}", Severity.Success);
+            LoadHistory();
+            await OpenFile(path);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private void LoadHistory()
+    {
+        try
+        {
+            var dir = new DirectoryInfo(AppPaths.ExportsDirectory);
+            _history = dir.Exists ? dir.GetFiles("citenalar-laporan-*").OrderByDescending(f => f.LastWriteTimeUtc).ToList() : [];
+        }
+        catch (IOException) { _history = []; }
+    }
+
+    private async Task OpenFile(string path)
+    {
+        try { await Launcher.Default.OpenAsync(new OpenFileRequest(Path.GetFileName(path), new ReadOnlyFile(path))); }
+        catch (Exception ex) { Snackbar.Add($"Tidak bisa membuka berkas: {ex.Message}", Severity.Warning); }
+    }
+}
