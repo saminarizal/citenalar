@@ -29,6 +29,7 @@ Baris pertama stdout (satu kali):
 |---|---|---|
 | GET | `/v1/health` | `{status, version, uptime_s, models_loaded[], device}` |
 | GET | `/v1/system/hardware` | CPU, RAM, GPU (CUDA/MPS), disk bebas |
+| GET | `/v1/system/process` | Sumber daya proses engine saja: RSS (MB), CPU % (satu inti = 100; `null` pada panggilan pertama), thread, uptime |
 | POST | `/v1/system/shutdown` | Shutdown terkendali |
 
 ### Providers

@@ -32,6 +32,7 @@ Mulai dari **[00-phase0-report.md](00-phase0-report.md)** (ringkasan eksekutif, 
 | 25 | [Annotation Guideline DS-SUPPORT](25-annotation-guideline.md) |
 | 26 | [Memasang Build Pengembangan](26-install-dev-builds.md) |
 | 27 | [Usulan Redesign UI/UX Desktop](27-ui-redesign-proposal.md) |
+| 28 | [Redesign UI/UX: design system & laporan](28-ui-redesign-report.md) |
 | P1 | [Phase 1 Report](phase1-report.md) · [Spike Guide](phase1-spike-guide.md) |
 | P2 | [Phase 2 Report](phase2-report.md) |
 | P3 | [Phase 3 Report](phase3-report.md) |

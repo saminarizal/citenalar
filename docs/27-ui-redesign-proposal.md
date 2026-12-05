@@ -1,6 +1,6 @@
 # 27 — Usulan Redesign UI/UX Desktop (Langkah 1–2: audit dan rancangan)
 
-> Status: **usulan, menunggu persetujuan**. Belum ada kode yang diubah. Mockup: [canvas desain](https://claude.ai/artifact/C6AmEktDsWyxpooTk7WF8c) dengan 5 artboard (dashboard terang/gelap, pencarian tiga panel, verifikasi tiga panel, command palette). Semua angka di mockup adalah contoh tata letak; di aplikasi setiap angka berasal dari app.db atau AI Engine.
+> Status: **disetujui 2026-12-05, diimplementasikan** — lihat [28](28-ui-redesign-report.md). Mockup: [canvas desain](https://claude.ai/artifact/C6AmEktDsWyxpooTk7WF8c) dengan 5 artboard (dashboard terang/gelap, pencarian tiga panel, verifikasi tiga panel, command palette). Semua angka di mockup adalah contoh tata letak; di aplikasi setiap angka berasal dari app.db atau AI Engine.
 
 ## 1. Audit (screenshot T470 + kode)
 

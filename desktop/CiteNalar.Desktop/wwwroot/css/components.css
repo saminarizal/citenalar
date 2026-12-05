@@ -81,7 +81,7 @@
   list-style: none; margin: 14px 0 0; padding: 0;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 16px;
 }
-.cn-dist__legend li.is-zero { opacity: .55; }
+.cn-dist__legend li.is-zero .cn-dist__n { color: var(--cn-text-2); font-weight: 500; }
 .cn-dist__item {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 6px; border: 0; border-radius: 6px;
   background: transparent; color: inherit; font: inherit; text-align: left;
@@ -422,3 +422,4 @@ a.cn-timeline__title:hover { text-decoration: underline; }
 .cn-about__text { margin: 8px 0; font-size: .9375rem; line-height: 1.65; }
 .cn-about__facts { width: 100%; margin-top: 8px; }
 .cn-about__facts > div { grid-template-columns: 140px minmax(0, 1fr); }
+.cn-checktable .cn-right, .cn-checktable thead th { white-space: nowrap; overflow-wrap: normal; }

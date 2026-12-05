@@ -5,6 +5,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 ## [Unreleased]
 
 ### Added
+- Redesign UI/UX desktop (docs/27, docs/28): design tokens terang/gelap dengan cek kontras WCAG otomatis, font dibundel (OFL), shell baru (sidebar ringkas yang diingat, header dengan breadcrumb/pemilih workspace/status internet dan engine/notifikasi lokal/tema, status bar, command palette Ctrl/⌘ K), Dashboard berbasis data nyata (distribusi integritas sitasi per hasil terakhir tiap dokumen, ringkasan, proyek terbaru, timeline aktivitas, status sumber akademik), pencarian dan verifikasi tiga panel yang lebarnya bisa diatur, halaman Pengaturan dan Log aktivitas; endpoint engine `GET /v1/system/process`.
+
 - Phase 8: website Astro dwibahasa (beranda, fitur, cara kerja, unduh, instalasi, kebutuhan sistem, dokumentasi, sumber akademik, riset, FAQ, privasi, lisensi, tentang, kontak, changelog); download center membaca GitHub Releases saat build; cek tautan + Lighthouse di CI. Belum dipublikasikan.
 - Phase 7: runtime AI Engine terbundel (CPython standalone + core pack + ML pack terpisah), installer Windows x64 (Inno Setup, per-pengguna) dan DMG macOS arm64 (ad-hoc) — build pengembangan, belum ditandatangani; Desktop otomatis memakai engine terbundel.
 - Phase 6a: perangkat DS-META (`fetch-crossref-sample`, `build-meta`, metrik metadata), tuning kebijakan M1, workflow `lab-meta` untuk evaluasi provider; perangkat anotasi DS-SUPPORT (`candidates`, `annotate-export`, `agreement`, `adjudicate`) dan guideline anotasi v0.1; perbandingan langsung M7 vs M6 di `lab-scifact`.
@@ -16,6 +18,12 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 - Phase 1: struktur monorepo, lisensi Apache-2.0, skeleton AI Engine (FastAPI, handshake + token loopback), solution .NET 10 (Clean Architecture + MAUI Blazor Hybrid + MudBlazor), skeleton website Astro, design tokens, workflow CI.
 
 ### Changed
+- Tagline menjadi *Discover. Verify. Reason.*
+- Warna status: *Diduga fabrikasi* ungu, *Sitasi tidak relevan* indigo; dua status abstain tetap abu-abu.
 - Navigasi Desktop dikelompokkan (Temukan, Workspace, Verifikasi, Sistem); warna status di laporan HTML mengikuti design tokens.
 - Halaman "Pencarian (pratinjau)" diganti halaman Pencarian terpadu; logging engine memakai LoggerMessage; versi paket .NET dikunci dengan packages.lock.json.
 - Nama produk: VeriCite → **CiteNalar** (ADR-0009).
+
+
+### Fixed
+- Kartu AI Engine di Dashboard kosong bila engine sudah berjalan sebelum halaman dibuka.
