@@ -11,6 +11,10 @@ import time
 from collections.abc import Mapping
 from typing import Any, ClassVar
 
+import httpx
+
+from app.academic_retrieval.errors import ProviderError
+from app.academic_retrieval.http_client import StatusMapper, parse_retry_after
 from app.academic_retrieval.metadata_normalizer import (
     Author,
     CitationCount,
@@ -31,6 +35,7 @@ from app.academic_retrieval.providers.base_provider import (
     ProviderCapability as C,
 )
 from app.academic_retrieval.rate_limiter import RatePolicy
+from app.core.errors import ErrorCode
 
 BASE = "https://api.semanticscholar.org/graph/v1"
 FIELDS = (
@@ -77,6 +82,25 @@ class SemanticScholarProvider(HttpProvider):
 
     def policies(self) -> Mapping[str, RatePolicy]:
         return {"default": RatePolicy(0.5, 1), "keyed": RatePolicy(0.9, 1)}
+
+    def status_mapper(self) -> StatusMapper | None:
+        def mapper(status: int, resp: httpx.Response) -> ProviderError | None:
+            # S2 memakai pesan "apply for a key" yang sama untuk pool anonim. Bila key SUDAH
+            # dikirim dan jawaban tetap begitu (padahal klien dibatasi 0,9 req/s), key kemungkinan
+            # belum aktif atau salah — beri tahu pengguna, jangan hanya "rate limited".
+            if status == 429 and self.credentials.api_key and "apply for a key" in resp.text.lower():
+                return ProviderError(
+                    self.id,
+                    ErrorCode.PROVIDER_RATE_LIMITED,
+                    ProviderStatus.RATE_LIMITED,
+                    "Semantic Scholar menolak permintaan (429) walaupun API key dikirim dan laju "
+                    "≤ 1 req/s. Periksa apakah key sudah aktif dan disalin dengan benar.",
+                    429,
+                    parse_retry_after(resp.headers.get("Retry-After")),
+                )
+            return None
+
+        return mapper
 
     @property
     def _endpoint(self) -> str:

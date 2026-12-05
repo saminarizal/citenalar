@@ -22,7 +22,7 @@
 ## 2. Test Results (bukti CI)
 | Suite | Ubuntu | Windows | macOS arm64 |
 |---|---|---|---|
-| Engine pytest — 110 test (ruff + mypy strict bersih) | ✅ | ✅ | ✅ |
+| Engine pytest — 109 test saat rilis Phase 3, 110 setelah perbaikan pesan S2 (ruff + mypy strict bersih) | ✅ | ✅ | ✅ |
 | .NET — 26 test, termasuk `SearchIntegrationTests` (.NET ↔ engine nyata) dan `SearchHistoryTests` | ✅ | ✅ | ✅ |
 | Restore NuGet dalam locked mode | ✅ | ✅ | ✅ |
 | Build MAUI (publish win-x64 / Mac Catalyst) | — | ✅ | ✅ |

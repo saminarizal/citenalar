@@ -227,3 +227,21 @@ async def test_gscholar_is_manual_only() -> None:
         await p.search(SearchQuery(keywords="x"))
     url = browser_search_url(SearchQuery(keywords="citation hallucination", year_from=2023))
     assert url.startswith("https://scholar.google.com/scholar?") and "as_ylo=2023" in url
+
+
+async def test_s2_429_with_key_hints_at_key_problem() -> None:
+    from app.academic_retrieval.errors import ProviderError
+    from app.academic_retrieval.http_client import RetryPolicy
+    from app.academic_retrieval.providers.base_provider import ProviderCredentials
+    from app.academic_retrieval.providers.semantic_scholar_provider import SemanticScholarProvider
+
+    body = {
+        "message": "Too Many Requests. Please wait and try again or apply for a key for higher rate limits."
+    }
+    rec = Recorder(lambda _: json_response(body, 429))
+    p = SemanticScholarProvider(transport=rec.transport, retry=RetryPolicy(max_retries=0), sleep=no_sleep)
+    p.set_credentials(ProviderCredentials(api_key="K"))
+    with pytest.raises(ProviderError) as ei:
+        await p.test_connection()
+    assert "key" in ei.value.message.lower() and ei.value.http_status == 429
+    await p.aclose()
