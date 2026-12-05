@@ -1,7 +1,7 @@
 # CiteNalar — Laporan Phase 4 (Core AI Engine / HCV-RAG)
 
 > Tanggal: 2026-12-05 · Commit: `bca9983` (4a), `f060a9e` (4b), `49182d1` (4c) · Repo: https://github.com/saminarizal/citenalar
-> Status: **Engine HCV-RAG lengkap dan hijau di CI; model asli lulus di Windows & macOS.** Gate keluar Phase 4 ("M1/M2/M3/M6/M7 berjalan pada dev set") **belum terpenuhi penuh**: runner siap, tetapi dev set DS-SUPPORT belum ada (track riset D8). Belum ada angka eksperimen yang dilaporkan.
+> Status: **Engine HCV-RAG lengkap dan hijau di CI; model asli lulus di Windows & macOS.** Gate keluar Phase 4 ("M1/M2/M3/M6/M7 berjalan pada dev set") **belum terpenuhi penuh**: runner siap, tetapi dev set DS-SUPPORT belum ada (track riset D8). Angka eksperimen pertama tersedia untuk benchmark eksternal DS-EXT (SciFact, *support-only*, §3b) — bukan data tesis.
 
 ## 1. Completed Tasks
 | Sub-tahap | Item | Hasil |
@@ -83,7 +83,7 @@ Engine: `document_processing`, `citation_extraction`, `metadata_verification`, `
 - Parser dokumen menjadi dependensi inti; model tidak dibundel — diunduh pengguna pada revisi yang dipin.
 
 ## 7. Yang Dibutuhkan dari Anda
-1. **Jalankan `lab-scifact`** (Actions → lab-scifact → Run workflow; `limit` 0, atau mis. 50 untuk uji cepat). Ini menghasilkan angka eksperimen nyata pertama (DS-EXT, support-only) dengan protokol val→tune→test; hasil diunggah sebagai artifact dan dicetak di log.
+1. ~~Jalankan `lab-scifact`~~ — selesai 2026-12-05 (run #47469145139), hasil di §3b.
 2. **Dev set DS-SUPPORT (D8)**: mulai pilot anotasi agar gate Phase 4 dapat dipenuhi dengan data tesis.
 3. Spike T470 dan konfirmasi D13 (masih tertunda).
 
