@@ -11,6 +11,15 @@ on:
         description: "Sertakan ML pack (torch/transformers) sebagai komponen opsional"
         type: boolean
         default: true
+  workflow_call:
+    inputs:
+      with_ml:
+        type: boolean
+        default: true
+      release:
+        description: "Build rilis: versi tanpa akhiran -dev (dipanggil oleh release.yml)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,7 +44,8 @@ jobs:
         run: |
           $v = (Select-String -Path ai-engine/app/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
           "APP_BASE_VERSION=$v" >> $env:GITHUB_ENV
-          "APP_VERSION=$v-dev.${{ github.run_number }}" >> $env:GITHUB_ENV
+          $suffix = if ('${{ inputs.release }}' -eq 'true') { '' } else { "-dev.${{ github.run_number }}" }
+          "APP_VERSION=$v$suffix" >> $env:GITHUB_ENV
       - name: Build engine pack(s)
         run: |
           $ml = if ($env:WITH_ML -eq 'true') { '--ml' } else { '' }
@@ -108,6 +118,6 @@ jobs:
           Get-Content out\SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: citenalar-win-x64-dev-unsigned
+          name: ${{ inputs.release && 'citenalar-win-x64-release' || 'citenalar-win-x64-dev-unsigned' }}
           path: out
           retention-days: 14
