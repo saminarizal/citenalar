@@ -427,7 +427,7 @@ class TuneResult(BaseModel):
     objective: str = "macro_f1"
     split: str
     n: int
-    best: dict[str, float]
+    best: dict[str, int | float | str]
     best_score: float
     grid_size: int
     dataset_sha256: str | None = None
@@ -444,9 +444,23 @@ def tune(preds: list[Prediction], method: Method, base: DecisionThresholds) -> T
     if any(p.split != "val" for p in preds):
         raise ValueError("Tuning hanya boleh memakai split 'val'.")
     gold = [p.gold for p in preds]
-    best: tuple[float, dict[str, float]] = (-1.0, {})
+    best: tuple[float, dict[str, int | float | str]] = (-1.0, {})
     count = 0
-    if method in ("M2", "M3"):
+    if method == "M1":
+        # Kebijakan metadata (bukan ambang skor): seberapa berat kesalahan metadata sebelum INVALID_METADATA,
+        # dan berapa indikator untuk SUSPECTED_FABRICATED. Grid dimulai dari 2 karena CN-045 mewajibkan
+        # ≥2 indikator (≥1 kuat); profil hasil tuning tidak boleh melanggar kriteria penerimaan produk.
+        for sev in ("critical", "major", "minor"):
+            for k in (2, 3):
+                count += 1
+                th = base.model_copy(
+                    update={"invalid_metadata_min_severity": sev, "fabrication_min_indicators": k}
+                )
+                pred = [m1_label(decide(p.metadata, None, th), p.metadata) for p in preds]
+                s = macro_f1(gold, pred)
+                if s > best[0]:
+                    best = (s, {"invalid_metadata_min_severity": sev, "fabrication_min_indicators": k})
+    elif method in ("M2", "M3"):
         for tau in _grid(0.0, 1.0, 0.02):
             count += 1
             pred = [
@@ -475,7 +489,7 @@ def tune(preds: list[Prediction], method: Method, base: DecisionThresholds) -> T
                     if s > best[0]:
                         best = (s, {"tau_entail": te, "tau_contra": tc, "tau_abstain": ta})
     else:
-        raise ValueError("M1 tidak memiliki ambang yang di-tune.")
+        raise ValueError(f"Metode {method} tidak memiliki ambang yang di-tune.")
     return TuneResult(
         method=method, split="val", n=len(preds), best=best[1], best_score=round(best[0], 4), grid_size=count
     )

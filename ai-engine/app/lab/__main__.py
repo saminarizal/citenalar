@@ -81,9 +81,10 @@ def _apply_tuned(cfg: PipelineConfig, path: Path) -> PipelineConfig:
     if t.method != cfg.method:
         raise SystemExit(f"File ambang untuk {t.method}, bukan {cfg.method}.")
     profile = f"tuned:{sha256_file(path)[:8]}"
+    policy = ("invalid_metadata_min_severity", "fabrication_min_indicators")
     th = cfg.thresholds.model_copy(
         update={
-            **{k: v for k, v in t.best.items() if k.startswith("tau_")},
+            **{k: v for k, v in t.best.items() if k.startswith("tau_") or k in policy},
             "profile": profile,
             "provisional": False,
         }
@@ -149,6 +150,10 @@ def cmd_run(a: argparse.Namespace) -> int:
         metrics[origin] = compute_metrics(
             [p.gold for p in sub], [p.pred for p in sub], seed=a.seed
         ).model_dump()
+    if any((i.model_extra or {}).get("meta_label") for i in items):
+        from app.lab.ds_meta import meta_metrics
+
+        metrics["meta"] = meta_metrics(items, preds).model_dump()
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2, ensure_ascii=False), encoding="utf-8")
     model_tags = {}
     if a.method in ("M3", "M6", "M7"):
@@ -185,6 +190,17 @@ def cmd_run(a: argparse.Namespace) -> int:
         f"{out}: n={m['n']} macro-F1={m['macro_f1']} CI95={m['macro_f1_ci95']} "
         f"akurasi={m['accuracy']} abstain={m['abstention_rate']}"
     )
+    if "meta" in metrics:
+        mm = metrics["meta"]
+        print(
+            f"  metadata: coverage={mm['coverage']} FPR-valid={mm['valid_false_positive_rate']} "
+            f"deteksi-fabrikasi={mm['fabricated_detection_rate']} "
+            + " ".join(
+                f"{k}={v['field_detected_strict']}"
+                for k, v in mm["by_label"].items()
+                if v["field_detected_strict"] is not None
+            )
+        )
     return 0
 
 
@@ -254,6 +270,65 @@ def cmd_import_scifact(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_fetch_crossref(a: argparse.Namespace) -> int:
+    import os
+
+    from app.lab.ds_meta import fetch_crossref_sample
+
+    seeds = fetch_crossref_sample(
+        a.n, from_year=a.from_year, until_year=a.until_year, mailto=os.environ.get("CITENALAR_CONTACT_EMAIL")
+    )
+    write_jsonl(Path(a.out), seeds)
+    print(
+        f"{len(seeds)} karya seed ditulis ke {a.out} "
+        "(bekukan berkas ini; sampel Crossref tidak dapat di-seed)"
+    )
+    return 0 if len(seeds) >= a.n else 1
+
+
+def cmd_build_meta(a: argparse.Namespace) -> int:
+    import os
+
+    import httpx
+
+    from app.lab.ds_meta import SeedWork, build
+
+    seeds = [
+        SeedWork.model_validate_json(x)
+        for x in Path(a.seeds).read_text(encoding="utf-8").splitlines()
+        if x.strip()
+    ]
+    client = None
+    if a.check_doi:
+        email = os.environ.get("CITENALAR_CONTACT_EMAIL")
+        client = httpx.Client(
+            timeout=30,
+            params={"mailto": email} if email else None,
+            headers={"User-Agent": f"CiteNalar-Lab/0.1 (mailto:{email})" if email else "CiteNalar-Lab/0.1"},
+        )
+    try:
+        items, report = build(seeds, seed=a.seed, check_client=client)
+    finally:
+        if client:
+            client.close()
+    write_jsonl(Path(a.out), items)
+    rep = validate_items(items)
+    report_path = Path(a.out).with_suffix(".build.json")
+    report_path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    print(f"{len(items)} item ditulis ke {a.out}; label {report.by_label}; split {report.by_split}")
+    for e in rep.errors:
+        print(f"  x {e}")
+    return 1 if rep.errors else 0
+
+
+def cmd_meta_metrics(a: argparse.Namespace) -> int:
+    from app.lab.ds_meta import meta_metrics
+
+    items = load_items(Path(a.dataset))
+    _print(meta_metrics(items, _load_preds(Path(a.run) / "predictions.jsonl")).model_dump())
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m app.lab")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -296,6 +371,22 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("data_dir")
     i.add_argument("--out", required=True)
     i.set_defaults(fn=cmd_import_scifact)
+    f = sub.add_parser("fetch-crossref-sample")
+    f.add_argument("--n", type=int, default=250)
+    f.add_argument("--from-year", type=int, default=2000)
+    f.add_argument("--until-year", type=int, default=2024)
+    f.add_argument("--out", required=True)
+    f.set_defaults(fn=cmd_fetch_crossref)
+    b = sub.add_parser("build-meta")
+    b.add_argument("seeds")
+    b.add_argument("--out", required=True)
+    b.add_argument("--seed", type=int, default=13)
+    b.add_argument("--check-doi", action="store_true", help="pastikan DOI rekaan tidak terdaftar di Crossref")
+    b.set_defaults(fn=cmd_build_meta)
+    mm = sub.add_parser("meta-metrics")
+    mm.add_argument("run")
+    mm.add_argument("--dataset", required=True)
+    mm.set_defaults(fn=cmd_meta_metrics)
     a = ap.parse_args(argv)
     return int(a.fn(a))
 

@@ -57,6 +57,9 @@ jobs:
           done
           uv run python -m app.lab compare $(ls -td runs/test/*-M2 | head -1) $(ls -td runs/test/*-M3 | head -1) \
             $(ls -td runs/test/*-M6 | head -1) $(ls -td runs/test/*-M7 | head -1) | tee runs/compare-vs-M2.json
+          # Kontribusi retrieval diuji langsung (M7 vs M6), bukan disimpulkan dari selisih masing-masing ke M2
+          uv run python -m app.lab compare $(ls -td runs/test/*-M6 | head -1) $(ls -td runs/test/*-M7 | head -1) \
+            | tee runs/compare-M7-vs-M6.json
           for f in runs/test/*/metrics.json; do echo "== $f"; python3 -c "import json,sys; m=json.load(open('$f'))['all']; \
             print({k: m[k] for k in ('n','macro_f1','macro_f1_ci95','accuracy','abstention_rate')})"; done
       - uses: actions/upload-artifact@v4

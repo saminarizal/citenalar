@@ -1,0 +1,114 @@
+name: lab-meta
+
+# Eksperimen DS-META (RQ1 existence/metadata/fabrikasi, RQ5 evaluasi provider) — docs/16 §1, §4.
+# HANYA manual. Per konfigurasi provider: snapshot bertanggal → M1 val → tune kebijakan → M1 test.
+# Seed & dataset: memakai berkas beku di datasets/ds-meta bila ada; bila belum, diambil/dibangun di run ini
+# lalu diunggah sebagai artifact untuk dibekukan ke repo.
+# Lisensi: hanya keluaran dari sumber CC0 (Crossref, OpenAlex) yang diunggah utuh; untuk S2/PubMed/Scopus
+# dan gabungan, hanya metrik + konfigurasi (tanpa metadata mentah) — docs/15 §6.
+on:
+  workflow_dispatch:
+    inputs:
+      configs:
+        description: "Konfigurasi provider (spasi); 'all' = crossref,openalex,s2,pubmed,scopus"
+        default: "crossref openalex s2 pubmed scopus all"
+      n_seeds:
+        description: "Jumlah karya seed bila seed belum dibekukan"
+        default: "250"
+
+permissions:
+  contents: read
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    defaults:
+      run:
+        working-directory: ai-engine
+        shell: bash
+    env:
+      CITENALAR_CONTACT_EMAIL: ${{ secrets.CITENALAR_CONTACT_EMAIL }}
+      OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+      NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+      S2_API_KEY: ${{ secrets.S2_API_KEY }}
+      ELSEVIER_API_KEY: ${{ secrets.ELSEVIER_API_KEY }}
+      ELSEVIER_INSTTOKEN: ${{ secrets.ELSEVIER_INSTTOKEN }}
+      CONFIGS: ${{ inputs.configs }}
+      N_SEEDS: ${{ inputs.n_seeds }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - name: Seeds and dataset (frozen or fresh)
+        run: |
+          set -euo pipefail
+          mkdir -p runs/data
+          SEEDS=../datasets/ds-meta/seeds.jsonl
+          DS=../datasets/ds-meta/ds-meta.jsonl
+          if [ ! -f "$SEEDS" ]; then
+            uv run python -m app.lab fetch-crossref-sample --n "$N_SEEDS" --out runs/data/seeds.jsonl
+            SEEDS=runs/data/seeds.jsonl
+          fi
+          if [ ! -f "$DS" ]; then
+            uv run python -m app.lab build-meta "$SEEDS" --out runs/data/ds-meta.jsonl --seed 13 --check-doi
+            DS=runs/data/ds-meta.jsonl
+          fi
+          cp "$DS" runs/data/dataset-used.jsonl
+          sha256sum "$SEEDS" "$DS" | tee runs/data/sha256.txt
+          uv run python -m app.lab validate "$DS" | tee runs/data/validate.json
+      - name: Snapshot + M1 per provider config
+        run: |
+          set -euo pipefail
+          DS=runs/data/dataset-used.jsonl
+          for C in $CONFIGS; do
+            P=$C; [ "$C" = all ] && P=crossref,openalex,s2,pubmed,scopus
+            mkdir -p runs/$C
+            echo "::group::snapshot $C ($P)"
+            uv run python -m app.lab snapshot "$DS" --providers "$P" --out runs/$C/snapshot.jsonl --concurrency 4
+            echo "::endgroup::"
+            uv run python -m app.lab run --dataset "$DS" --method M1 --split val --snapshot runs/$C/snapshot.jsonl \
+              --out-dir runs/$C/val
+            uv run python -m app.lab tune "$(ls -td runs/$C/val/*-M1 | head -1)" --out runs/$C/tuned-M1.json
+            uv run python -m app.lab run --dataset "$DS" --method M1 --split test --snapshot runs/$C/snapshot.jsonl \
+              --out-dir runs/$C/test-default
+            uv run python -m app.lab run --dataset "$DS" --method M1 --split test --snapshot runs/$C/snapshot.jsonl \
+              --thresholds runs/$C/tuned-M1.json --out-dir runs/$C/test
+          done
+      - name: Compare configs on test (baseline = first config)
+        run: |
+          set -euo pipefail
+          FIRST=$(echo $CONFIGS | awk '{print $1}')
+          OTHERS=""
+          for C in $CONFIGS; do [ "$C" != "$FIRST" ] && OTHERS="$OTHERS $(ls -td runs/$C/test/*-M1 | head -1)"; done
+          if [ -n "$OTHERS" ]; then
+            uv run python -m app.lab compare "$(ls -td runs/$FIRST/test/*-M1 | head -1)" $OTHERS | tee runs/compare-configs.json
+          fi
+          for f in runs/*/test*/*/metrics.json; do echo "== $f"; python3 - "$f" <<'PY'
+          import json, sys
+          m = json.load(open(sys.argv[1]))
+          a, mm = m["all"], m.get("meta", {})
+          print({k: a[k] for k in ("n", "macro_f1", "macro_f1_ci95", "accuracy")})
+          print({k: mm.get(k) for k in ("coverage", "valid_false_positive_rate", "valid_any_field_mismatch_rate",
+                                         "fabricated_detection_rate", "fabricated_wrongly_found_rate")})
+          for lab, v in (mm.get("by_label") or {}).items():
+              print(" ", lab, v["n"], v["status"], "strict", v["field_detected_strict"], "lenient", v["field_detected_lenient"])
+          PY
+          done
+      - name: Strip non-CC0 metadata before upload
+        if: always()
+        run: |
+          for C in $CONFIGS; do
+            case "$C" in
+              crossref|openalex) ;;
+              *) find runs/$C -name 'snapshot.jsonl' -delete; find runs/$C -name 'predictions.jsonl' -delete ;;
+            esac
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-meta-runs
+          retention-days: 30
+          path: ai-engine/runs
