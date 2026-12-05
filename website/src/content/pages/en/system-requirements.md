@@ -3,7 +3,7 @@ title: System requirements
 description: The hardware and operating systems CiteNalar needs, based on the builds tested so far.
 ---
 
-> The sizes below come from the test build of 5 December 2026. Memory needs and processing times have not been measured on real devices yet, so they are still targets.
+> The sizes below are approximate; the exact size of each file is shown on the Download page. Memory needs and processing times have not been measured on real devices yet, so they are still targets.
 
 ## Windows
 

@@ -5,18 +5,21 @@ import StatusChip from "../components/StatusChip.astro";
 import { type Lang, localePath } from "../i18n/ui";
 import { STATUSES, statusDesc } from "../data/statuses";
 import type { IconName } from "../data/icons";
+import { loadReleases } from "../lib/releases.mjs";
 
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 
-// Grup menu mengikuti NavCatalog aplikasi Desktop. "new": masuk di build uji Desember 2026; "soon": tampilan belum selesai.
+// Grup menu mengikuti NavCatalog aplikasi Desktop. "new": hadir di versi terbaru; "soon": tampilan belum selesai.
 type Item = { name: string; desc: string; flag?: "new" | "soon" };
 const c = {
   id: {
     h1: "Periksa setiap sitasi sebelum pembimbing atau reviewer yang memeriksanya.",
     lead: "CiteNalar adalah aplikasi desktop untuk Windows dan macOS. Ia mencocokkan daftar pustaka Anda dengan Crossref, OpenAlex, Semantic Scholar, PubMed, dan Scopus, lalu membaca abstrak referensi untuk menilai apakah klaim Anda memang didukung. Naskah Anda tidak pernah meninggalkan komputer.",
-    status: "Dalam pengembangan. Build uji Windows dan macOS sedang dicoba di perangkat nyata; belum ada rilis publik.",
-    cta1: "Lihat status unduhan",
+    platforms: "Untuk Windows 10/11 dan macOS 14+ (Apple Silicon).",
+    latest: "Versi terbaru:",
+    latestPre: "Pra-rilis terbaru:",
+    cta1: "Unduh CiteNalar",
     cta2: "Pelajari cara kerjanya",
     sheetFile: "naskah-tesis-bab2.docx",
     sheetPage: "hlm. 14",
@@ -38,14 +41,14 @@ const c = {
       ["Reason.", "Nalar", "Kalimat yang mengutip dibandingkan dengan abstrak referensi memakai model NLI yang berjalan di komputer Anda. Setiap keputusan menunjukkan buktinya."],
     ],
     menusH: "Semua yang Anda butuhkan untuk bab tinjauan pustaka, dalam satu jendela.",
-    menusLead: "Menu bertanda baru masuk di build uji Desember 2026. Lab peneliti dipakai untuk eksperimen tesis dan muncul bila mode peneliti dinyalakan.",
+    menusLead: "Menu bertanda baru hadir di versi terbaru. Lab peneliti dipakai untuk eksperimen tesis dan muncul bila mode peneliti dinyalakan.",
     appCrumb: "Workspace /",
     appPage: "Pustaka referensi",
     appProject: "Proyek: Tesis bab 2",
     appSub: "Duplikat digabung per DOI; jumlah sitasi tetap per sumber.",
     appCols: ["Judul", "Tahun", "Sumber", "Verifikasi"],
     notCited: "belum dikutip",
-    cap2: "Aplikasi CiteNalar di build uji. Judul dan status pada gambar ini adalah contoh.",
+    cap2: "Tampilan aplikasi CiteNalar. Judul dan status pada gambar ini adalah contoh.",
     side: [["Temukan", [["search", "Pencarian akademik"], ["user", "Profil penulis"]]], ["Workspace", [["folder", "Proyek riset"], ["file", "Dokumen"], ["book", "Pustaka referensi"]]], ["Integritas riset", [["verify", "Verifikasi sitasi"], ["lens", "Evidence explorer"]]], ["Analitik", [["pie", "Analitik sitasi"], ["chart", "Bibliometrik"], ["report", "Laporan riset"]]]],
     groups: [
       ["Temukan", [
@@ -104,19 +107,20 @@ const c = {
       "Akurasi pada dataset tesis sedang dievaluasi. Angkanya dipublikasikan setelah evaluasi selesai.",
     ],
     researchMore: "Tentang riset HCV-RAG",
-    dlTitle: "Coba build uji, atau pantau rilis pertamanya.",
-    dlLead: "Installer belum ditandatangani secara digital, jadi Windows dan macOS akan memperingatkan saat dibuka. Rilis publik menunggu uji di perangkat nyata selesai.",
+    dlTitle: "Unduh CiteNalar untuk Windows atau macOS.",
+    dlLead: "Gratis dan sumber terbuka, tanpa akun. Periksa kebutuhan sistem sebelum memasang, lalu cocokkan checksum berkas yang diunduh.",
     req: "Kebutuhan sistem",
     win: ["Windows 10/11, 64-bit", "Windows 10 1809 atau lebih baru. Installer ±352 MiB."],
     mac: ["macOS 14+, Apple Silicon", "M1 atau lebih baru. DMG ±647 MiB."],
     no: ["Belum didukung", "Linux, Windows on ARM, Mac Intel, dan perangkat seluler."],
-    testBuild: "build uji",
   },
   en: {
     h1: "Check every citation before your supervisor or reviewer does.",
     lead: "CiteNalar is a desktop app for Windows and macOS. It matches your reference list against Crossref, OpenAlex, Semantic Scholar, PubMed and Scopus, then reads each reference's abstract to judge whether your claim is actually supported. Your manuscript never leaves your computer.",
-    status: "In development. Windows and macOS test builds are being tried on real devices; there is no public release yet.",
-    cta1: "See download status",
+    platforms: "For Windows 10/11 and macOS 14+ (Apple Silicon).",
+    latest: "Latest version:",
+    latestPre: "Latest pre-release:",
+    cta1: "Download CiteNalar",
     cta2: "Learn how it works",
     sheetFile: "thesis-chapter2.docx",
     sheetPage: "p. 14",
@@ -138,14 +142,14 @@ const c = {
       ["Reason.", "Judge", "The citing sentence is compared with the reference's abstract using an NLI model that runs on your computer. Every decision shows its evidence."],
     ],
     menusH: "Everything your literature review chapter needs, in one window.",
-    menusLead: "Menus marked new arrived in the December 2026 test build. The research lab is for thesis experiments and appears when researcher mode is turned on.",
+    menusLead: "Menus marked new arrived in the latest version. The research lab is for thesis experiments and appears when researcher mode is turned on.",
     appCrumb: "Workspace /",
     appPage: "Reference library",
     appProject: "Project: Thesis chapter 2",
     appSub: "Duplicates merged by DOI; citation counts kept per source.",
     appCols: ["Title", "Year", "Sources", "Verification"],
     notCited: "not cited yet",
-    cap2: "The CiteNalar app in a test build. Titles and statuses in this picture are examples. The app interface is in Indonesian.",
+    cap2: "The CiteNalar app. Titles and statuses in this picture are examples. The app interface is in Indonesian.",
     side: [["Discover", [["search", "Academic search"], ["user", "Author profiles"]]], ["Workspace", [["folder", "Research projects"], ["file", "Documents"], ["book", "Reference library"]]], ["Research integrity", [["verify", "Citation verification"], ["lens", "Evidence explorer"]]], ["Analytics", [["pie", "Citation analytics"], ["chart", "Bibliometrics"], ["report", "Research reports"]]]],
     groups: [
       ["Discover", [
@@ -204,15 +208,17 @@ const c = {
       "Accuracy on the thesis dataset is being evaluated. Figures will be published once the evaluation is complete.",
     ],
     researchMore: "About the HCV-RAG research",
-    dlTitle: "Try a test build, or follow the first release.",
-    dlLead: "The installers are not digitally signed yet, so Windows and macOS will warn you when opening them. A public release waits until testing on real devices is complete.",
+    dlTitle: "Download CiteNalar for Windows or macOS.",
+    dlLead: "Free and open source, with no account. Check the system requirements before installing, then verify the checksum of the downloaded file.",
     req: "System requirements",
     win: ["Windows 10/11, 64-bit", "Windows 10 1809 or later. Installer ±352 MiB."],
     mac: ["macOS 14+, Apple Silicon", "M1 or later. DMG ±647 MiB."],
     no: ["Not supported yet", "Linux, Windows on ARM, Intel Macs and mobile devices."],
-    testBuild: "test build",
   },
 }[lang];
+
+const rel = await loadReleases();
+const latest = rel.releases.find((r) => !r.prerelease) ?? rel.releases[0] ?? null;
 
 const rows = [
   { t: "Adaptive sampling for coastal sediment transport models", y: 2019, s: ["Crossref", "OpenAlex"], st: "supported" },
@@ -228,7 +234,7 @@ const rows = [
       <div>
         <h1 class="h-xl">{c.h1}</h1>
         <p class="lead">{c.lead}</p>
-        <p class="state" role="status"><i aria-hidden="true"></i><span>{c.status}</span></p>
+        <p class:list={["state", { "state-ok": latest }]}><i aria-hidden="true"></i><span>{latest ? <><b>{latest.prerelease ? c.latestPre : c.latest} {latest.name}.</b> </> : null}{c.platforms}</span></p>
         <div class="ctas">
           <a href={localePath(lang, "download")} class="btn btn-p"><Icon name="download" size={18} stroke={2} />{c.cta1}</a>
           <a href={localePath(lang, "how-it-works")} class="btn btn-s">{c.cta2}</a>
@@ -366,8 +372,8 @@ const rows = [
         </div>
       </div>
       <div class="plat">
-        <div class="prow"><Icon name="windows" size={30} stroke={1.6} /><div><b>{c.win[0]}</b><span class="d">{c.win[1]}</span></div><span class="tag-warn">{c.testBuild}</span></div>
-        <div class="prow"><Icon name="apple" size={30} stroke={1.6} /><div><b>{c.mac[0]}</b><span class="d">{c.mac[1]}</span></div><span class="tag-warn">{c.testBuild}</span></div>
+        <div class="prow"><Icon name="windows" size={30} stroke={1.6} /><div><b>{c.win[0]}</b><span class="d">{c.win[1]}</span></div><span></span></div>
+        <div class="prow"><Icon name="apple" size={30} stroke={1.6} /><div><b>{c.mac[0]}</b><span class="d">{c.mac[1]}</span></div><span></span></div>
         <div class="prow off"><Icon name="x" size={26} /><div><b>{c.no[0]}</b><span class="d">{c.no[1]}</span></div><span></span></div>
       </div>
     </div>

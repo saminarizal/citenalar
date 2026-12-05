@@ -3,7 +3,7 @@ title: Kebutuhan sistem
 description: Perangkat dan sistem operasi yang dibutuhkan CiteNalar, berdasarkan build yang sudah diuji.
 ---
 
-> Angka ukuran di bawah berasal dari build uji 5 Desember 2026. Kebutuhan RAM dan waktu proses belum diukur di perangkat nyata, jadi masih berupa target.
+> Ukuran di bawah adalah perkiraan; ukuran pasti setiap berkas tercantum di halaman Unduh. Kebutuhan RAM dan waktu proses belum diukur di perangkat nyata, jadi masih berupa target.
 
 ## Windows
 
