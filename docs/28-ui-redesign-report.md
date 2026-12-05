@@ -136,6 +136,6 @@ Permintaan lanjutan: sembilan menu yang sebelumnya ada di daftar "Direncanakan".
 Keterbatasan:
 - Scopus Author API butuh akses institusi dan belum dipakai; Google Scholar hanya tautan pencarian profil di browser.
 - Pemakaian publikasi di dokumen dicocokkan dari hasil verifikasi terakhir lewat DOI, lalu judul ternormalisasi. Referensi tanpa DOI dengan judul berbeda ejaan tidak terhubung.
-- Karya penulis dibatasi 200 per sumber (diurutkan sitasi). Bila terpotong, halaman menyebutkannya.
+- Karya penulis dibatasi 200 per sumber. OpenAlex mengembalikan 200 dengan sitasi terbanyak; Semantic Scholar mengembalikan 200 pertama menurut urutannya sendiri. Bila terpotong, halaman menyebutkannya.
 - Belum ada uji komponen UI otomatis untuk halaman baru; logika inti (dedup, ekspor, bibliometrik, pengelompokan ORCID) diuji di `LibraryTests` dan `AnalyticsTests`.
 

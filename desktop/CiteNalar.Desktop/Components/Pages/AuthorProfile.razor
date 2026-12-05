@@ -194,7 +194,13 @@
                 {
                     var w = await Providers.GetAuthorWorksAsync(m.Provider, m.AuthorId, 200);
                     all.AddRange(w.Items);
-                    if (w.Truncated) { _worksNotes.Add($"{ProviderName(m.Provider)}: menampilkan {w.Items.Count} karya dengan sitasi terbanyak dari {w.Total?.ToString(System.Globalization.CultureInfo.CurrentCulture) ?? "lebih banyak"}."); }
+                    if (w.Truncated)
+                    {
+                        var of = w.Total?.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) ?? "lebih banyak";
+                        _worksNotes.Add(m.Provider == "openalex"
+                            ? $"{ProviderName(m.Provider)}: menampilkan {w.Items.Count} karya dengan sitasi terbanyak dari {of}."
+                            : $"{ProviderName(m.Provider)}: menampilkan {w.Items.Count} karya pertama yang dikembalikan sumber (bukan pilihan menurut sitasi); karya lain tidak ditampilkan.");
+                    }
                 }
                 catch (Exception ex) { _worksNotes.Add($"{ProviderName(m.Provider)}: karya tidak dapat diambil ({ex.Message})."); }
             }
