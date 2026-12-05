@@ -31,6 +31,8 @@
 
 **Live setelah secret OpenAlex & Elsevier diisi (run `47463697056` dan `47463916046`, 2026-12-05):** OpenAlex ✅ (termasuk boolean di `search`, filter `pmid:`, `title.search` + `primary_location.source.issn`), Scopus ✅ dari runner CI tanpa insttoken (koneksi, lookup DOI, boolean `AND NOT`, `PMID()`), Crossref ✅, PubMed ✅, unified ✅. Semantic Scholar ❌: secret `S2_API_KEY` terisi (44 karakter, tanpa spasi di tepi), tetapi diagnostik run `47464494330` menunjukkan permintaan **pertama** dengan key sudah 429, dan probe dengan key maupun tanpa key mendapat jawaban identik (`TooManyRequestsException` dari API Gateway, pesan "apply for a key"). Artinya key tidak memberi kuota tersendiri — kemungkinan belum aktif atau bukan API key yang disetujui. Kode CiteNalar tidak diubah untuk ini; pesan error kini menyarankan pengecekan key.
 
+**Penyelesaian (run manual `47465701166`, 2026-12-05 09.08 WIB): 8/8 live test lulus**, termasuk Semantic Scholar dengan key. Penyebab 429 sebelumnya: run terakhir (08.56 WIB) berjalan sebelum email persetujuan key terkirim (~09.00 WIB), sehingga key belum aktif. Kelima provider API kini terbukti bekerja dengan API asli.
+
 ## 3. Temuan
 - **Semantic Scholar** `/paper/search` hanya menerima teks polos dan kata bertanda hubung tidak menghasilkan apa pun (dokumentasi resmi). Translator mengganti tanda hubung dengan spasi dan memberi peringatan.
 - **OpenAlex** mendukung boolean di `search`, tetapi pencarian dikenai biaya 10× list+filter (R25), dan filter `title.search` berstatus deprecated (R26).
@@ -61,7 +63,7 @@ Provider Crossref/OpenAlex/PubMed/S2/Scopus (memakai translator; lookup PMID unt
 - Urutan berdasarkan sitasi selalu menyebut satu provider (`citations:<provider>`).
 
 ## 8. Blockers & Yang Dibutuhkan dari Anda
-1. ~~`OPENALEX_API_KEY`, `ELSEVIER_API_KEY`~~ ✅ terisi dan lulus live. `S2_API_KEY` terisi tetapi ditolak (429) — periksa nilainya, atau hapus secret itu sampai key disetujui (test kembali *skip*).
+1. ~~GitHub Secrets OpenAlex, Elsevier, Semantic Scholar~~ ✅ semua terisi dan lulus live (2026-12-05).
 2. Spike T470 (`scripts\spike-windows.ps1 -LaunchApp`), sekarang mencakup Pencarian dan Riwayat.
 3. Konfirmasi asumsi D13 = opsi 1.
 
