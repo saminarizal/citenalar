@@ -45,7 +45,7 @@ jobs:
       - run: npm run check:links
       - name: Lighthouse (accessibility, best practices, SEO)
         run: npx -y @lhci/cli@0.16.1 autorun
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: website-lighthouse
@@ -53,7 +53,7 @@ jobs:
           retention-days: 7
       - run: npm audit --omit=dev --audit-level=high
         continue-on-error: true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: website-dist
           path: website/dist
