@@ -52,6 +52,7 @@ dev = [
     "types-psutil",
     "types-defusedxml>=0.7.0.20260504",
     "reportlab>=5.1.3",
+    "numpy>=2.5.5",
 ]
 
 [build-system]
@@ -63,12 +64,12 @@ packages = ["app"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q -m 'not live'"
+addopts = "-q -m 'not live and not ml'"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
     "live: memanggil API eksternal nyata (butuh kredensial; dijalankan terjadwal)",
-    "ml: butuh ML pack (torch/faiss/transformers)",
+    "ml: butuh ML pack + model terunduh (torch/transformers/sentence-transformers); dijalankan di CI",
 ]
 
 [tool.ruff]
@@ -93,7 +94,7 @@ packages = ["app"]
 [[tool.mypy.overrides]]
 # Paket ML/parser bersifat opsional (extras) dan tanpa stub tipe.
 module = ["torch", "torch.*", "faiss", "numpy", "transformers", "sentence_transformers", "pdfminer", "pypdfium2", "docx",
-          "bibtexparser", "bibtexparser.*", "rispy"]
+          "bibtexparser", "bibtexparser.*", "rispy", "huggingface_hub", "huggingface_hub.*"]
 ignore_missing_imports = true
 
 [tool.uv]

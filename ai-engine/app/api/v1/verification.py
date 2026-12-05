@@ -19,6 +19,8 @@ from app.decision_engine import Decision, decide
 from app.document_processing import DocumentError, ParsedDocument, parse_document
 from app.explainability import Explanation, explain
 from app.metadata_verification import MetadataVerification, MetadataVerifier, ReferenceInput
+from app.model_management import REGISTRY, ModelManager, ModelUnavailable, ml_available
+from app.pipeline import CitationInput, CitationResult, PipelineConfig, verify_citation
 
 router = APIRouter(prefix="/v1", tags=["verification"])
 
@@ -140,3 +142,71 @@ async def verify_reference(body: VerifyReferenceIn, request: Request) -> JSONRes
     return VerifyReferenceOut(
         metadata=meta, decision=decision, explanation=explain(decision, meta, None, body.lang)
     )
+
+
+# ------------------------------------------------------------------ models
+def _models(request: Request) -> ModelManager:
+    m: ModelManager = request.app.state.models
+    return m
+
+
+@router.get("/models", response_model=None)
+async def list_models(request: Request) -> dict[str, Any]:
+    return {"ml_available": ml_available(), "models": [s.model_dump() for s in _models(request).states()]}
+
+
+@router.post("/models/{model_id}/download", status_code=202, response_model=None)
+async def download_model(model_id: str, request: Request) -> JSONResponse | dict[str, Any]:
+    mm = _models(request)
+    if model_id not in REGISTRY:
+        return error_response(404, ErrorCode.NOT_FOUND, f"Model '{model_id}' tidak ada di registry")
+    if not ml_available():
+        return error_response(409, ErrorCode.MODEL_NOT_INSTALLED, "Paket ML belum terpasang.")
+    if mm.state(model_id).downloading:
+        return mm.state(model_id).model_dump()
+
+    async def run() -> None:
+        try:
+            await asyncio.to_thread(mm.download, model_id)
+        except Exception:  # noqa: S110 — error disimpan di state model dan ditampilkan lewat GET /v1/models
+            pass
+
+    task = asyncio.create_task(run())
+    request.app.state.background.add(task)
+    task.add_done_callback(request.app.state.background.discard)
+    await asyncio.sleep(0)
+    return mm.state(model_id).model_dump()
+
+
+@router.post("/models/{model_id}/verify", response_model=None)
+async def verify_model(model_id: str, request: Request) -> JSONResponse | dict[str, Any]:
+    if model_id not in REGISTRY:
+        return error_response(404, ErrorCode.NOT_FOUND, f"Model '{model_id}' tidak ada di registry")
+    try:
+        bad = await asyncio.to_thread(_models(request).verify, model_id)
+    except ModelUnavailable as exc:
+        return error_response(409, ErrorCode.MODEL_NOT_INSTALLED, str(exc))
+    return {"model_id": model_id, "ok": not bad, "mismatched_files": bad}
+
+
+# --------------------------------------------------------------- citation
+class VerifyCitationIn(CitationInput):
+    config: PipelineConfig = Field(default_factory=PipelineConfig)
+
+
+@router.post("/verify/citation", response_model=None)
+async def verify_citation_endpoint(body: VerifyCitationIn, request: Request) -> JSONResponse | CitationResult:
+    r = body.reference
+    if not any([r.doi, r.title, r.raw]):
+        return error_response(
+            400, ErrorCode.VALIDATION_ERROR, "Isi minimal salah satu: doi, title, atau raw."
+        )
+    try:
+        return await verify_citation(
+            CitationInput(**body.model_dump(exclude={"config"})),
+            body.config,
+            MetadataVerifier(request.app.state.providers),
+            _models(request),
+        )
+    except ModelUnavailable as exc:
+        return error_response(409, ErrorCode.MODEL_NOT_INSTALLED, str(exc))

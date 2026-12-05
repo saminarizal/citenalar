@@ -59,3 +59,26 @@ jobs:
         with:
           name: spike-ml-${{ matrix.os }}
           path: ai-engine/spike-${{ matrix.os }}.json
+
+  # Phase 4b: model asli (DeBERTa NLI + MiniLM) di platform target. Model di-cache antar run.
+  ml-tests:
+    name: ml models (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, xcode-27]
+    runs-on: ${{ matrix.os }}
+    env:
+      CITENALAR_TEST_MODELS_DIR: ${{ github.workspace }}/.models
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: .models
+          key: models-${{ runner.os }}-${{ hashFiles('ai-engine/app/model_management/__init__.py') }}
+      - run: uv sync --locked --extra ml
+      - name: Model tests
+        run: uv run pytest -m ml -o addopts="" -v -s tests/ml

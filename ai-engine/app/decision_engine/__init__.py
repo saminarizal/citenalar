@@ -118,6 +118,21 @@ def decide(
 
     support_status, confidence, assessed, srules = _support(support, th)
     rules.extend(srules)
+    if (
+        support is not None
+        and support.entail is not None
+        and support.contradict is not None
+        and support.entail >= th.tau_entail
+        and support.contradict >= th.tau_contra
+    ):
+        findings.append(
+            Finding(
+                type="conflicting_evidence",
+                severity="warning",
+                detail=f"Sebagian bukti mendukung (entailment {support.entail:.2f}) dan sebagian "
+                f"bertentangan (contradiction {support.contradict:.2f}); tinjau potongan bukti manual.",
+            )
+        )
     if invalid:
         return Decision(
             final_status="invalid_metadata",
@@ -211,3 +226,32 @@ def _metadata_findings(meta: MetadataVerification) -> list[Finding]:
             )
         )
     return out
+
+
+def decide_similarity(
+    meta: MetadataVerification,
+    similarity: float | None,
+    tau: float,
+    evidence_scope: EvidenceScope,
+    th: DecisionThresholds | None = None,
+    model: str = "similarity",
+) -> Decision:
+    """Aturan baseline M2/M3 (docs/16): gerbang metadata R1–R3 sama dengan HCV-RAG, lalu
+    similarity ≥ τ → supported, selain itu unsupported. BUKAN bagian HCV-RAG; hanya pembanding."""
+    th = th or DecisionThresholds()
+    gated = decide(meta, None, th)
+    if gated.final_status in ("unverified", "suspected_fabricated", "invalid_metadata"):
+        return gated
+    if similarity is None or evidence_scope == "none":
+        return gated.model_copy(update={"rules_fired": [*gated.rules_fired, "B0:no_text_for_similarity"]})
+    status: Status = "supported" if similarity >= tau else "unsupported"
+    return Decision(
+        final_status=status,
+        support_status=status,
+        support_assessed=True,
+        confidence=round(abs(similarity - tau), 4),
+        rules_fired=[r for r in gated.rules_fired if not r.startswith("R4")]
+        + [f"B1:{model}({similarity:.4f}{'>=' if status == 'supported' else '<'}{tau})"],
+        findings=gated.findings,
+        thresholds=th,
+    )

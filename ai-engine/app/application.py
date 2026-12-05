@@ -14,6 +14,7 @@ from app.academic_retrieval.registry import ProviderRegistry
 from app.api.v1 import providers, search, system, verification
 from app.config.settings import EngineSettings
 from app.core.security import LocalAuthMiddleware
+from app.model_management import ModelManager
 
 
 def create_app(
@@ -49,6 +50,8 @@ def create_app(
     app.state.providers = registry or ProviderRegistry()
     app.state.cache = SearchCache(settings.data_dir / "engine.db", settings.cache_ttl_hours)
     app.state.search = SearchOrchestrator(app.state.providers, app.state.cache)
+    app.state.models = ModelManager(settings.data_dir)
+    app.state.background = set()
     app.add_middleware(LocalAuthMiddleware, token=token, allowed_hosts=allowed_hosts)
     app.include_router(system.router)
     app.include_router(providers.router)
