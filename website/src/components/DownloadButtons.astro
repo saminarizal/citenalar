@@ -1,0 +1,57 @@
+---
+// Tombol unduh langsung per sistem operasi. Berkas diambil langsung dari aset GitHub Releases
+// (browser_download_url): pengunjung tidak dibawa ke halaman GitHub. Installer terlalu besar untuk
+// Cloudflare Pages (batas 25 MiB per berkas), jadi tetap disimpan di GitHub Releases.
+import Icon from "./Icon.astro";
+import { type Lang, localePath } from "../i18n/ui";
+
+type Asset = { name: string; size: number; url: string; kind: string };
+interface Props { lang: Lang; assets: Asset[] | null; secondary?: { href: string; label: string } }
+const { lang, assets, secondary } = Astro.props;
+
+const loc = lang === "id" ? "id-ID" : "en-US";
+const mib = (n: number) => `${Math.round(n / 1048576).toLocaleString(loc)} MiB`;
+const win = assets?.find((a) => a.kind === "windows");
+const mac = assets?.find((a) => a.kind === "macos");
+const t = {
+  id: { win: "Unduh untuk Windows", mac: "Unduh untuk macOS", macNote: "Apple Silicon", winNote: "64-bit", all: "Semua berkas dan checksum", fallback: "Unduh CiteNalar" },
+  en: { win: "Download for Windows", mac: "Download for macOS", macNote: "Apple Silicon", winNote: "64-bit", all: "All files and checksums", fallback: "Download CiteNalar" },
+}[lang];
+---
+
+{(win || mac) ? (
+  <>
+    <div class="ctas dl-os">
+      {win && <a href={win.url} class="btn btn-p btn-os" data-os="windows"><Icon name="windows" size={18} stroke={1.8} /><span class="btn-txt"><span>{t.win}</span><span class="btn-meta">{t.winNote}, {mib(win.size)}</span></span></a>}
+      {mac && <a href={mac.url} class:list={["btn btn-os", win ? "btn-s" : "btn-p"]} data-os="macos"><Icon name="apple" size={18} stroke={1.8} /><span class="btn-txt"><span>{t.mac}</span><span class="btn-meta">{t.macNote}, {mib(mac.size)}</span></span></a>}
+    </div>
+    <p class="dl-links">
+      <a href={localePath(lang, "download")}>{t.all}</a>
+      {secondary && <a href={secondary.href}>{secondary.label}</a>}
+    </p>
+  </>
+) : (
+  <div class="ctas">
+    <a href={localePath(lang, "download")} class="btn btn-p"><Icon name="download" size={18} stroke={2} />{t.fallback}</a>
+    {secondary && <a href={secondary.href} class="btn btn-s">{secondary.label}</a>}
+  </div>
+)}
+
+<script>
+  // Tonjolkan tombol untuk sistem pengunjung. Tanpa JavaScript, Windows tetap tombol utama.
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const p = (nav.userAgentData?.platform || navigator.platform || "").toLowerCase();
+  const os = p.includes("mac") || /Macintosh/.test(navigator.userAgent) ? "macos" : p.includes("win") ? "windows" : null;
+  if (os) {
+    document.querySelectorAll<HTMLElement>(".dl-os").forEach((group) => {
+      const mine = group.querySelector<HTMLElement>(`[data-os="${os}"]`);
+      if (!mine) return;
+      group.querySelectorAll<HTMLElement>("[data-os]").forEach((a) => {
+        const on = a === mine;
+        a.classList.toggle("btn-p", on);
+        a.classList.toggle("btn-s", !on);
+      });
+      group.prepend(mine);
+    });
+  }
+</script>

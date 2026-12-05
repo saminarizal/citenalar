@@ -370,3 +370,12 @@
   .pi-caret svg { transition: none; }
 }
 .ftr-gap { margin-top: 96px; }
+
+/* Tombol unduh langsung per sistem operasi */
+.btn-os { min-height: 56px; padding: 8px 16px 8px 14px; gap: 10px; font-size: 14px; text-align: left; }
+.btn-txt { display: flex; flex-direction: column; gap: 4px; line-height: 1.15; }
+.btn-meta { font-size: 12px; font-weight: 500; opacity: 0.85; }
+.dl-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 14px 0 0; font-size: 14px; }
+.dl-links a { color: var(--w-primary); font-weight: 600; }
+.dl-links a:hover { color: var(--w-ink); }
+@media (max-width: 900px) { .dl-os .btn-os { flex: 1 1 100%; } }

@@ -2,6 +2,7 @@
 import Base from "../layouts/Base.astro";
 import Icon from "../components/Icon.astro";
 import StatusChip from "../components/StatusChip.astro";
+import DownloadButtons from "../components/DownloadButtons.astro";
 import { type Lang, localePath } from "../i18n/ui";
 import { STATUSES, statusDesc } from "../data/statuses";
 import type { IconName } from "../data/icons";
@@ -19,7 +20,6 @@ const c = {
     platforms: "Untuk Windows 10/11 dan macOS 14+ (Apple Silicon).",
     latest: "Versi terbaru:",
     latestPre: "Pra-rilis terbaru:",
-    cta1: "Unduh CiteNalar",
     cta2: "Pelajari cara kerjanya",
     sheetFile: "naskah-tesis-bab2.docx",
     sheetPage: "hlm. 14",
@@ -120,7 +120,6 @@ const c = {
     platforms: "For Windows 10/11 and macOS 14+ (Apple Silicon).",
     latest: "Latest version:",
     latestPre: "Latest pre-release:",
-    cta1: "Download CiteNalar",
     cta2: "Learn how it works",
     sheetFile: "thesis-chapter2.docx",
     sheetPage: "p. 14",
@@ -235,10 +234,7 @@ const rows = [
         <h1 class="h-xl">{c.h1}</h1>
         <p class="lead">{c.lead}</p>
         <p class:list={["state", { "state-ok": latest }]}><i aria-hidden="true"></i><span>{latest ? <><b>{latest.prerelease ? c.latestPre : c.latest} {latest.name}.</b> </> : null}{c.platforms}</span></p>
-        <div class="ctas">
-          <a href={localePath(lang, "download")} class="btn btn-p"><Icon name="download" size={18} stroke={2} />{c.cta1}</a>
-          <a href={localePath(lang, "how-it-works")} class="btn btn-s">{c.cta2}</a>
-        </div>
+        <DownloadButtons lang={lang} assets={latest?.assets ?? null} secondary={{ href: localePath(lang, "how-it-works"), label: c.cta2 }} />
       </div>
       <figure class="sheet" aria-labelledby="cap1">
         <div class="paper">
@@ -366,10 +362,7 @@ const rows = [
       <div>
         <h2 class="h-lg">{c.dlTitle}</h2>
         <p class="lead">{c.dlLead}</p>
-        <div class="ctas">
-          <a href={localePath(lang, "download")} class="btn btn-p"><Icon name="download" size={18} stroke={2} />{c.cta1}</a>
-          <a href={localePath(lang, "system-requirements")} class="btn btn-s">{c.req}</a>
-        </div>
+        <DownloadButtons lang={lang} assets={latest?.assets ?? null} secondary={{ href: localePath(lang, "system-requirements"), label: c.req }} />
       </div>
       <div class="plat">
         <div class="prow"><Icon name="windows" size={30} stroke={1.6} /><div><b>{c.win[0]}</b><span class="d">{c.win[1]}</span></div><span></span></div>
