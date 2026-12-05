@@ -6,5 +6,7 @@
   -->
   <PropertyGroup Condition="'$(UseMaui)' != 'true'">
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Di CI (GitHub Actions men-set CI=true) lock file yang tidak cocok = restore gagal. -->
+    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
   </PropertyGroup>
 </Project>

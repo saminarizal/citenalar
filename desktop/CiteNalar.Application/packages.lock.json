@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "citenalar.domain": {
+        "type": "Project"
+      },
+      "citenalar.shared": {
+        "type": "Project"
+      }
+    }
+  }
+}
