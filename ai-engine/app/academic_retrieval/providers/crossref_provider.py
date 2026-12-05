@@ -89,38 +89,10 @@ class CrossrefProvider(HttpProvider):
         return {**POLITE, "public_default": PUBLIC["default"], "public_list": PUBLIC["list"]}
 
     async def search(self, query: SearchQuery) -> ProviderSearchResult:
-        params: dict[str, Any] = {"select": SELECT}
-        warnings: list[str] = []
-        if query.doi:
-            found = await self.get_by_doi([query.doi])
-            hits = [p for p in found.values() if p is not None]
-            return ProviderSearchResult(
-                provider=self.id,
-                items=hits,
-                total=len(hits),
-                translated_query={"doi": normalize_doi(query.doi)},
-            )
-        bib = " ".join(x for x in [query.title, query.keywords] if x)
-        if bib:
-            params["query.bibliographic"] = bib
-        if query.author:
-            params["query.author"] = query.author
-        if bib or query.author:
-            # Dengan cursor paging, Crossref TIDAK mengurutkan berdasarkan relevansi kecuali
-            # sort=score diminta eksplisit (diverifikasi live 2026-12-05).
-            params["sort"] = "score"
-            params["order"] = "desc"
-        filters = []
-        if query.year_from:
-            filters.append(f"from-pub-date:{query.year_from}")
-        if query.year_to:
-            filters.append(f"until-pub-date:{query.year_to}")
-        if filters:
-            params["filter"] = ",".join(filters)
-        if query.title and query.keywords:
-            warnings.append(
-                "Crossref tidak memisahkan judul dan kata kunci; keduanya digabung dalam query.bibliographic."
-            )
+        t = self.translation(query)
+        if t.mode != "search":
+            return await self.identifier_lookup(t)
+        params: dict[str, Any] = {"select": SELECT, **t.params}
 
         items: list[Publication] = []
         total: int | None = None
@@ -144,13 +116,7 @@ class CrossrefProvider(HttpProvider):
             cursor = msg.get("next-cursor")
             if not batch or not cursor or len(batch) < rows:
                 break
-        return ProviderSearchResult(
-            provider=self.id,
-            items=items[: query.max_results],
-            total=total,
-            warnings=warnings,
-            translated_query={k: v for k, v in params.items() if k != "select"},
-        )
+        return self.result(t, items[: query.max_results], total)
 
     async def get_by_doi(self, dois: list[str]) -> dict[str, Publication | None]:
         out: dict[str, Publication | None] = {}

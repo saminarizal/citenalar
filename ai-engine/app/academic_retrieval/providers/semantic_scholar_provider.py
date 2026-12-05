@@ -108,27 +108,11 @@ class SemanticScholarProvider(HttpProvider):
         return await self.guarded(call)
 
     async def search(self, query: SearchQuery) -> ProviderSearchResult:
-        if query.doi:
-            found = await self.get_by_doi([query.doi])
-            hits = [p for p in found.values() if p is not None]
-            return ProviderSearchResult(
-                provider=self.id,
-                items=hits,
-                total=len(hits),
-                translated_query={"doi": normalize_doi(query.doi)},
-            )
+        t = self.translation(query)
+        if t.mode != "search":
+            return await self.identifier_lookup(t)
         warnings: list[str] = []
-        text = " ".join(x for x in [query.title, query.keywords, query.author] if x)
-        if query.author:
-            warnings.append(
-                "Semantic Scholar /paper/search tidak memiliki filter penulis; nama penulis ikut "
-                "sebagai kata kunci (gunakan Author Profile Search untuk pencarian penulis)."
-            )
-        if query.title:
-            warnings.append("Judul dicari sebagai kata kunci (tanpa pencocokan field judul).")
-        params: dict[str, Any] = {"query": text, "fields": FIELDS}
-        if query.year_from or query.year_to:
-            params["year"] = f"{query.year_from or ''}-{query.year_to or ''}"
+        params: dict[str, Any] = {**t.params, "fields": FIELDS}
         limit_total = min(query.max_results, MAX_OFFSET_WINDOW - 1)
         if query.max_results > limit_total:
             warnings.append(
@@ -149,13 +133,14 @@ class SemanticScholarProvider(HttpProvider):
             if not batch or nxt is None:
                 break
             offset = int(nxt)
-        return ProviderSearchResult(
-            provider=self.id,
-            items=items,
-            total=total,
-            warnings=warnings,
-            translated_query={k: v for k, v in params.items() if k != "fields"},
-        )
+        return self.result(t, items, total, warnings)
+
+    async def get_by_pmid(self, pmids: list[str]) -> dict[str, Publication | None]:
+        out: dict[str, Publication | None] = {}
+        for pmid in pmids:
+            data = await self._req("GET", f"/paper/PMID:{pmid}", {"fields": FIELDS}, allow_404=True)
+            out[pmid] = self.normalize(data) if data else None
+        return out
 
     async def get_by_doi(self, dois: list[str]) -> dict[str, Publication | None]:
         out: dict[str, Publication | None] = {}

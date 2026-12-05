@@ -22,6 +22,7 @@ from app.academic_retrieval.providers.google_scholar_provider import (
     browser_author_profile_url,
     browser_search_url,
 )
+from app.academic_retrieval.query_translator import QuerySyntaxError
 from app.academic_retrieval.registry import ProviderRegistry
 from app.core.errors import ErrorCode, error_response
 
@@ -140,10 +141,14 @@ async def search(provider_id: str, query: SearchQuery, request: Request) -> Any:
         return _not_found(provider_id)
     if query.is_empty():
         return error_response(
-            400, ErrorCode.VALIDATION_ERROR, "Query kosong: isi kata kunci, judul, penulis, atau DOI."
+            400,
+            ErrorCode.VALIDATION_ERROR,
+            "Query kosong: isi kata kunci, judul, penulis, DOI, PMID, jurnal, atau ISSN.",
         )
     try:
         return await p.search(query)
+    except QuerySyntaxError as exc:
+        return error_response(400, ErrorCode.VALIDATION_ERROR, str(exc))
     except CapabilityNotSupportedError as exc:
         return error_response(400, ErrorCode.QUERY_UNSUPPORTED, str(exc))
     except ProviderError as err:

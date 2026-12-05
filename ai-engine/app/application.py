@@ -8,8 +8,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app import __version__
+from app.academic_retrieval.cache import SearchCache
+from app.academic_retrieval.orchestrator import SearchOrchestrator
 from app.academic_retrieval.registry import ProviderRegistry
-from app.api.v1 import providers, system
+from app.api.v1 import providers, search, system
 from app.config.settings import EngineSettings
 from app.core.security import LocalAuthMiddleware
 
@@ -28,7 +30,10 @@ def create_app(
         if on_ready is not None:
             on_ready()
         yield
+        await app.state.search.aclose()
         await app.state.providers.aclose()
+        if app.state.cache is not None:
+            app.state.cache.close()
 
     app = FastAPI(
         title="CiteNalar AI Engine",
@@ -42,7 +47,10 @@ def create_app(
     app.state.settings = settings
     app.state.request_shutdown = request_shutdown or (lambda: None)
     app.state.providers = registry or ProviderRegistry()
+    app.state.cache = SearchCache(settings.data_dir / "engine.db", settings.cache_ttl_hours)
+    app.state.search = SearchOrchestrator(app.state.providers, app.state.cache)
     app.add_middleware(LocalAuthMiddleware, token=token, allowed_hosts=allowed_hosts)
     app.include_router(system.router)
     app.include_router(providers.router)
+    app.include_router(search.router)
     return app

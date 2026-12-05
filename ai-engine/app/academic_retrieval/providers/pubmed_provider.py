@@ -33,6 +33,7 @@ from app.academic_retrieval.providers.base_provider import (
 from app.academic_retrieval.providers.base_provider import (
     ProviderCapability as C,
 )
+from app.academic_retrieval.query_translator import translate
 from app.academic_retrieval.rate_limiter import RatePolicy
 
 BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
@@ -45,19 +46,8 @@ def _q(term: str) -> str:
 
 
 def build_term(query: SearchQuery) -> str:
-    parts: list[str] = []
-    if query.doi:
-        d = normalize_doi(query.doi) or query.doi
-        parts.append(f"{_q(d)}[aid]")
-    if query.keywords:
-        parts.append(f"({query.keywords})")
-    if query.title:
-        parts.append(f"{_q(query.title)}[ti]")
-    if query.author:
-        parts.append(f"{_q(query.author)}[au]")
-    if query.year_from or query.year_to:
-        parts.append(f"{query.year_from or 1800}:{query.year_to or 3000}[dp]")
-    return " AND ".join(parts)
+    """Sintaks asli pubmed untuk query pencarian (via query_translator)."""
+    return str(translate("pubmed", query).params["term"])
 
 
 class PubMedProvider(HttpProvider):
@@ -131,16 +121,20 @@ class PubMedProvider(HttpProvider):
         return out
 
     async def search(self, query: SearchQuery) -> ProviderSearchResult:
-        term = build_term(query)
+        t = self.translation(query)
+        if t.mode == "doi":
+            d = t.params["doi"]
+            t.params = {"term": f'"{d}"[aid]'}
+        elif t.mode == "pmid":
+            t.params = {"term": f"{t.params['pmid']}[uid]"}
+        term = str(t.params["term"])
         retmax = min(query.max_results, MAX_RETMAX)
         ids, total = await self._esearch(term, retmax)
         items = await self._efetch(ids)
         warnings = (
             [] if query.max_results <= MAX_RETMAX else [f"PubMed dibatasi {MAX_RETMAX} hasil per pencarian."]
         )
-        return ProviderSearchResult(
-            provider=self.id, items=items, total=total, warnings=warnings, translated_query={"term": term}
-        )
+        return self.result(t, items, total, warnings)
 
     async def get_by_doi(self, dois: list[str]) -> dict[str, Publication | None]:
         out: dict[str, Publication | None] = {}

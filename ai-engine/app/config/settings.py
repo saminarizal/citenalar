@@ -21,3 +21,4 @@ class EngineSettings(BaseSettings):
     parent_pid: int | None = None
     log_level: str = "info"
     watchdog_interval_s: float = 1.0
+    cache_ttl_hours: int = Field(default=168, ge=0, le=24 * 365)

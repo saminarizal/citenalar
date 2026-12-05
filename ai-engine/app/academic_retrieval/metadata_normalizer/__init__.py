@@ -118,18 +118,41 @@ class Publication(BaseModel):
 
 
 class SearchQuery(BaseModel):
-    """Query terstruktur Phase 2. Phase 3 menambah AST boolean + translator lintas provider."""
+    """Query terstruktur. `keywords` menerima sintaks boolean (AND/OR/NOT huruf besar, "frasa",
+    -kata, title:/author:, kurung); diterjemahkan per provider oleh `query_translator`."""
 
-    keywords: str | None = None
-    title: str | None = None
-    author: str | None = None
+    keywords: str | None = Field(default=None, max_length=2000)
+    title: str | None = Field(default=None, max_length=1000)
+    author: str | None = Field(default=None, max_length=300)
     doi: str | None = None
+    pmid: str | None = Field(default=None, pattern=r"^\d{1,9}$")
+    exact_phrase: str | None = Field(default=None, max_length=500)
+    exclude: list[str] = Field(default_factory=list, max_length=20)
+    journal: str | None = Field(default=None, max_length=300)
+    issn: str | None = Field(default=None, pattern=r"^\d{4}-?\d{3}[\dXx]$")
     year_from: int | None = Field(default=None, ge=1500, le=2100)
     year_to: int | None = Field(default=None, ge=1500, le=2100)
     max_results: int = Field(default=50, ge=1, le=1000)
 
     def is_empty(self) -> bool:
-        return not any([self.keywords, self.title, self.author, self.doi])
+        return not any(
+            [
+                self.keywords,
+                self.title,
+                self.author,
+                self.doi,
+                self.pmid,
+                self.exact_phrase,
+                self.journal,
+                self.issn,
+            ]
+        )
+
+    def normalized_issn(self) -> str | None:
+        if not self.issn:
+            return None
+        v = self.issn.replace("-", "").upper()
+        return f"{v[:4]}-{v[4:]}"
 
 
 class ProviderSearchResult(BaseModel):

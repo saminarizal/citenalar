@@ -105,42 +105,26 @@ class OpenAlexProvider(HttpProvider):
         return results[0]["id"].rsplit("/", 1)[-1], results[0].get("display_name")
 
     async def search(self, query: SearchQuery) -> ProviderSearchResult:
-        if query.doi:
-            found = await self.get_by_doi([query.doi])
-            hits = [p for p in found.values() if p is not None]
-            return ProviderSearchResult(
-                provider=self.id,
-                items=hits,
-                total=len(hits),
-                translated_query={"doi": normalize_doi(query.doi)},
-            )
+        t = self.translation(query)
+        if t.mode != "search":
+            return await self.identifier_lookup(t)
         warnings: list[str] = []
-        filters: list[str] = []
-        params: dict[str, Any] = {}
-        if query.keywords:
-            params["search"] = query.keywords
-        if query.title:
-            filters.append(f"title.search:{query.title.replace(',', ' ')}")
-        if query.author:
-            author_id, author_name = await self._resolve_author(query.author)
+        params: dict[str, Any] = dict(t.params)
+        filters = [f for f in str(params.pop("filter", "")).split(",") if f]
+        for name in t.author_lookup:
+            author_id, author_name = await self._resolve_author(name)
             if author_id is None:
-                warnings.append(
-                    f"Penulis '{query.author}' tidak ditemukan di OpenAlex; filter penulis diabaikan."
-                )
+                warnings.append(f"Penulis '{name}' tidak ditemukan di OpenAlex; filter penulis diabaikan.")
             else:
                 filters.append(f"authorships.author.id:{author_id}")
                 warnings.append(
                     f"Penulis dicocokkan ke profil OpenAlex teratas: {author_name} ({author_id}). "
                     "Periksa bila nama penulis ambigu."
                 )
-        if query.year_from or query.year_to:
-            lo = query.year_from or 1500
-            hi = query.year_to or 2100
-            filters.append(f"publication_year:{lo}-{hi}")
         if filters:
             params["filter"] = ",".join(filters)
 
-        endpoint = "search" if "search" in params or query.title else "default"
+        endpoint = "search" if "search" in params or "title.search" in params.get("filter", "") else "default"
         items: list[Publication] = []
         total: int | None = None
         cursor: str | None = "*"
@@ -158,13 +142,22 @@ class OpenAlexProvider(HttpProvider):
             cursor = meta.get("next_cursor")
             if not batch or not cursor or len(batch) < per_page:
                 break
-        return ProviderSearchResult(
-            provider=self.id,
-            items=items[: query.max_results],
-            total=total,
-            warnings=warnings,
-            translated_query=params,
-        )
+        t.params = params  # parameter final (termasuk ID penulis) untuk reproducibility
+        return self.result(t, items[: query.max_results], total, warnings)
+
+    async def get_by_pmid(self, pmids: list[str]) -> dict[str, Publication | None]:
+        out: dict[str, Publication | None] = dict.fromkeys(pmids)
+        for i in range(0, len(pmids), DOI_BATCH):
+            chunk = pmids[i : i + DOI_BATCH]
+            data = await self._get(
+                "/works",
+                self._params({"filter": f"pmid:{'|'.join(chunk)}", "per_page": len(chunk), "select": SELECT}),
+            )
+            for w in data.get("results") or []:
+                pub = self.normalize(w)
+                if pub.identifiers.pmid in out:
+                    out[pub.identifiers.pmid] = pub
+        return out
 
     async def get_by_doi(self, dois: list[str]) -> dict[str, Publication | None]:
         out: dict[str, Publication | None] = {}

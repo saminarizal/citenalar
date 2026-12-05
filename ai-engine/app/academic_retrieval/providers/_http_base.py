@@ -10,8 +10,11 @@ import httpx
 
 from app.academic_retrieval.errors import ProviderError
 from app.academic_retrieval.http_client import ProviderHttpClient, RequestLog, RetryPolicy, StatusMapper
+from app.academic_retrieval.metadata_normalizer import ProviderSearchResult, Publication, SearchQuery
 from app.academic_retrieval.providers.base_provider import BaseAcademicProvider, ProviderStatus
+from app.academic_retrieval.query_translator import Translation, apply_post_filters, translate
 from app.academic_retrieval.rate_limiter import RatePolicy
+from app.core.errors import ErrorCode
 
 T = TypeVar("T")
 
@@ -64,6 +67,56 @@ class HttpProvider(BaseAcademicProvider):
             self.last_status = ProviderStatus.CONNECTED
         self.last_error = None
         return result
+
+    def translation(self, query: SearchQuery) -> Translation:
+        """Terjemahkan query; QuerySyntaxError untuk input tidak valid, ProviderError bila tidak didukung."""
+        t = translate(self.id, query)
+        if not t.supported:
+            raise ProviderError(
+                self.id,
+                ErrorCode.QUERY_UNSUPPORTED,
+                self.last_status,
+                f"{self.info.display_name}: {t.reason}",
+                400,
+            )
+        return t
+
+    def result(
+        self,
+        t: Translation,
+        items: list[Publication],
+        total: int | None,
+        extra_warnings: list[str] | None = None,
+    ) -> ProviderSearchResult:
+        kept, notes = apply_post_filters(items, t.post_filters)
+        tq = dict(t.params)
+        if t.post_filters.active():
+            tq["post_filters"] = t.post_filters.to_dict()
+        return ProviderSearchResult(
+            provider=self.id,
+            items=kept,
+            total=total,
+            warnings=[*t.warnings, *(extra_warnings or []), *notes],
+            translated_query=tq,
+        )
+
+    async def identifier_lookup(self, t: Translation) -> ProviderSearchResult:
+        """Mode doi/pmid: lookup langsung, tanpa pencarian relevansi."""
+        if t.mode == "doi":
+            found = await self.get_by_doi([t.params["doi"]])
+        else:
+            found = await self.get_by_pmid([t.params["pmid"]])
+        hits = [p for p in found.values() if p is not None]
+        return self.result(t, hits, len(hits))
+
+    async def get_by_pmid(self, pmids: list[str]) -> dict[str, Publication | None]:
+        raise ProviderError(
+            self.id,
+            ErrorCode.QUERY_UNSUPPORTED,
+            self.last_status,
+            f"{self.info.display_name}: lookup PMID tidak didukung.",
+            400,
+        )
 
     @staticmethod
     def elapsed_ms(t0: float) -> int:

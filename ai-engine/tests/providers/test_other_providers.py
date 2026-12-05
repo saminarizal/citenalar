@@ -97,7 +97,7 @@ def test_pubmed_term_builder() -> None:
     term = build_term(
         SearchQuery(keywords="citation error", title="accuracy", author="Doe J", year_from=2020, year_to=2022)
     )
-    assert term == '(citation error) AND "accuracy"[ti] AND "Doe J"[au] AND 2020:2022[dp]'
+    assert term == 'citation AND error AND "accuracy"[ti] AND "Doe J"[au] AND 2020:2022[dp]'
 
 
 async def test_pubmed_search_esearch_then_efetch() -> None:
@@ -168,7 +168,13 @@ async def test_s2_author_warning() -> None:
 # ---------------- Scopus ----------------
 def test_scopus_query_builder_escapes() -> None:
     q = build_query(SearchQuery(keywords='llm (citation) "x"', author="Smith", year_from=2020, year_to=2024))
-    assert q == "TITLE-ABS-KEY(llm  citation   x) AND AUTH(Smith) AND PUBYEAR > 2019 AND PUBYEAR < 2025"
+    # Kurung = pengelompokan boolean, "x" = frasa; karakter khusus Scopus tidak pernah lolos mentah.
+    assert q == (
+        'TITLE-ABS-KEY(llm) AND TITLE-ABS-KEY(citation) AND TITLE-ABS-KEY("x") '
+        "AND AUTH(Smith) AND PUBYEAR > 2019 AND PUBYEAR < 2025"
+    )
+    q2 = build_query(SearchQuery(keywords="a{b} OR c\\d", title='T "q"'))
+    assert "{" not in q2 and "\\" not in q2
 
 
 async def test_scopus_403_is_subscription_required() -> None:

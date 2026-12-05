@@ -38,6 +38,7 @@ from app.academic_retrieval.providers.base_provider import (
 from app.academic_retrieval.providers.base_provider import (
     ProviderCapability as C,
 )
+from app.academic_retrieval.query_translator import translate
 from app.academic_retrieval.rate_limiter import RatePolicy
 from app.core.errors import ErrorCode
 
@@ -52,23 +53,9 @@ def _clean(term: str) -> str:
     return _UNSAFE.sub(" ", term).strip()
 
 
-def build_query(q: SearchQuery) -> str:
-    parts: list[str] = []
-    if q.doi:
-        d = normalize_doi(q.doi)
-        if d:
-            parts.append(f"DOI({_clean(d)})")
-    if q.keywords:
-        parts.append(f"TITLE-ABS-KEY({_clean(q.keywords)})")
-    if q.title:
-        parts.append(f'TITLE("{_clean(q.title)}")')
-    if q.author:
-        parts.append(f"AUTH({_clean(q.author)})")
-    if q.year_from:
-        parts.append(f"PUBYEAR > {q.year_from - 1}")
-    if q.year_to:
-        parts.append(f"PUBYEAR < {q.year_to + 1}")
-    return " AND ".join(parts)
+def build_query(query: SearchQuery) -> str:
+    """Sintaks asli scopus untuk query pencarian (via query_translator)."""
+    return str(translate("scopus", query).params["query"])
 
 
 def _scopus_status_mapper(provider_id: str) -> StatusMapper:
@@ -152,7 +139,12 @@ class ScopusProvider(HttpProvider):
         return await self.guarded(call)
 
     async def search(self, query: SearchQuery) -> ProviderSearchResult:
-        q = build_query(query)
+        t = self.translation(query)
+        if t.mode == "doi":
+            t.params = {"query": f"DOI({t.params['doi']})", "view": "STANDARD"}
+        elif t.mode == "pmid":
+            t.params = {"query": f"PMID({t.params['pmid']})", "view": "STANDARD"}
+        q = str(t.params["query"])
         warnings: list[str] = []
         items: list[Publication] = []
         total: int | None = None
@@ -170,13 +162,7 @@ class ScopusProvider(HttpProvider):
             start += len(entries)
             if not entries or start >= total:
                 break
-        return ProviderSearchResult(
-            provider=self.id,
-            items=items,
-            total=total,
-            warnings=warnings,
-            translated_query={"query": q, "view": "STANDARD"},
-        )
+        return self.result(t, items, total, warnings)
 
     async def get_by_doi(self, dois: list[str]) -> dict[str, Publication | None]:
         out: dict[str, Publication | None] = {}

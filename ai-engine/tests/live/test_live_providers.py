@@ -148,3 +148,33 @@ async def test_scopus_live() -> None:
         assert found[DOI] is not None
     finally:
         await p.aclose()
+
+
+async def test_unified_search_live_merges_crossref_and_pubmed(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    """Resolusi identitas lintas sumber dengan data asli: DOI yang sama → satu klaster ber-PMID."""
+    from app.academic_retrieval.cache import SearchCache
+    from app.academic_retrieval.orchestrator import JobState, RunState, SearchOptions, SearchOrchestrator
+    from app.academic_retrieval.registry import ProviderRegistry
+
+    reg = ProviderRegistry()
+    reg.set_contact_email(EMAIL)
+    if env("NCBI_API_KEY"):
+        reg.set_credentials("pubmed", env("NCBI_API_KEY"), None)
+    orch = SearchOrchestrator(reg, SearchCache(tmp_path / "engine.db"))
+    try:
+        job = orch.start(SearchQuery(doi=DOI), SearchOptions(providers=["crossref", "pubmed"]))
+        assert job.task is not None
+        await job.task
+        assert job.state is JobState.COMPLETED
+        assert {r.provider: r.state for r in job.runs.values()} == {
+            "crossref": RunState.COMPLETED,
+            "pubmed": RunState.COMPLETED,
+        }
+        assert len(job.records) == 1
+        rec = job.records[0]
+        assert rec.sources == ["crossref", "pubmed"]
+        assert rec.identifiers.pmid == "26017442" and rec.identifiers.doi == DOI
+        assert {c.provider for c in rec.citation_counts} == {"crossref"}  # PubMed tidak memberi jumlah sitasi
+    finally:
+        await orch.aclose()
+        await reg.aclose()
