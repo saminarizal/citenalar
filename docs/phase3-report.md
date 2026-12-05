@@ -29,6 +29,8 @@
 
 **Live (run `47458388473`, 2026-12-05):** Crossref ✅, PubMed ✅, **unified Crossref + PubMed ✅** — DOI 10.1038/nature14539 dari kedua sumber menjadi satu klaster dengan PMID 26017442, dan jumlah sitasi hanya dari Crossref (PubMed tidak menyediakannya). OpenAlex, Scopus: *skip* (secret belum ada). Semantic Scholar: *skip* (pool anonim 429). Test yang sama juga lulus dari workspace pengembangan.
 
+**Live setelah secret OpenAlex & Elsevier diisi (run `47463697056` dan `47463916046`, 2026-12-05):** OpenAlex ✅ (termasuk boolean di `search`, filter `pmid:`, `title.search` + `primary_location.source.issn`), Scopus ✅ dari runner CI tanpa insttoken (koneksi, lookup DOI, boolean `AND NOT`, `PMID()`), Crossref ✅, PubMed ✅, unified ✅. Semantic Scholar ❌: secret `S2_API_KEY` terisi, tetapi API menjawab 429 dengan pesan "apply for a key" meskipun klien dibatasi 0,9 req/s — kemungkinan key belum aktif/tidak valid; menunggu pengecekan nilai key oleh pengguna.
+
 ## 3. Temuan
 - **Semantic Scholar** `/paper/search` hanya menerima teks polos dan kata bertanda hubung tidak menghasilkan apa pun (dokumentasi resmi). Translator mengganti tanda hubung dengan spasi dan memberi peringatan.
 - **OpenAlex** mendukung boolean di `search`, tetapi pencarian dikenai biaya 10× list+filter (R25), dan filter `title.search` berstatus deprecated (R26).
@@ -59,7 +61,7 @@ Provider Crossref/OpenAlex/PubMed/S2/Scopus (memakai translator; lookup PMID unt
 - Urutan berdasarkan sitasi selalu menyebut satu provider (`citations:<provider>`).
 
 ## 8. Blockers & Yang Dibutuhkan dari Anda
-1. GitHub Secrets `OPENALEX_API_KEY`, `S2_API_KEY`, `ELSEVIER_API_KEY` (key Elsevier dirotasi dulu) — sampai ada, tiga provider tetap "tidak diuji".
+1. ~~`OPENALEX_API_KEY`, `ELSEVIER_API_KEY`~~ ✅ terisi dan lulus live. `S2_API_KEY` terisi tetapi ditolak (429) — periksa nilainya, atau hapus secret itu sampai key disetujui (test kembali *skip*).
 2. Spike T470 (`scripts\spike-windows.ps1 -LaunchApp`), sekarang mencakup Pencarian dan Riwayat.
 3. Konfirmasi asumsi D13 = opsi 1.
 

@@ -29,8 +29,8 @@
 
 ## Phase 2 — Academic Retrieval
 - [x] Crossref (live lulus 2026-12-05) · [x] PubMed (live lulus 2026-12-05)
-- [ ] OpenAlex · S2 live — kode + unit test selesai; menunggu GitHub Secrets
-- [ ] Scopus live (D5) — kode + unit test selesai; menunggu secret (key dirotasi)
+- [x] OpenAlex live (2026-12-05) · [ ] S2 live — key terisi tapi dijawab 429
+- [x] Scopus live (D5, 2026-12-05, dari runner CI tanpa insttoken)
 - [x] GS browser-assisted + import
 - [x] Import BibTeX/RIS/CSV/JSON
 - [x] Rate limiter, retry/backoff, circuit breaker
@@ -38,7 +38,7 @@
 
 ## Phase 3 — Unified Search
 - [x] Translator + warnings (5 provider) · Orchestrator (paralel, parsial, cancel, timeout) · Normalisasi + provenance · Dedup (CN-023) · Cache engine.db · History app.db · Bibliometrics dasar
-- [x] Live lintas sumber (Crossref + PubMed, 2026-12-05) · [ ] OpenAlex/S2/Scopus live (menunggu secret)
+- [x] Live lintas sumber (Crossref + PubMed, 2026-12-05) · [x] OpenAlex & Scopus live (boolean, PMID, ISSN) · [ ] S2 live
 - [ ] Uji interaktif halaman Pencarian & Riwayat di T470/Mac
 
 ## Phase 4 — Core AI Engine
