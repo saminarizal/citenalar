@@ -58,6 +58,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -89,3 +90,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "CiteNalar $V" --notes-file "docs/release-notes/v$V.md" "${flags[@]}"
           gh release view "v$V" --repo "$GITHUB_REPOSITORY" --json url,isPrerelease,assets -q '{url, isPrerelease, assets: [.assets[].name]}'
+      - name: Bangun ulang dan deploy website (halaman Unduh memuat rilis baru)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build-website.yml --repo "$GITHUB_REPOSITORY" --ref main

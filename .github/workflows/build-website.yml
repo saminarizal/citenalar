@@ -1,6 +1,7 @@
 name: build-website
 
-# Build + uji website. TIDAK men-deploy: publikasi situs menunggu persetujuan pemilik proyek (docs/19).
+# Build + uji website, lalu deploy ke Cloudflare Pages (proyek "citenalar") dari main, setelah semua uji lulus.
+# Disetujui pemilik proyek 2026-12-06. Token disimpan sebagai secret CLOUDFLARE_API_TOKEN; tanpa secret, deploy dilewati.
 on:
   push:
     branches: [main]
@@ -22,6 +23,9 @@ jobs:
         working-directory: website
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Rilis memicu rebuild halaman Unduh: bangun dari main, bukan dari tag rilis.
+          ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || '' }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -45,6 +49,21 @@ jobs:
       - run: npm run check:links
       - name: Lighthouse (accessibility, best practices, SEO)
         run: npx -y @lhci/cli@0.16.1 autorun
+      - name: Deploy to Cloudflare Pages
+        if: >-
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+          github.event_name == 'release'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          # ID akun bukan rahasia (tampil di URL dashboard).
+          CLOUDFLARE_ACCOUNT_ID: a084976477f806daa81b39d4128b633a
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::Secret CLOUDFLARE_API_TOKEN belum diset; deploy dilewati."
+            exit 0
+          fi
+          npx -y wrangler@4 pages deploy dist --project-name citenalar --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
