@@ -6,30 +6,21 @@
 
 <PageTitle>API Akademik — CiteNalar</PageTitle>
 
-<MudText Typo="Typo.h4" tabindex="-1">API Akademik</MudText>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
-    API key disimpan di penyimpanan aman sistem operasi (Windows Credential Locker / macOS Keychain) dan
-    hanya dikirim ke AI Engine lokal di memori. Kategori A–D mengikuti referensi Publish or Perish dan
-    <b>bukan</b> jaminan akses; status akses aktual ditampilkan terpisah.
-</MudText>
+<PageHeader Title="API akademik"
+            Subtitle="API key disimpan di penyimpanan aman sistem operasi (Windows Credential Locker / macOS Keychain) dan hanya dikirim ke AI Engine lokal di memori. Kategori A–D mengikuti referensi Publish or Perish dan bukan jaminan akses; status akses aktual ditampilkan terpisah." />
 
 @if (_error is not null)
 {
     <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
 }
 
-<MudCard Outlined="true" Class="mb-4">
-    <MudCardContent>
-        <MudText Typo="Typo.h6">Email kontak</MudText>
-        <MudText Typo="Typo.body2" Class="mb-2">
-            Dikirim ke Crossref (parameter <code>mailto</code>, polite pool) dan NCBI (parameter <code>email</code>) sesuai pedoman mereka.
-        </MudText>
+<Panel Title="Email kontak" Class="mb-4 cn-narrow">
+        <p class="cn-hint mb-2">Dikirim ke Crossref (parameter <code>mailto</code>, polite pool) dan NCBI (parameter <code>email</code>) sesuai pedoman mereka.</p>
         <MudStack Row="true" AlignItems="AlignItems.Center">
             <MudTextField @bind-Value="_contactEmail" Label="Email" InputType="InputType.Email" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:420px" />
             <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_busy" OnClick="SaveContact">Simpan</MudButton>
         </MudStack>
-    </MudCardContent>
-</MudCard>
+</Panel>
 
 @if (_providers is null && _error is null)
 {
@@ -45,7 +36,7 @@ else if (_providers is not null)
                 <MudCard Outlined="true">
                     <MudCardHeader>
                         <CardHeaderContent>
-                            <MudText Typo="Typo.h6">@p.DisplayName</MudText>
+                            <h2 class="cn-panel__title">@p.DisplayName</h2>
                             <MudStack Row="true" Spacing="1" Class="mt-1">
                                 <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Kategori @p.ReferenceCategory · @CategoryLabel(p.ReferenceCategory)</MudChip>
                                 <MudChip T="string" Size="Size.Small" Color="@StatusColor(p.Status)" Icon="@StatusIcon(p.Status)">@StatusLabel(p.Status)</MudChip>
@@ -215,10 +206,10 @@ else if (_providers is not null)
 
     private static string StatusIcon(string s) => s switch
     {
-        "connected" => Icons.Material.Filled.CheckCircle,
-        "not_configured" => Icons.Material.Outlined.Key,
-        "manual_import_only" => Icons.Material.Outlined.UploadFile,
-        "unavailable" => Icons.Material.Filled.ErrorOutline,
-        _ => Icons.Material.Outlined.Info,
+        "connected" => Icons.Material.Rounded.CheckCircle,
+        "not_configured" => Icons.Material.Rounded.Key,
+        "manual_import_only" => Icons.Material.Rounded.UploadFile,
+        "unavailable" => Icons.Material.Rounded.ErrorOutline,
+        _ => Icons.Material.Rounded.Info,
     };
 }

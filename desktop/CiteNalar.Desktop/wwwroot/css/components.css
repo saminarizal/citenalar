@@ -395,3 +395,30 @@ a.cn-timeline__title:hover { text-decoration: underline; }
 .cn-job__flags { display: flex; gap: 4px; flex-wrap: wrap; }
 .cn-job__go { grid-area: go; color: var(--cn-text-2); }
 .cn-dist__bar--mini { height: 8px; }
+
+/* ---------- Proyek, dokumen, tentang ---------- */
+.cn-cardgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.cn-projcard {
+  display: flex; flex-direction: column; gap: 10px; padding: 16px; min-width: 0;
+  background: var(--cn-surface); border: 1px solid var(--cn-border); border-radius: 12px;
+}
+.cn-projcard.is-active { border-color: color-mix(in srgb, var(--cn-primary) 55%, var(--cn-border)); box-shadow: inset 3px 0 0 var(--cn-primary); }
+.cn-projcard__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cn-projcard__title { margin: 0; flex: 1; min-width: 0; font-family: var(--cn-font-display); font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
+.cn-modelcard .cn-projcard__title { font-family: var(--cn-font-mono); font-size: .875rem; }
+.cn-projcard__desc { margin: 0; font-size: .8125rem; color: var(--cn-text-2); }
+.cn-projcard__stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
+.cn-projcard__stats dt { font-size: .6875rem; color: var(--cn-text-2); }
+.cn-projcard__stats dd { margin: 0; font-weight: 700; font-size: .9375rem; }
+.cn-projcard__progress { display: flex; align-items: center; gap: 8px; }
+.cn-projcard__actions { display: flex; align-items: center; gap: 6px; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--cn-border); }
+.cn-doctable tbody th { font-weight: 500; }
+.cn-docname { display: inline-flex; align-items: center; gap: 8px; }
+.cn-docname .mud-icon-root { color: var(--cn-text-2); }
+.cn-doctable a { color: var(--cn-primary); }
+.cn-about { max-width: 640px; margin: 24px auto; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.cn-about .cn-brandmark { border-radius: 16px; }
+.cn-about__tagline { margin: 0; font-family: var(--cn-font-display); font-size: 1.125rem; font-weight: 600; color: var(--cn-primary); }
+.cn-about__text { margin: 8px 0; font-size: .9375rem; line-height: 1.65; }
+.cn-about__facts { width: 100%; margin-top: 8px; }
+.cn-about__facts > div { grid-template-columns: 140px minmax(0, 1fr); }

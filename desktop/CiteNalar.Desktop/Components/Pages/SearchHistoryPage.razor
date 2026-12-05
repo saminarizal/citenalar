@@ -7,11 +7,10 @@
 
 <PageTitle>Riwayat pencarian — CiteNalar</PageTitle>
 
-<MudText Typo="Typo.h4" tabindex="-1">Riwayat pencarian</MudText>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
-    Setiap pencarian dicatat di basis data lokal (app.db) bersama status tiap sumber. Pencarian yang
-    sama persis digabung menjadi satu entri. Tidak ada yang dikirim keluar perangkat.
-</MudText>
+<PageHeader Title="Riwayat pencarian"
+            Subtitle="Setiap pencarian dicatat di perangkat ini bersama status tiap sumber. Pencarian yang sama persis digabung menjadi satu entri.">
+    <Actions><MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Search" Href="search">Pencarian baru</MudButton></Actions>
+</PageHeader>
 
 @if (_error is not null)
 {
@@ -24,40 +23,45 @@
 }
 else if (_items.Count == 0)
 {
-    <MudAlert Severity="Severity.Info">Belum ada pencarian. Mulai dari halaman <MudLink Href="search">Pencarian</MudLink>.</MudAlert>
+    <Panel>
+        <EmptyState Icon="@Icons.Material.Rounded.History" Title="Belum ada pencarian" Text="Pencarian yang dijalankan tersimpan di sini dan bisa dijalankan ulang.">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="search">Mulai mencari</MudButton>
+        </EmptyState>
+    </Panel>
 }
 else
 {
-    <MudSimpleTable Dense="true" Hover="true">
+    <Panel BodyClass="pa-0">
+    <table class="cn-srctable cn-doctable">
         <thead>
-            <tr><th>Nama</th><th>Sumber</th><th>Terakhir dijalankan</th><th>Jumlah run</th><th></th></tr>
+            <tr><th scope="col">Nama</th><th scope="col">Sumber</th><th scope="col">Terakhir dijalankan</th><th scope="col" class="cn-right">Run</th><th scope="col"><span class="cn-sr">Tindakan</span></th></tr>
         </thead>
         <tbody>
             @foreach (var s in _items)
             {
                 <tr>
-                    <td style="min-width:320px">
+                    <th scope="row" style="min-width:320px">
                         @if (_editing == s.Id)
                         {
                             <MudStack Row="true" AlignItems="AlignItems.Center">
                                 <MudTextField @bind-Value="_editName" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                                <MudIconButton Icon="@Icons.Material.Filled.Check" Size="Size.Small" OnClick="@(() => SaveName(s.Id))" />
-                                <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="@(() => _editing = null)" />
+                                <MudIconButton Icon="@Icons.Material.Rounded.Check" Size="Size.Small" OnClick="@(() => SaveName(s.Id))" />
+                                <MudIconButton Icon="@Icons.Material.Rounded.Close" Size="Size.Small" OnClick="@(() => _editing = null)" />
                             </MudStack>
                         }
                         else
                         {
                             <div>@s.Name</div>
                         }
-                    </td>
+                    </th>
                     <td>@ProvidersOf(s)</td>
-                    <td>@(s.LastRunAt?.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture) ?? "—")</td>
-                    <td>@s.RunCount</td>
+                    <td class="cn-num">@(s.LastRunAt?.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture) ?? "—")</td>
+                    <td class="cn-right cn-num">@s.RunCount</td>
                     <td style="white-space:nowrap">
-                        <MudTooltip Text="Jalankan ulang"><MudIconButton Icon="@Icons.Material.Filled.PlayArrow" Size="Size.Small" OnClick="@(() => Nav.NavigateTo($"search?history={s.Id}&run=1"))" /></MudTooltip>
-                        <MudTooltip Text="Muat ke formulir"><MudIconButton Icon="@Icons.Material.Outlined.EditNote" Size="Size.Small" OnClick="@(() => Nav.NavigateTo($"search?history={s.Id}"))" /></MudTooltip>
-                        <MudTooltip Text="Ganti nama"><MudIconButton Icon="@Icons.Material.Outlined.DriveFileRenameOutline" Size="Size.Small" OnClick="@(() => StartEdit(s))" /></MudTooltip>
-                        <MudTooltip Text="Riwayat run"><MudIconButton Icon="@Icons.Material.Outlined.History" Size="Size.Small" OnClick="@(() => ShowRuns(s.Id))" /></MudTooltip>
+                        <MudTooltip Text="Jalankan ulang"><MudIconButton Icon="@Icons.Material.Rounded.PlayArrow" Size="Size.Small" OnClick="@(() => Nav.NavigateTo($"search?history={s.Id}&run=1"))" aria-label="Jalankan ulang" /></MudTooltip>
+                        <MudTooltip Text="Muat ke formulir"><MudIconButton Icon="@Icons.Material.Rounded.EditNote" Size="Size.Small" OnClick="@(() => Nav.NavigateTo($"search?history={s.Id}"))" aria-label="Muat ke formulir" /></MudTooltip>
+                        <MudTooltip Text="Ganti nama"><MudIconButton Icon="@Icons.Material.Rounded.DriveFileRenameOutline" Size="Size.Small" OnClick="@(() => StartEdit(s))" aria-label="Ganti nama" /></MudTooltip>
+                        <MudTooltip Text="Riwayat run"><MudIconButton Icon="@Icons.Material.Rounded.History" Size="Size.Small" OnClick="@(() => ShowRuns(s.Id))" aria-label="Riwayat run" /></MudTooltip>
                         @if (_confirmDelete == s.Id)
                         {
                             <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Filled" OnClick="@(() => Delete(s.Id))">Hapus?</MudButton>
@@ -65,7 +69,7 @@ else
                         }
                         else
                         {
-                            <MudTooltip Text="Hapus"><MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="@(() => _confirmDelete = s.Id)" /></MudTooltip>
+                            <MudTooltip Text="Hapus"><MudIconButton Icon="@Icons.Material.Rounded.Delete" Size="Size.Small" OnClick="@(() => _confirmDelete = s.Id)" aria-label="Hapus" /></MudTooltip>
                         }
                     </td>
                 </tr>
@@ -85,18 +89,14 @@ else
                 }
             }
         </tbody>
-    </MudSimpleTable>
+    </table>
+    </Panel>
 }
 
-<MudPaper Outlined="true" Class="pa-3 mt-4">
-    <MudText Typo="Typo.subtitle1">Cache hasil (engine.db)</MudText>
-    <MudText Typo="Typo.body2" Class="mb-2">
-        Hasil pencarian per sumber disimpan sementara agar pencarian ulang cepat dan tidak membebani kuota API.
-        Data cache menampilkan waktu pengambilan aslinya.
-    </MudText>
+<Panel Title="Cache hasil" Subtitle="Hasil per sumber disimpan sementara agar pencarian ulang cepat dan hemat kuota API. Data dari cache selalu menampilkan waktu pengambilan aslinya." Class="mt-4">
     @if (_cache is { Providers: { } cp })
     {
-        <MudSimpleTable Dense="true">
+        <table class="cn-srctable">
             <thead><tr><th>Sumber</th><th>Entri</th><th>Tertua</th><th>Terbaru</th><th>Ukuran</th></tr></thead>
             <tbody>
                 @foreach (var c in cp)
@@ -104,14 +104,14 @@ else
                     <tr><td>@c.Provider</td><td>@c.Entries</td><td>@c.Oldest</td><td>@c.Newest</td><td>@(c.Bytes / 1024) KB</td></tr>
                 }
             </tbody>
-        </MudSimpleTable>
+        </table>
         <MudText Typo="Typo.caption">Masa berlaku: @_cache.TtlHours jam</MudText>
     }
     <MudStack Row="true" Class="mt-2">
         <MudButton Variant="Variant.Text" OnClick="LoadCache">Muat ulang</MudButton>
         <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="ClearCache">Kosongkan cache</MudButton>
     </MudStack>
-</MudPaper>
+</Panel>
 
 @code {
     private IReadOnlyList<CiteNalar.Domain.Search.SavedSearch>? _items;

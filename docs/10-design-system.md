@@ -3,7 +3,7 @@
 > Status: Draft Phase 0 · Sumber kebenaran token: `design-system/tokens/tokens.json` (format W3C Design Tokens), di-generate ke CSS variables (website) dan `MudTheme` (desktop).
 
 ## 1. Brand
-- Nama: **CiteNalar** (ADR-0009) · Tagline: *Verify. Discover. Trust.*
+- Nama: **CiteNalar** (ADR-0009) · Tagline: *Discover. Verify. Reason.*
 - Kepribadian: Professional, Intelligent, Trustworthy, Scientific, Minimalist.
 - Wordmark: "Cite" (Plus Jakarta Sans 600, navy/putih) + "Nalar" (Plus Jakarta Sans 700, Academic Teal). Perbedaan bobot dan warna menandai dua makna nama: sitasi dan penalaran.
 - **Logo (konsep orisinal, belum digambar):** huruf "C" terbuka yang dibentuk dari tanda kurung siku sitasi `[`. Di dalam bukaannya ada tiga titik bukti yang tersambung garis ke satu titik kesimpulan berwarna Trust Green (alur premis → kesimpulan, yaitu "nalar"). Varian: full-color (Teal → Trust Green), mono putih, mono navy. Favicon: monogram saja pada kotak membulat Midnight Navy. Tidak memakai elemen dari logo Celah, Publish or Perish, Turnitin, atau penyedia data mana pun.

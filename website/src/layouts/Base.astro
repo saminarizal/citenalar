@@ -10,7 +10,7 @@ interface Props {
 const { lang, title, description } = Astro.props;
 const path = stripLocale(Astro.url.pathname);
 const other: Lang = lang === "id" ? "en" : "id";
-const pageTitle = title ? `${title} — CiteNalar` : "CiteNalar — Verify. Discover. Trust.";
+const pageTitle = title ? `${title} — CiteNalar` : "CiteNalar — Discover. Verify. Reason.";
 const nav = [
   ["features", t(lang, "nav.features")],
   ["how-it-works", t(lang, "nav.how")],

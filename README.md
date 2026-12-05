@@ -1,6 +1,6 @@
 # CiteNalar
 
-**Verify. Discover. Trust.**
+**Discover. Verify. Reason.**
 
 CiteNalar adalah aplikasi desktop *local-first* untuk pencarian literatur multi-sumber, verifikasi sitasi, dan deteksi halusinasi sitasi berbasis bukti (framework riset **HCV-RAG**). Proyek ini sekaligus artefak penelitian tesis Magister di bidang Artificial Intelligence.
 

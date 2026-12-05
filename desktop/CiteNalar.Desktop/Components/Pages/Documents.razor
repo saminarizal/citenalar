@@ -1,58 +1,72 @@
 @page "/documents"
 @inject WorkspaceService Workspace
+@inject IWorkspaceStore Store
 @inject NavigationManager Nav
 @inject ISnackbar Snackbar
+@inject IDialogService Dialogs
 
 <PageTitle>Dokumen — CiteNalar</PageTitle>
-<MudText Typo="Typo.h4" tabindex="-1">Dokumen</MudText>
+
+<PageHeader Title="Dokumen" Subtitle="PDF, DOCX, TXT, atau MD (maks. 50 MB). Dokumen disalin ke folder data lokal CiteNalar dan tidak pernah dikirim ke layanan luar.">
+    <Actions>
+        @if (Workspace.ActiveProjectId is not null)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.UploadFile" Disabled="@_busy" OnClick="Import">Impor dokumen</MudButton>
+        }
+    </Actions>
+</PageHeader>
 
 @if (Workspace.ActiveProjectId is null)
 {
-    <MudAlert Severity="Severity.Info">Pilih atau buat proyek dulu di halaman <MudLink Href="projects">Proyek</MudLink>.</MudAlert>
+    <Panel>
+        <EmptyState Icon="@Icons.Material.Rounded.FolderOpen" Title="Belum ada proyek aktif" Text="Dokumen disimpan di dalam proyek riset.">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="projects?new=1">Buat proyek</MudButton>
+        </EmptyState>
+    </Panel>
 }
 else
 {
-    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
-        PDF, DOCX, TXT, atau MD (maks. 50 MB). Dokumen disalin ke folder data lokal CiteNalar dan tidak pernah dikirim ke layanan luar.
-    </MudText>
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile" Disabled="@_busy" OnClick="Import" Class="mb-3">Impor dokumen…</MudButton>
+    @if (_busy) { <MudProgressLinear Indeterminate="true" Class="mb-2" /> }
     @if (_error is not null) { <MudAlert Severity="Severity.Warning" Class="mb-2">@_error</MudAlert> }
     @if (_docs is null)
     {
-        <MudProgressLinear Indeterminate="true" />
+        <MudSkeleton Height="56px" /><MudSkeleton Height="56px" />
     }
     else if (_docs.Count == 0)
     {
-        <MudAlert Severity="Severity.Info">Belum ada dokumen di proyek ini.</MudAlert>
+        <Panel>
+            <EmptyState Icon="@Icons.Material.Rounded.Description" Title="Belum ada dokumen di proyek ini" Text="Impor naskah tesis, artikel, atau laporan untuk memeriksa sitasinya.">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.UploadFile" Disabled="@_busy" OnClick="Import">Impor dokumen</MudButton>
+            </EmptyState>
+        </Panel>
     }
     else
     {
-        <MudSimpleTable Dense="true" Hover="true">
-            <thead><tr><th>Nama</th><th>Format</th><th>Ukuran</th><th>Diimpor</th><th></th></tr></thead>
-            <tbody>
-                @foreach (var d in _docs)
-                {
-                    <tr>
-                        <td>@d.FileName</td>
-                        <td>@d.Format.ToUpperInvariant()</td>
-                        <td>@((d.SizeBytes / 1024.0).ToString("N0", System.Globalization.CultureInfo.CurrentCulture)) KB</td>
-                        <td>@d.CreatedAt.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)</td>
-                        <td style="white-space:nowrap">
-                            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => Nav.NavigateTo($"verify?document={d.Id}"))">Verifikasi</MudButton>
-                            @if (_confirm == d.Id)
-                            {
-                                <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Filled" OnClick="@(() => Delete(d.Id))">Hapus?</MudButton>
-                                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => _confirm = null)">Batal</MudButton>
-                            }
-                            else
-                            {
-                                <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="@(() => _confirm = d.Id)" aria-label="Hapus dokumen" />
-                            }
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </MudSimpleTable>
+        <Panel BodyClass="pa-0">
+            <table class="cn-srctable cn-doctable">
+                <thead><tr><th scope="col">Nama</th><th scope="col">Format</th><th scope="col" class="cn-right">Ukuran</th><th scope="col">Diimpor</th><th scope="col">Verifikasi terakhir</th><th scope="col"><span class="cn-sr">Tindakan</span></th></tr></thead>
+                <tbody>
+                    @foreach (var d in _docs)
+                    {
+                        var last = _lastJob.GetValueOrDefault(d.Id);
+                        <tr>
+                            <th scope="row"><span class="cn-docname"><MudIcon Icon="@(d.Format == "pdf" ? Icons.Material.Rounded.PictureAsPdf : Icons.Material.Rounded.Description)" Size="Size.Small" aria-hidden="true" />@d.FileName</span></th>
+                            <td class="cn-mono cn-small">@d.Format.ToUpperInvariant()</td>
+                            <td class="cn-right cn-num">@((d.SizeBytes / 1024.0).ToString("N0", System.Globalization.CultureInfo.CurrentCulture)) KB</td>
+                            <td class="cn-num cn-small">@d.CreatedAt.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)</td>
+                            <td class="cn-small">
+                                @if (last is null) { <span class="cn-muted">belum</span> }
+                                else { <a href="@($"verify/history?job={last.Id}")">@DashboardService.JobStateLabel(last.Status) · @last.Done/@last.Total · @Home.Ago(last.StartedAt)</a> }
+                            </td>
+                            <td class="cn-right" style="white-space:nowrap">
+                                <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.FactCheck" OnClick="@(() => Nav.NavigateTo($"verify?document={d.Id}"))">Verifikasi</MudButton>
+                                <MudIconButton Icon="@Icons.Material.Rounded.Delete" Size="Size.Small" OnClick="@(() => Delete(d))" aria-label="@($"Hapus {d.FileName}")" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </Panel>
     }
 }
 
@@ -60,15 +74,35 @@ else
     private IReadOnlyList<CiteNalar.Domain.Documents.ProjectDocument>? _docs;
     private string? _error;
     private bool _busy;
-    private Guid? _confirm;
+    private Dictionary<Guid, CiteNalar.Domain.Documents.VerificationJobRecord> _lastJob = [];
+    private bool _autoImport;
 
-    protected override async Task OnInitializedAsync() => await Reload();
+    protected override async Task OnInitializedAsync()
+    {
+        _autoImport = new Uri(Nav.Uri).Query.Contains("import=1", StringComparison.Ordinal);
+        await Reload();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _autoImport && Workspace.ActiveProjectId is not null)
+        {
+            _autoImport = false; // dari command palette / Dashboard: langsung buka pemilih file
+            await Import();
+            StateHasChanged();
+        }
+    }
 
     private async Task Reload()
     {
         if (await Workspace.EnsureActiveProjectAsync() is not { } pid) { return; }
-        try { _docs = await Workspace.ListDocumentsAsync(pid); }
-        catch (Exception ex) { _error = ex.Message; _docs = []; }
+        try
+        {
+            _docs = await Workspace.ListDocumentsAsync(pid);
+            _lastJob = (await Store.ListAllJobsAsync()).Where(j => j.ProjectId == pid && j.DocumentId is not null)
+                .GroupBy(j => j.DocumentId!.Value).ToDictionary(g => g.Key, g => g.OrderByDescending(j => j.StartedAt).First());
+        }
+        catch (Exception ex) { _error = ex.Message; _docs ??= []; }
     }
 
     private async Task Import()
@@ -89,9 +123,13 @@ else
         finally { _busy = false; }
     }
 
-    private async Task Delete(Guid id)
+    private async Task Delete(CiteNalar.Domain.Documents.ProjectDocument d)
     {
-        try { await Workspace.DeleteDocumentAsync(id); _confirm = null; await Reload(); }
+        var ok = await Dialogs.ShowMessageBoxAsync("Hapus dokumen?",
+            $"“{d.FileName}” dihapus dari proyek ini. Berkas asli di komputer Anda tidak tersentuh.",
+            yesText: "Hapus", cancelText: "Batal");
+        if (ok != true) { return; }
+        try { await Workspace.DeleteDocumentAsync(d.Id); await Reload(); }
         catch (Exception ex) { _error = ex.Message; }
     }
 }

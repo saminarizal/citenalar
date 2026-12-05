@@ -10,7 +10,7 @@
 | Nama produk | **CiteNalar** (keputusan D1, 2026-12-05) | "Cite" + "Nalar" (bahasa Indonesia: penalaran) — selaras dengan verifikasi berbasis NLI. Lihat ADR-0009 |
 | Nama sebelumnya | VeriCite (nama kerja Phase 0) · CiteGuard AI | Keduanya tidak dipakai lagi pada identitas produk |
 | Domain | https://citenalar.org *(usulan, mengikuti pola Master Prompt)* | Ketersediaan **belum diverifikasi**; cek di registrar sebelum dibeli |
-| Tagline | Verify. Discover. Trust. | — |
+| Tagline | Discover. Verify. Reason. | diubah pengguna 2026-12 (docs/27) |
 | Kategori | Academic Search & AI Research Integrity Platform | — |
 | Tipe aplikasi | Cross-platform desktop (Windows, macOS) | macOS Intel berisiko — lihat 03 §3 |
 | Arsitektur | Internet-connected, local-first AI | — |

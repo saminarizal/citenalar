@@ -1,78 +1,171 @@
 @page "/projects"
+@implements IDisposable
+@using CiteNalar.Domain.Projects
 @inject WorkspaceService Workspace
+@inject IWorkspaceStore Store
 @inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject NavigationManager Nav
 
-<PageTitle>Proyek — CiteNalar</PageTitle>
-<MudText Typo="Typo.h4" tabindex="-1">Proyek penelitian</MudText>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">Dokumen dan hasil verifikasi dikelompokkan per proyek. Semua data tersimpan lokal.</MudText>
+<PageTitle>Proyek riset — CiteNalar</PageTitle>
 
-<MudCard Outlined="true" Class="mb-3">
-    <MudCardContent>
-        <MudStack Row="true" AlignItems="AlignItems.Center" Style="flex-wrap:wrap">
-            <MudTextField @bind-Value="_title" Label="Judul proyek baru" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:320px" />
-            <MudTextField @bind-Value="_desc" Label="Deskripsi (opsional)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:320px" />
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@string.IsNullOrWhiteSpace(_title)" OnClick="Create">Buat</MudButton>
-        </MudStack>
-    </MudCardContent>
-</MudCard>
+<PageHeader Title="Proyek riset" Subtitle="Dokumen dan hasil verifikasi dikelompokkan per proyek. Proyek aktif dipakai oleh halaman Dokumen dan Verifikasi.">
+    <Actions>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Add" OnClick="OpenCreate" Disabled="@_creating">Proyek baru</MudButton>
+    </Actions>
+</PageHeader>
 
-@if (_error is not null) { <MudAlert Severity="Severity.Warning" Class="mb-2">@_error</MudAlert> }
+@if (_creating)
+{
+    <Panel Title="Proyek baru" Class="mb-4 cn-narrow">
+        <MudTextField @ref="_titleField" @bind-Value="_title" Label="Judul" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" OnKeyDown="OnTitleKey" />
+        <MudTextField @bind-Value="_desc" Label="Deskripsi (opsional)" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" />
+        <div class="d-flex gap-2 mt-3">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@string.IsNullOrWhiteSpace(_title)" OnClick="Create">Buat dan jadikan aktif</MudButton>
+            <MudButton Variant="Variant.Text" OnClick="@(() => _creating = false)">Batal</MudButton>
+        </div>
+    </Panel>
+}
+
+@if (_error is not null) { <MudAlert Severity="Severity.Warning" Class="mb-3">@_error</MudAlert> }
 
 @if (_projects is null)
 {
-    <MudProgressLinear Indeterminate="true" />
+    <div class="cn-cardgrid"><MudSkeleton Height="160px" /><MudSkeleton Height="160px" /></div>
 }
 else if (_projects.Count == 0)
 {
-    <MudAlert Severity="Severity.Info">Belum ada proyek. Buat proyek pertama untuk mulai mengimpor dokumen.</MudAlert>
+    <Panel>
+        <EmptyState Icon="@Icons.Material.Rounded.FolderOpen" Title="Belum ada proyek" Text="Buat proyek pertama untuk mengimpor naskah dan memverifikasi sitasinya.">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenCreate">Buat proyek</MudButton>
+        </EmptyState>
+    </Panel>
 }
 else
 {
-    <MudSimpleTable Dense="true" Hover="true">
-        <thead><tr><th></th><th>Judul</th><th>Status</th><th>Diperbarui</th><th></th></tr></thead>
-        <tbody>
-            @foreach (var p in _projects)
-            {
-                <tr>
-                    <td>@if (Workspace.ActiveProjectId == p.Id) { <MudIcon Icon="@Icons.Material.Filled.Star" Size="Size.Small" Color="Color.Primary" Title="Proyek aktif" /> }</td>
-                    <td>
-                        @if (_editing == p.Id)
+    <div class="cn-filterbar" role="group" aria-label="Saring proyek">
+        <button type="button" class="cn-fchip @(!_showArchived ? "is-on" : "")" @onclick="() => _showArchived = false">Aktif <span class="cn-num">@_projects.Count(p => p.Status == ResearchProjectStatus.Active)</span></button>
+        <button type="button" class="cn-fchip @(_showArchived ? "is-on" : "")" @onclick="() => _showArchived = true">Diarsipkan <span class="cn-num">@_projects.Count(p => p.Status != ResearchProjectStatus.Active)</span></button>
+    </div>
+    <div class="cn-cardgrid">
+        @foreach (var p in _projects.Where(p => (p.Status == ResearchProjectStatus.Active) != _showArchived))
+        {
+            var active = Workspace.ActiveProjectId == p.Id;
+            var docs = _docCount.GetValueOrDefault(p.Id);
+            var last = _lastJob.GetValueOrDefault(p.Id);
+            <article class="cn-projcard @(active ? "is-active" : "")">
+                <div class="cn-projcard__head">
+                    @if (_editing == p.Id)
+                    {
+                        <MudTextField @bind-Value="_editTitle" Margin="Margin.Dense" Variant="Variant.Outlined" Label="Judul" />
+                        <MudIconButton Icon="@Icons.Material.Rounded.Check" Size="Size.Small" OnClick="@(() => Rename(p.Id))" aria-label="Simpan nama" />
+                        <MudIconButton Icon="@Icons.Material.Rounded.Close" Size="Size.Small" OnClick="@(() => _editing = null)" aria-label="Batal" />
+                    }
+                    else
+                    {
+                        <h2 class="cn-projcard__title">@p.Title</h2>
+                        @if (active) { <span class="cn-pill cn-pill--ok">Aktif</span> }
+                        else if (p.Status != ResearchProjectStatus.Active) { <span class="cn-pill cn-pill--muted">Diarsipkan</span> }
+                    }
+                </div>
+                <p class="cn-projcard__desc">@(string.IsNullOrWhiteSpace(p.Description) ? "Tanpa deskripsi" : p.Description)</p>
+                <dl class="cn-projcard__stats">
+                    <div><dt>Dokumen</dt><dd class="cn-num">@docs</dd></div>
+                    <div><dt>Job verifikasi</dt><dd class="cn-num">@_jobCount.GetValueOrDefault(p.Id)</dd></div>
+                    <div><dt>Diperbarui</dt><dd class="cn-num">@Home.Ago(p.UpdatedAt)</dd></div>
+                </dl>
+                <div class="cn-projcard__progress">
+                    @if (last is not null && last.Total > 0)
+                    {
+                        <span class="cn-small cn-muted">Verifikasi terakhir @DashboardService.JobStateLabel(last.Status)</span>
+                        <span class="cn-progress" role="progressbar" aria-valuemin="0" aria-valuemax="@last.Total" aria-valuenow="@last.Done" aria-label="Progres verifikasi terakhir">
+                            <span style="width:@((100.0 * last.Done / last.Total).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></span>
+                        </span>
+                        <span class="cn-small cn-num">@last.Done/@last.Total</span>
+                    }
+                    else
+                    {
+                        <span class="cn-small cn-muted">Belum diverifikasi</span>
+                    }
+                </div>
+                @if (p.Status == ResearchProjectStatus.Active && _editing != p.Id)
+                {
+                    <div class="cn-projcard__actions">
+                        @if (!active)
                         {
-                            <MudStack Row="true"><MudTextField @bind-Value="_editTitle" Margin="Margin.Dense" Variant="Variant.Outlined" />
-                                <MudIconButton Icon="@Icons.Material.Filled.Check" Size="Size.Small" OnClick="@(() => Rename(p.Id))" /></MudStack>
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Workspace.SetActiveProject(p.Id))">Jadikan aktif</MudButton>
                         }
                         else
                         {
-                            <div>@p.Title</div><div class="mud-text-secondary" style="font-size:.8rem">@p.Description</div>
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Href="documents">Dokumen</MudButton>
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Href="verify">Verifikasi</MudButton>
                         }
-                    </td>
-                    <td>@(p.Status == CiteNalar.Domain.Projects.ResearchProjectStatus.Active ? "aktif" : "diarsipkan")</td>
-                    <td>@p.UpdatedAt.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)</td>
-                    <td style="white-space:nowrap">
-                        @if (p.Status == CiteNalar.Domain.Projects.ResearchProjectStatus.Active)
-                        {
-                            <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Activate(p.Id))">Jadikan aktif</MudButton>
-                            <MudIconButton Icon="@Icons.Material.Outlined.DriveFileRenameOutline" Size="Size.Small" OnClick="@(() => { _editing = p.Id; _editTitle = p.Title; })" aria-label="Ganti nama" />
-                            <MudIconButton Icon="@Icons.Material.Outlined.Archive" Size="Size.Small" OnClick="@(() => Archive(p.Id))" aria-label="Arsipkan" />
-                        }
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </MudSimpleTable>
+                        <span style="flex:1"></span>
+                        <MudTooltip Text="Ganti nama">
+                            <MudIconButton Icon="@Icons.Material.Rounded.DriveFileRenameOutline" Size="Size.Small" OnClick="@(() => { _editing = p.Id; _editTitle = p.Title; })" aria-label="Ganti nama" />
+                        </MudTooltip>
+                        <MudTooltip Text="Arsipkan">
+                            <MudIconButton Icon="@Icons.Material.Rounded.Archive" Size="Size.Small" OnClick="@(() => Archive(p))" aria-label="Arsipkan" />
+                        </MudTooltip>
+                    </div>
+                }
+            </article>
+        }
+    </div>
 }
 
 @code {
-    private IReadOnlyList<CiteNalar.Domain.Projects.ResearchProject>? _projects;
+    private IReadOnlyList<ResearchProject>? _projects;
+    private Dictionary<Guid, int> _docCount = [];
+    private Dictionary<Guid, int> _jobCount = [];
+    private Dictionary<Guid, CiteNalar.Domain.Documents.VerificationJobRecord> _lastJob = [];
     private string? _title, _desc, _editTitle, _error;
     private Guid? _editing;
+    private bool _creating;
+    private bool _showArchived;
+    private bool _focusTitle;
+    private MudTextField<string>? _titleField;
 
-    protected override async Task OnInitializedAsync() => await Reload();
+    protected override async Task OnInitializedAsync()
+    {
+        Workspace.ActiveProjectChanged += OnActiveChanged;
+        if (new Uri(Nav.Uri).Query.Contains("new=1", StringComparison.Ordinal)) { OpenCreate(); }
+        await Reload();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusTitle && _titleField is not null)
+        {
+            _focusTitle = false;
+            await _titleField.FocusAsync();
+        }
+    }
+
+    private void OpenCreate()
+    {
+        _creating = true;
+        _focusTitle = true;
+    }
+
+    private async Task OnTitleKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(_title)) { await Create(); }
+    }
+
+    private void OnActiveChanged() => _ = InvokeAsync(StateHasChanged);
 
     private async Task Reload()
     {
-        try { _projects = await Workspace.ListProjectsAsync(); }
-        catch (Exception ex) { _error = ex.Message; _projects = []; }
+        try
+        {
+            _projects = await Workspace.ListProjectsAsync();
+            _docCount = (await Store.ListAllDocumentsAsync()).GroupBy(d => d.ProjectId).ToDictionary(g => g.Key, g => g.Count());
+            var jobs = await Store.ListAllJobsAsync();
+            _jobCount = jobs.GroupBy(j => j.ProjectId).ToDictionary(g => g.Key, g => g.Count());
+            _lastJob = jobs.GroupBy(j => j.ProjectId).ToDictionary(g => g.Key, g => g.First());
+        }
+        catch (Exception ex) { _error = ex.Message; _projects ??= []; }
     }
 
     private async Task Create()
@@ -82,13 +175,12 @@ else
             var p = await Workspace.CreateProjectAsync(_title!, _desc);
             Workspace.SetActiveProject(p.Id);
             _title = _desc = null;
+            _creating = false;
             Snackbar.Add("Proyek dibuat dan dijadikan aktif.", Severity.Success);
             await Reload();
         }
         catch (Exception ex) { _error = ex.Message; }
     }
-
-    private void Activate(Guid id) => Workspace.SetActiveProject(id);
 
     private async Task Rename(Guid id)
     {
@@ -96,9 +188,15 @@ else
         catch (Exception ex) { _error = ex.Message; }
     }
 
-    private async Task Archive(Guid id)
+    private async Task Archive(ResearchProject p)
     {
-        try { await Workspace.ArchiveProjectAsync(id); await Reload(); }
+        var ok = await Dialogs.ShowMessageBoxAsync("Arsipkan proyek?",
+            $"“{p.Title}” disembunyikan dari daftar aktif. Dokumen dan hasil verifikasinya tetap tersimpan.",
+            yesText: "Arsipkan", cancelText: "Batal");
+        if (ok != true) { return; }
+        try { await Workspace.ArchiveProjectAsync(p.Id); await Reload(); }
         catch (Exception ex) { _error = ex.Message; }
     }
+
+    public void Dispose() => Workspace.ActiveProjectChanged -= OnActiveChanged;
 }

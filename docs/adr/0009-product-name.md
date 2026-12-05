@@ -18,7 +18,7 @@ Produk bernama **CiteNalar** ("Cite" + "Nalar", bahasa Indonesia untuk penalaran
 | Domain target | `citenalar.org` (usulan; belum diverifikasi) |
 | Installer | `CiteNalar-win-x64.exe`, `CiteNalar-win-arm64.exe`, `CiteNalar-win-x64.msix`, `CiteNalar-macos-x64.dmg`, `CiteNalar-macos-arm64.dmg` |
 | Prefix komponen UI | `Cn` (mis. `CnStatusBadge`) |
-| Tagline | *Verify. Discover. Trust.* (tetap, kecuali diubah pengguna) |
+| Tagline | *Discover. Verify. Reason.* — diubah pengguna pada 2026-12 (semula *Verify. Discover. Trust.*; docs/27) |
 
 Penulisan resmi: **CiteNalar** (C dan N kapital). Bentuk lowercase `citenalar` untuk domain, repo, dan paket.
 
