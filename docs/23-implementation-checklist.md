@@ -55,7 +55,10 @@
 - [ ] Uji interaktif di T470 (Windows) dan Mac · i18n `.resx` (UI masih bahasa Indonesia) · audit a11y (keyboard/kontras/screen reader) · Settings umum (folder data, backup) · Evidence Explorer lintas job
 
 ## Phase 6 — Research
-- [ ] SLR + PRISMA 2020 · Research gap & novelty disetujui · Guideline + pilot κ · Dataset v1.0 · Baseline · Ablation · Provider eval · Error analysis
+- [x] Perangkat DS-META (seed Crossref beku + perturbasi terkontrol + fabrikasi sintetis, metrik subtugas metadata) · tuning kebijakan M1 di val · workflow `lab-meta` (evaluasi provider)
+- [x] Perangkat anotasi DS-SUPPORT (kandidat dari dokumen OA, CSV buta, κ Cohen + CI, α Krippendorff, adjudikasi) · guideline v0.1 (docs/25)
+- [x] Perbandingan langsung M7 vs M6 di `lab-scifact`
+- [ ] SLR + PRISMA 2020 · Research gap & novelty disetujui pembimbing · Pilot anotasi 50 item + κ · Guideline v0.2 · Dataset DS-SUPPORT v1.0 · Baseline M1–M7 pada DS-SUPPORT · Ablation · Error analysis · M4/M5 (D7)
 
 ## Phase 7 — Build
 - [ ] Engine packs · Installer Win x64 · DMG arm64 · Signing/notarization · Uji perangkat nyata

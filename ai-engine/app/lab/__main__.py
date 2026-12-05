@@ -428,6 +428,13 @@ def cmd_adjudicate(a: argparse.Namespace) -> int:
     return 1 if stats.get("needs_adjudication") else 0
 
 
+def cmd_meta_errors(a: argparse.Namespace) -> int:
+    from app.lab.ds_meta import error_cases
+
+    _print(error_cases(load_items(Path(a.dataset)), _load_preds(Path(a.run) / "predictions.jsonl"), a.limit))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m app.lab")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -486,6 +493,11 @@ def main(argv: list[str] | None = None) -> int:
     mm.add_argument("run")
     mm.add_argument("--dataset", required=True)
     mm.set_defaults(fn=cmd_meta_metrics)
+    me = sub.add_parser("meta-errors", help="kasus galat DS-META (nilai mentah; hanya untuk sumber CC0)")
+    me.add_argument("run")
+    me.add_argument("--dataset", required=True)
+    me.add_argument("--limit", type=int, default=50)
+    me.set_defaults(fn=cmd_meta_errors)
     cd = sub.add_parser("candidates", help="pasangan klaim–referensi dari dokumen OA untuk dianotasi")
     cd.add_argument("documents", nargs="+")
     cd.add_argument("--out", required=True)

@@ -359,6 +359,41 @@ def build(
 
 
 # ----------------------------------------------------------------- metrics
+def error_cases(items: list[LabItem], preds: list[Prediction], limit: int = 50) -> list[dict[str, Any]]:
+    """Kasus untuk analisis galat: item valid yang ditandai dan item rusak/fiktif yang lolos.
+    Berisi nilai metadata mentah — hanya cetak/unggah untuk sumber CC0 (docs/15 §6)."""
+    by = {i.citation_id: i for i in items}
+    out: list[dict[str, Any]] = []
+    for p in preds:
+        i = by.get(p.citation_id)
+        label = str((i.model_extra or {}).get("meta_label")) if i else None
+        if label is None or label == "None":
+            continue
+        bad_valid = label == "valid" and p.pred != "supported"
+        missed = label != "valid" and p.pred == "supported"
+        if not (bad_valid or missed):
+            continue
+        out.append(
+            {
+                "citation_id": p.citation_id,
+                "meta_label": label,
+                "pred": p.pred,
+                "existence": p.metadata.existence,
+                "match_method": p.metadata.match_method,
+                "indicators": [x.code for x in p.metadata.indicators],
+                "fields": [
+                    {"field": f.field, "status": f.status, "cited": f.cited, "found": f.found}
+                    for f in p.metadata.fields
+                    if f.status not in ("match",)
+                ],
+                "attempts": [f"{a.provider}:{a.operation}:{a.outcome}" for a in p.metadata.attempts],
+            }
+        )
+        if len(out) >= limit:
+            break
+    return out
+
+
 class LabelMetrics(BaseModel):
     n: int
     status: dict[str, int]

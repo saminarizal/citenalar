@@ -5,6 +5,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 ## [Unreleased]
 
 ### Added
+- Phase 6a: perangkat DS-META (`fetch-crossref-sample`, `build-meta`, metrik metadata), tuning kebijakan M1, workflow `lab-meta` untuk evaluasi provider; perangkat anotasi DS-SUPPORT (`candidates`, `annotate-export`, `agreement`, `adjudicate`) dan guideline anotasi v0.1; perbandingan langsung M7 vs M6 di `lab-scifact`.
 - Phase 5: Desktop — halaman Proyek, Dokumen (impor PDF/DOCX/TXT/MD ke folder data engine, dedup sha256), Verifikasi 5 langkah (ekstraksi → tinjau pemetaan & koreksi referensi → konfigurasi metode/sumber → job dengan progres & batal → hasil + panel bukti), Riwayat verifikasi (bukti ditinjau ulang offline), ekspor laporan HTML/CSV/JSON, halaman Model AI; dashboard dengan angka nyata; engine: job `/v1/verify`, laporan, hapus model; migrasi app.db v3.
 - Phase 0: dokumentasi perencanaan (SRS, arsitektur, 10 ADR, rencana riset) di `docs/`.
 - Phase 4: Core AI Engine — parsing PDF/DOCX/TXT/MD, ekstraksi sitasi & daftar pustaka, verifikasi metadata multi-sumber dengan indikator fabrikasi, decision engine dengan abstensi, penjelasan template, manajemen model (revision dipin), similarity semantik, retrieval hibrida BM25+dense+RRF, NLI DeBERTa, pipeline M1/M2/M3/M6/M7, Experiment Lab (snapshot, tuning di val, metrik + CI, McNemar/Holm, adaptor SciFact); CLI `app.cli` dan `app.lab`.

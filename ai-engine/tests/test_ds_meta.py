@@ -19,6 +19,7 @@ from app.lab.ds_meta import (
     SeedWork,
     _seed_from_crossref,
     build,
+    error_cases,
     fetch_crossref_sample,
     meta_metrics,
 )
@@ -203,6 +204,11 @@ def test_end_to_end_m1_meta_metrics_and_policy_tuning() -> None:
         run_items(items, PipelineConfig(method="M1"), ver, FakeModels(), snap, "snapshot")  # type: ignore[arg-type]
     )
     mm = meta_metrics(items, preds)
+    errs = error_cases(items, preds)
+    assert errs and all(
+        e["meta_label"] != "valid" for e in errs
+    )  # semua valid lolos; yang muncul: kasus lolos
+    assert all(e["pred"] == "supported" for e in errs)
     assert mm.n == len(items) and mm.coverage == 1.0
     assert mm.valid_false_positive_rate == 0.0 and mm.valid_any_field_mismatch_rate == 0.0
     assert mm.fabricated_wrongly_found_rate == 0.0

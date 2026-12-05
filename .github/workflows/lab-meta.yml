@@ -72,6 +72,12 @@ jobs:
             uv run python -m app.lab run --dataset "$DS" --method M1 --split val --snapshot runs/$C/snapshot.jsonl \
               --out-dir runs/$C/val
             uv run python -m app.lab tune "$(ls -td runs/$C/val/*-M1 | head -1)" --out runs/$C/tuned-M1.json
+            # Analisis galat di split val (nilai mentah hanya untuk sumber CC0)
+            case "$C" in
+              crossref|openalex)
+                uv run python -m app.lab meta-errors "$(ls -td runs/$C/val/*-M1 | head -1)" --dataset "$DS" \
+                  | tee runs/$C/errors-val.json ;;
+            esac
             uv run python -m app.lab run --dataset "$DS" --method M1 --split test --snapshot runs/$C/snapshot.jsonl \
               --out-dir runs/$C/test-default
             uv run python -m app.lab run --dataset "$DS" --method M1 --split test --snapshot runs/$C/snapshot.jsonl \
