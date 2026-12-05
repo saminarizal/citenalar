@@ -18,7 +18,7 @@ jobs:
     # runner macos-15 hanya sampai Xcode 26.x. Image "xcode-27" = arm64, macOS 27.
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
