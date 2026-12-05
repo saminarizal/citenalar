@@ -71,10 +71,13 @@ def install_python(version: str, dest: Path) -> Path:
         if target.is_dir():
             shutil.rmtree(target)
     # Tcl/Tk (tkinter dibuang) dan pip (engine tidak memasang paket saat berjalan) tidak ikut dibundel.
-    for d in (dest, dest / "lib", dest / "DLLs", dest / "tcl"):
-        if d.is_dir():
+    # Hanya di folder biner/data Tcl — BUKAN di folder stdlib (di Windows `lib` == `Lib`, tak peka huruf).
+    tcl_like = re.compile(r"^(tcl|tk|itcl)(\d|$)|^lib(tcl|tk)|^_tkinter|^thread\d", re.IGNORECASE)
+    stdlib = lib.resolve()
+    for d in (dest, dest / "DLLs", dest / "tcl", dest / "lib"):
+        if d.is_dir() and d.resolve() != stdlib:
             for f in d.iterdir():
-                if f.name.lower().startswith(("tcl", "tk", "libtcl", "libtk", "_tkinter", "itcl", "thread")):
+                if tcl_like.search(f.name) and f.resolve() != stdlib:
                     shutil.rmtree(f) if f.is_dir() and not f.is_symlink() else f.unlink()
     site = lib / "site-packages"
     for f in site.glob("pip*") if site.is_dir() else []:

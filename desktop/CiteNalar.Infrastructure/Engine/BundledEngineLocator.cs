@@ -66,7 +66,9 @@ public static class BundledEngineLocator
     {
         try
         {
-            using var doc = JsonDocument.Parse(File.ReadAllBytes(manifestPath));
+            var bytes = File.ReadAllBytes(manifestPath);
+            var start = bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]) ? 3 : 0; // BOM UTF-8
+            using var doc = JsonDocument.Parse(bytes.AsMemory(start));
             if (!doc.RootElement.TryGetProperty("launch", out var launch)
                 || !launch.TryGetProperty("executable", out var exe)
                 || exe.ValueKind != JsonValueKind.String
