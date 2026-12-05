@@ -64,6 +64,12 @@ Memanggil metode yang tidak ada di `capabilities` → `QUERY_UNSUPPORTED` (bukan
   - OpenAlex: `search=…&filter=publication_year:2020-2026`
   - S2: `query=…&year=2020-2026`
 - Setiap degradasi semantik (operator tak didukung) dicatat di `translation_warnings`.
+- **Implementasi Phase 3** (`academic_retrieval/query_translator`), sintaks dicek ke dokumentasi resmi 2026-12-05:
+  - PubMed & Scopus: boolean penuh; `NOT` biner (`A NOT B` / `A AND NOT B`); `OR NOT` → provider dilewati dengan alasan.
+  - OpenAlex: boolean di parameter `search` (AND/OR/NOT huruf besar, frasa); `title:` → filter `title.search` (dinyatakan *deprecated* tapi masih berlaku — R26); `author:` → resolusi dua langkah via `/authors`; ISSN → `primary_location.source.issn`.
+  - Crossref: tanpa boolean → semua kata positif ke `query.bibliographic`, `author:` ke `query.author`, OR/frasa → peringatan, NOT → filter pasca-ambil (judul + abstrak bila ada).
+  - Semantic Scholar `/paper/search`: teks polos saja; kata bertanda hubung tidak menghasilkan apa pun → diganti spasi; NOT dan ISSN → filter pasca-ambil; tanpa kata kunci → dilewati.
+  - Query hanya berisi pengecualian ditolak (400). DOI/PMID → lookup identifier, kriteria lain diabaikan dengan peringatan.
 
 ## 4. Citation Extraction (MVP)
 - Deteksi gaya: numerik `[n]`, `[n–m]`, superscript (heuristik PDF), author-year `(Smith et al., 2020)`.

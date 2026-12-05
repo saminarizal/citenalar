@@ -45,7 +45,9 @@ Baris pertama stdout (satu kali):
 | POST | `/v1/search/translate` | Preview translated query per provider (tanpa eksekusi) |
 | POST | `/v1/search` | Mulai job pencarian (202) |
 | GET | `/v1/search/{job_id}/results` | Hasil ter-normalisasi + dedup (paging) |
-| DELETE | `/v1/jobs/{job_id}` | Cancel |
+| GET | `/v1/search/{job_id}` | Status job + status per provider (polling) |
+| DELETE | `/v1/jobs/{job_id}` | Cancel (hasil parsial tetap tersedia) |
+| GET | `/v1/cache/stats` · DELETE `/v1/cache[?provider=]` | Statistik / kosongkan cache engine.db |
 
 Request `POST /v1/search`:
 ```json
@@ -80,7 +82,7 @@ Item hasil:
   "metadata_status": "consistent|conflict"
 }
 ```
-Event SSE: `provider_started`, `provider_progress {fetched}`, `provider_failed {code}`, `provider_completed {count}`, `dedup_completed`, `job_completed`.
+**Implementasi Phase 3 (2026-12-05):** progres dibaca dengan *polling* `GET /v1/search/{job_id}` (Desktop: tiap 750 ms); SSE ditunda karena polling cukup untuk durasi job pencarian dan lebih sederhana di BlazorWebView. Status per provider: `pending|running|completed|failed|timed_out|skipped|cancelled`, dengan `count`, `total` (menurut sumber), `cached`/`cached_at`, `warnings`, `translated_query` (sintaks asli + filter pasca-ambil), `error`. `query` menerima juga `pmid`, `exact_phrase`, `exclude[]`, `journal`, `issn`; `keywords` menerima sintaks boolean (`AND/OR/NOT` huruf besar, `"frasa"`, `-kata`, `title:`, `author:`, kurung). `authors` di item hasil berupa objek `{name, given, family, orcid}`; `metadata_status` = `single_source|consistent|conflict`, ditambah `conflicts[]`, `possible_duplicates[]`, `members[]` (provider, peringkat, `retrieved_at`). `relevance_score` = Reciprocal Rank Fusion (k=60) atas peringkat provider, dinormalisasi 0–1 — ukuran kesepakatan peringkat, bukan kebenaran. Urutan hasil: `relevance|year_desc|year_asc|title|citations:<provider>` (tidak ada urutan sitasi lintas provider).
 
 ### Import / Documents
 | Method | Path | Deskripsi |
@@ -133,7 +135,7 @@ Hasil per sitasi (selaras `verification_results`):
 ### Bibliometrics
 | Method | Path | Deskripsi |
 |---|---|---|
-| POST | `/v1/bibliometrics` | `{records[], citation_source_provider}` → metrik + `scope_note` |
+| POST | `/v1/bibliometrics` | `{job_id` **atau** `records[], citation_source_provider, reference_year?}` → h, g, i10, cites/paper, cites/year, distribusi tahun/venue/sumber, most cited + `scope_note` (satu provider sitasi saja; cakupan dilaporkan) |
 
 ### Models
 | Method | Path | Deskripsi |

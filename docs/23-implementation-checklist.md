@@ -37,7 +37,9 @@
 - [x] API Settings + SecureStorage (build 3 OS; uji interaktif di T470/Mac tertunda)
 
 ## Phase 3 — Unified Search
-- [ ] Translator + warnings · Orchestrator · Normalisasi · Dedup · Cache · History · Bibliometrics dasar
+- [x] Translator + warnings (5 provider) · Orchestrator (paralel, parsial, cancel, timeout) · Normalisasi + provenance · Dedup (CN-023) · Cache engine.db · History app.db · Bibliometrics dasar
+- [x] Live lintas sumber (Crossref + PubMed, 2026-12-05) · [ ] OpenAlex/S2/Scopus live (menunggu secret)
+- [ ] Uji interaktif halaman Pencarian & Riwayat di T470/Mac
 
 ## Phase 4 — Core AI Engine
 - [ ] Parsing & extraction · Metadata verification · Semantic · Hybrid retrieval · NLI · Decision engine · Template explanation · Lab runner

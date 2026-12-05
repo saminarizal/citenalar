@@ -28,6 +28,9 @@
 | R22 | Process.Start untuk menjalankan engine dari aplikasi Mac Catalyst belum terbukti | Teknis | 3 | 4 | 12 | Uji di Mac fisik; alternatif helper launcher native | Dev |
 | R23 | Workload MAUI terikat versi Xcode spesifik; runner/Xcode berubah cepat | Teknis | 4 | 2 | 8 | Pemilihan Xcode otomatis di CI; pin workload set saat rilis | Dev |
 | R24 | Cakupan lookup DOI berbeda antar-provider (mis. S2 404 untuk 10.1038/nature14539) → salah tafsir "tidak ditemukan" sebagai fabricated | Riset | 5 | 4 | **20** | Lookup multi-sumber; not-found di satu sumber = abstain/unverified, bukan fabricated; probe koneksi generik | Dev |
+| R25 | Biaya kuota OpenAlex: pencarian `search` $1/1.000 panggilan vs $0,10 untuk list+filter; kredit gratis $1/hari per key | Operasional | 3 | 2 | 6 | Cache 7 hari; paging cursor; tampilkan sisa kuota di Test Connection | Dev |
+| R26 | Filter OpenAlex `title.search` dinyatakan deprecated (masih berfungsi) | Teknis | 3 | 2 | 6 | Live test mingguan; ganti ke parameter pencarian per-field saat dihapus | Dev |
+| R27 | Filter pasca-ambil (NOT/ISSN/nama jurnal di Crossref/S2/OpenAlex) mengurangi jumlah hasil di bawah batas per sumber dan hanya memeriksa judul/abstrak | Riset | 4 | 2 | 8 | Selalu ditampilkan sebagai peringatan + jumlah yang dibuang; gunakan sumber dengan boolean penuh (PubMed/Scopus) untuk query ketat | Dev |
 
 ## Top-5 untuk ditangani sebelum Phase 1
 1. R02 Novelty → SLR cepat (2–3 minggu) paralel Phase 1.

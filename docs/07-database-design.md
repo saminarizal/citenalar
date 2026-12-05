@@ -179,17 +179,22 @@ CREATE TABLE provider_settings (
   last_status TEXT, last_success_at TEXT, last_error TEXT
 );
 
+-- Diimplementasikan Phase 3 sebagai migrasi v2 (desktop/CiteNalar.Infrastructure/Persistence/AppDatabase.cs,
+-- tabel schema_version). Permintaan identik (query_json sama) memakai satu baris search_queries.
 CREATE TABLE search_queries (
   id TEXT PRIMARY KEY,
-  name TEXT,
-  query_json TEXT NOT NULL,            -- parameter terstruktur
+  name TEXT NOT NULL,
+  query_json TEXT NOT NULL,            -- SearchRequestDto lengkap (query + sumber + opsi) untuk re-run identik
   providers_json TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  last_run_at TEXT,
+  run_count INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE search_history (
   id TEXT PRIMARY KEY,
   project_id TEXT REFERENCES research_projects(id) ON DELETE SET NULL,
-  query_id TEXT NOT NULL REFERENCES search_queries(id),
+  query_id TEXT NOT NULL REFERENCES search_queries(id) ON DELETE CASCADE,
   translated_queries_json TEXT NOT NULL,
   provider_status_json TEXT NOT NULL,  -- status, jumlah hasil, error per provider
   result_count INTEGER NOT NULL,
@@ -284,7 +289,7 @@ CREATE INDEX ix_audit_at ON audit_logs(at);
 
 ```sql
 CREATE TABLE metadata_cache (
-  cache_key TEXT PRIMARY KEY,          -- provider:endpoint:hash(params)
+  cache_key TEXT PRIMARY KEY,          -- provider:search:sha256(terjemahan query + max + tingkat akses tanpa nilai secret)
   provider_id TEXT NOT NULL, request_json TEXT NOT NULL,
   response_json TEXT NOT NULL, http_status INTEGER NOT NULL,
   retrieved_at TEXT NOT NULL, expires_at TEXT NOT NULL
