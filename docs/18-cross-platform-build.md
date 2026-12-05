@@ -6,16 +6,18 @@
 
 | Target | RID | Runtime AI | Installer | Status rencana |
 |---|---|---|---|---|
-| Windows x64 | `win-x64` | CPython 3.12 + torch CPU (CUDA opsional pack terpisah) | EXE (Inno Setup / WiX ❓) unpackaged; MSIX opsional | MVP |
+| Windows x64 | `win-x64` | CPython 3.12 + torch CPU (CUDA opsional pack terpisah) | EXE Inno Setup per-pengguna, unpackaged ✅ CI (Phase 7) | MVP |
 | Windows ARM64 | `win-arm64` | faiss-cpu tersedia; torch win-arm64 ❓ | — | Ditunda |
-| macOS Apple Silicon | `maccatalyst-arm64` | CPython 3.12 + torch (MPS) | DMG | MVP-build |
+| macOS Apple Silicon | `maccatalyst-arm64` | CPython 3.12 + torch (MPS) | DMG ad-hoc ✅ CI (Phase 7); notarisasi ❌ (D3/D4) | MVP-build |
 | macOS Intel | `maccatalyst-x64` | **torch tidak tersedia > 2.2.x** | — | Tidak direkomendasikan (D2) |
 
 ## 2. Prasyarat Build
 - Windows: Visual Studio 2022/2026 ❓ atau .NET 10 SDK + workload `maui`; Windows App SDK; WebView2 runtime di mesin target.
 - macOS: Xcode versi yang didukung .NET 10 MAUI (bindings Xcode 26.0 menurut release notes dotnet/macios); sertifikat Developer ID Application + Installer; `notarytool` credentials.
 
-## 3. GitHub Actions (rencana)
+## 3. GitHub Actions
+
+**Implementasi Phase 7:** `package-windows.yml` dan `package-macos.yml` (manual). Isinya: build engine pack → smoke → tes .NET→runtime terbundel → publish/build aplikasi → installer/DMG → uji instal & jalankan → SHA256SUMS. Detail dan hasilnya ada di docs/phase7-report.md. Sketsa awal di bawah ini dipertahankan sebagai acuan.
 
 ```yaml
 # .github/workflows/build-windows.yml (sketsa)
@@ -66,4 +68,4 @@ Runner Intel `macos-13` sudah dipensiunkan (4 Des 2025); `macos-15-intel` adalah
 - [ ] Engine spawn + handshake + shutdown di kedua OS.
 - [ ] `import torch, faiss, transformers` di runtime terbundel pada kedua target.
 - [ ] SecureStorage baca/tulis di Windows unpackaged & Mac Catalyst.
-- [ ] Ukur ukuran installer & pack.
+- [x] Ukur ukuran installer & pack (Phase 7: Windows installer 352 MiB, DMG 647 MiB; lihat docs/phase7-report.md).

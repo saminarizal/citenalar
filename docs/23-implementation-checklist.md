@@ -61,7 +61,10 @@
 - [ ] SLR + PRISMA 2020 · Research gap & novelty disetujui pembimbing · Pilot anotasi 50 item + κ · Guideline v0.2 · Dataset DS-SUPPORT v1.0 · Baseline M1–M7 pada DS-SUPPORT · Ablation · Error analysis · M4/M5 (D7)
 
 ## Phase 7 — Build
-- [ ] Engine packs · Installer Win x64 · DMG arm64 · Signing/notarization · Uji perangkat nyata
+- [x] Engine packs (core + ML terpisah, manifest, sha256 per berkas) · smoke + tes .NET→runtime terbundel di Windows & macOS CI
+- [x] Installer Win x64 (Inno Setup, per-pengguna, komponen ML opsional) — instal diam, aplikasi menjalankan engine terbundel, uninstall: lulus di CI
+- [x] DMG arm64 (ad-hoc signed) — engine di dalam `.app`, aplikasi menjalankan engine terbundel: lulus di CI
+- [ ] Signing Windows (D3) · Developer ID + notarisasi macOS (D3/D4) · Uji perangkat nyata (T470, Mac) · ML pack unduhan terpisah · evaluasi ONNX Runtime
 
 ## Phase 8 — Website
 - [ ] Semua route · Download center dari GitHub Releases · SHA-256 · Lighthouse/a11y
