@@ -1,0 +1,119 @@
+@* Ruang kerja verifikasi tiga panel (docs/27 §5): daftar sitasi | klaim & metadata | vonis & bukti.
+   Dipakai halaman Verifikasi (hasil job) dan Riwayat verifikasi. *@
+
+<ThreePane Key="@PaneKey" LeftLabel="Daftar sitasi" CenterLabel="Klaim dan metadata" RightLabel="Hasil dan bukti" LeftDefault="320" RightDefault="460">
+    <Left>
+        <div class="cn-pane-sec">
+            <MudTextField @bind-Value="_text" Placeholder="Cari klaim, marker, referensi" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Search" Clearable="true" />
+            <div class="cn-filterbar mt-2 mb-0" role="group" aria-label="Saring status">
+                <button type="button" class="cn-fchip @(_status is null ? "is-on" : "")" @onclick="() => _status = null" aria-pressed="@((_status is null).ToString().ToLowerInvariant())">
+                    Semua <span class="cn-num">@Entries.Count</span>
+                </button>
+                @foreach (var s in StatusChip.All.Append("error").Where(s => Count(s) > 0))
+                {
+                    var st = s;
+                    <button type="button" class="cn-fchip @(_status == st ? "is-on" : "")" style="--cn-s:@StatusChip.CssVar(st)"
+                            @onclick="() => _status = _status == st ? null : st" aria-pressed="@((_status == st).ToString().ToLowerInvariant())">
+                        <MudIcon Icon="@StatusChip.IconOf(st)" Size="Size.Small" aria-hidden="true" />
+                        @StatusChip.LabelOf(st) <span class="cn-num">@Count(st)</span>
+                    </button>
+                }
+            </div>
+        </div>
+        @{ var list = Visible(); }
+        @if (list.Count == 0)
+        {
+            <EmptyState Compact="true" Icon="@Icons.Material.Rounded.SearchOff" Title="Tidak ada sitasi yang cocok" />
+        }
+        <ul class="cn-citelist" aria-label="Sitasi">
+            @foreach (var e in list)
+            {
+                <li>
+                    <button type="button" class="cn-cite @(e.Key == _selected?.Key ? "is-selected" : "")" style="--cn-s:@StatusChip.CssVar(e.Status)"
+                            @onclick="() => Select(e)" aria-pressed="@((e.Key == _selected?.Key).ToString().ToLowerInvariant())">
+                        <span class="cn-cite__top">
+                            <span class="cn-cite__marker cn-mono">@(e.Marker ?? "—")</span>
+                            <StatusChip Status="@e.Status" />
+                        </span>
+                        <span class="cn-cite__claim">@(e.Claim ?? "(klaim tidak tersedia)")</span>
+                    </button>
+                </li>
+            }
+        </ul>
+    </Left>
+    <Center>
+        <div class="cn-pane-scroll">
+            @if (_selected is { } sel)
+            {
+                <ClaimContextView Entry="@sel" Item="@_item" />
+            }
+            else
+            {
+                <EmptyState Icon="@Icons.Material.Rounded.FormatQuote" Title="Pilih sitasi" Text="Klaim, referensi yang dikutip, dan hasil pengecekan metadata tampil di sini." />
+            }
+        </div>
+    </Center>
+    <Right>
+        @if (_selected is not null && _item?.Result is { } r)
+        {
+            <VerificationResultCard Result="@r" />
+        }
+        else if (_selected is not null && _item?.Error is { } err)
+        {
+            <div class="pa-4"><MudAlert Severity="Severity.Error" Dense="true">Item gagal diproses: @err.ToString()</MudAlert></div>
+        }
+        else if (_selected is not null)
+        {
+            <EmptyState Icon="@Icons.Material.Rounded.ErrorOutline" Title="Detail hasil tidak tersedia" Text="Data hasil untuk sitasi ini tidak dapat dibaca." />
+        }
+        else
+        {
+            <EmptyState Icon="@Icons.Material.Rounded.FactCheck" Title="Vonis dan bukti" Text="Status, penjelasan, skor NLI, potongan bukti, dan jejak keputusan tampil di sini." />
+        }
+    </Right>
+</ThreePane>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<CitationEntry> Entries { get; set; } = [];
+    [Parameter] public string PaneKey { get; set; } = "verify";
+
+    private string? _text;
+    private string? _status;
+    private CitationEntry? _selected;
+    private ItemResultDto? _item;
+    private IReadOnlyList<CitationEntry>? _lastEntries;
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_lastEntries, Entries)) { return; }
+        _lastEntries = Entries;
+        _status = null;
+        var first = Entries.FirstOrDefault(e => StatusChip.NeedsReview.Contains(e.Status)) ?? Entries.FirstOrDefault();
+        if (first is null) { _selected = null; _item = null; }
+        else { Select(first); }
+    }
+
+    private int Count(string s) => Entries.Count(e => e.Status == s);
+
+    private List<CitationEntry> Visible()
+    {
+        IEnumerable<CitationEntry> q = Entries;
+        if (_status is not null) { q = q.Where(e => e.Status == _status); }
+        if (!string.IsNullOrWhiteSpace(_text))
+        {
+            var t = _text.Trim();
+            q = q.Where(e => (e.Claim?.Contains(t, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (e.Marker?.Contains(t, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (e.ReferenceText?.Contains(t, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+        return q.ToList();
+    }
+
+    private void Select(CitationEntry e)
+    {
+        _selected = e;
+        try { _item = e.Load(); }
+        catch (Exception) { _item = null; }
+    }
+}

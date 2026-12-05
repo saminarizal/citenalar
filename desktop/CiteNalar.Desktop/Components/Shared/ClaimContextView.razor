@@ -1,0 +1,124 @@
+@* ClaimContextView: klaim, referensi yang dikutip, dan pengecekan metadata (dikutip vs ditemukan). *@
+@using System.Text.Json
+<article class="cn-detail">
+    <h2 class="cn-pane-sec__title"><MudIcon Icon="@Icons.Material.Rounded.FormatQuote" aria-hidden="true" />Klaim @(Entry.Marker is null ? "" : $"· {Entry.Marker}")</h2>
+    <blockquote class="cn-claim">@(Entry.Claim ?? Item?.Result?.Claim ?? "(klaim tidak tersedia)")</blockquote>
+
+    <h3>Referensi yang dikutip</h3>
+    <p class="cn-refcited">@(Entry.ReferenceText ?? Item?.ReferenceId ?? "—")</p>
+
+    @if (Item?.Result is { } r)
+    {
+        var m = r.Metadata;
+        <h3>Pengecekan metadata</h3>
+        <div class="cn-metasum">
+            <span class="cn-exist cn-exist--@m.Existence">
+                <MudIcon Icon="@(m.Existence == "found" ? Icons.Material.Rounded.CheckCircle : m.Existence == "not_found" ? Icons.Material.Rounded.SearchOff : Icons.Material.Rounded.HelpOutline)" Size="Size.Small" aria-hidden="true" />
+                @Existence(m.Existence)
+            </span>
+            <span class="cn-small cn-muted">Cakupan sumber: @m.Coverage</span>
+            @if (m.MatchMethod is { } mm)
+            {
+                <span class="cn-small cn-muted">Dicocokkan lewat @mm@(m.MatchScore is { } ms ? $" ({ms:0.00})" : "")</span>
+            }
+            <span class="cn-small cn-muted">Tingkat masalah: @m.Severity</span>
+        </div>
+
+        @if (m.Fields.Count > 0)
+        {
+            <table class="cn-checktable">
+                <caption class="cn-sr">Perbandingan field dikutip dan ditemukan</caption>
+                <thead><tr><th scope="col">Field</th><th scope="col">Dikutip</th><th scope="col">Ditemukan</th><th scope="col" class="cn-right">Skor</th><th scope="col">Hasil</th></tr></thead>
+                <tbody>
+                    @foreach (var f in m.Fields)
+                    {
+                        <tr class="cn-check--@FieldTone(f.Status)">
+                            <th scope="row">@f.Field</th>
+                            <td>@J(f.Cited)</td>
+                            <td>@J(f.Found)</td>
+                            <td class="cn-right cn-num">@(f.Score?.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) ?? "—")</td>
+                            <td><span class="cn-checkmark">@FieldLabel(f.Status)</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        @if (m.DoiResolvesTo is { } other && other.Title != m.Matched?.Title)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3">DOI yang dikutip mengarah ke publikasi lain: “@other.Title” (@other.Year)</MudAlert>
+        }
+
+        @if (m.Indicators.Count > 0)
+        {
+            <h3>Indikator masalah</h3>
+            <ul class="cn-indicators">
+                @foreach (var ind in m.Indicators)
+                {
+                    <li><MudIcon Icon="@Icons.Material.Rounded.Warning" Size="Size.Small" aria-hidden="true" /><span><code>@ind.Code</code> @ind.Detail</span></li>
+                }
+            </ul>
+        }
+
+        @if (m.Attempts.Count > 0)
+        {
+            <h3>Sumber yang ditanya</h3>
+            <table class="cn-srctable">
+                <thead><tr><th scope="col">Sumber</th><th scope="col">Operasi</th><th scope="col">Hasil</th></tr></thead>
+                <tbody>
+                    @foreach (var a in m.Attempts)
+                    {
+                        <tr>
+                            <th scope="row">@a.Provider</th>
+                            <td class="cn-mono cn-small">@a.Operation</td>
+                            <td class="cn-small">@a.Outcome@(a.ProviderStatus is null ? "" : $" · {a.ProviderStatus}")@(a.Detail is null ? "" : $" — {a.Detail}")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p class="cn-hint">Tidak ditemukan ≠ fabrikasi. Ketiadaan hanya dihitung bila minimal dua sumber menjawab.</p>
+        }
+        @if (m.ChecksNotImplemented.Count > 0)
+        {
+            <p class="cn-hint">Pemeriksaan yang belum dijalankan: @string.Join(", ", m.ChecksNotImplemented)</p>
+        }
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public CitationEntry Entry { get; set; } = default!;
+    [Parameter] public ItemResultDto? Item { get; set; }
+
+    private static string J(JsonElement? e) => e is null ? "—" : e.Value.ValueKind switch
+    {
+        JsonValueKind.String => e.Value.GetString() ?? "",
+        JsonValueKind.Array => string.Join(", ", e.Value.EnumerateArray().Select(x => x.ToString())),
+        JsonValueKind.Null => "—",
+        _ => e.Value.ToString(),
+    };
+
+    private static string Existence(string e) => e switch
+    {
+        "found" => "Publikasi ditemukan",
+        "not_found" => "Tidak ditemukan di sumber yang menjawab",
+        _ => "Tidak dapat diperiksa",
+    };
+
+    private static string FieldTone(string s) => s switch
+    {
+        "match" => "ok",
+        "mismatch" => "bad",
+        "minor" => "warn",
+        _ => "na",
+    };
+
+    private static string FieldLabel(string s) => s switch
+    {
+        "match" => "cocok",
+        "minor" => "beda kecil",
+        "mismatch" => "tidak cocok",
+        "missing_cited" => "tidak dikutip",
+        "missing_found" => "tidak ada di sumber",
+        _ => s,
+    };
+}

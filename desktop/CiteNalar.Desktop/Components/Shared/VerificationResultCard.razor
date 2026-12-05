@@ -1,0 +1,103 @@
+@* VerificationResultCard: vonis, penjelasan, NLI, bukti (EvidenceCard), dan jejak keputusan. *@
+@{ var d = Result.Decision; var c = System.Globalization.CultureInfo.CurrentCulture; }
+<article class="cn-detail cn-verdict">
+    <div class="cn-verdict__head" style="--cn-s:@StatusChip.CssVar(d.FinalStatus)">
+        <StatusChip Status="@d.FinalStatus" Strong="true" />
+        @if (d.SecondaryStatus is { } sec)
+        {
+            <span class="cn-small cn-muted">penilaian dukungan: <StatusChip Status="@sec" Plain="true" /></span>
+        }
+    </div>
+    <p class="cn-verdict__text">@Result.Explanation.Text</p>
+    @if (Result.Explanation.Points.Count > 0)
+    {
+        <ul class="cn-bullets cn-small">
+            @foreach (var p in Result.Explanation.Points) { <li>@p</li> }
+        </ul>
+    }
+
+    <dl class="cn-kv mt-3">
+        <div>
+            <dt>Keyakinan</dt>
+            <dd class="cn-num">
+                @(d.Confidence?.ToString("0.00", c) ?? "—")
+                @if (!d.Calibrated) { <span class="cn-muted cn-small"> margin, belum dikalibrasi — bukan probabilitas</span> }
+            </dd>
+        </div>
+        <div>
+            <dt>Kemiripan semantik</dt>
+            <dd class="cn-num">@((Result.Support?.Relevance ?? Result.Similarity)?.ToString("0.00", c) ?? "—") <span class="cn-muted cn-small"> kemiripan bukan bukti kebenaran</span></dd>
+        </div>
+        <div><dt>Metode</dt><dd class="cn-mono">@Result.Method</dd></div>
+    </dl>
+
+    <h3>NLI agregat</h3>
+    @if (Result.Nli is { } n)
+    {
+        <div class="cn-nli" role="list">
+            @NliRow("Mendukung (entailment)", n.Entail, "supported")
+            @NliRow("Netral", n.Neutral, "unverified")
+            @NliRow("Bertentangan (contradiction)", n.Contradict, "contradictory")
+        </div>
+    }
+    else
+    {
+        <p class="cn-small cn-muted">Tidak dijalankan (@(Result.Support?.EvidenceScope ?? "tidak ada teks bukti")).</p>
+    }
+
+    <h3>Bukti teratas <span class="cn-muted">(@Result.Evidence.Count)</span></h3>
+    @if (Result.Evidence.Count == 0)
+    {
+        <p class="cn-small cn-muted">Tidak ada potongan bukti (@(Result.Support?.EvidenceScope ?? "tidak ada teks bukti")).</p>
+    }
+    @foreach (var ev in Result.Evidence)
+    {
+        var chunk = Result.Nli is { } nn && ev.Rank - 1 < nn.PerChunk.Count ? nn.PerChunk[ev.Rank - 1] : null;
+        <EvidenceCard Evidence="@ev" Nli="@chunk" />
+    }
+
+    <h3>Jejak keputusan</h3>
+    <ol class="cn-trace">
+        @foreach (var rule in d.RulesFired) { <li><code>@rule</code></li> }
+    </ol>
+    @foreach (var f in d.Findings)
+    {
+        <p class="cn-small">• @f.Detail <span class="cn-muted">(@f.Type, @f.Severity)</span></p>
+    }
+    <dl class="cn-kv">
+        <div><dt>Profil ambang</dt><dd class="cn-mono">@d.Thresholds.Profile @(d.Thresholds.Provisional ? "· sementara" : "")</dd></div>
+        <div><dt>Model</dt><dd class="cn-mono cn-small">@(Result.Models.Count == 0 ? "—" : string.Join(" · ", Result.Models.Select(kv => $"{kv.Key}={kv.Value}")))</dd></div>
+        <div><dt>Diverifikasi</dt><dd class="cn-num">@Result.Metadata.VerifiedAt</dd></div>
+    </dl>
+
+    @{ var mt = Result.Metadata.Matched; }
+    @if (mt is not null)
+    {
+        <div class="cn-detail__actions">
+            @if (mt.Identifiers.Doi is { } doi) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.OpenInNew" OnClick="@(() => Open($"https://doi.org/{doi}"))">Buka DOI</MudButton> }
+            @if (mt.OaUrl is { } oa) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.LockOpen" OnClick="@(() => Open(oa))">Open access</MudButton> }
+            @if (mt.SourceUrl is { } su) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Open(su))">Halaman sumber</MudButton> }
+        </div>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public CitationResultDto Result { get; set; } = default!;
+
+    private static RenderFragment NliRow(string label, double value, string status) => __builder =>
+    {
+        <div class="cn-nli__row" role="listitem">
+            <span class="cn-nli__label">@label</span>
+            <span class="cn-nli__bar" aria-hidden="true"><span style="width:@((value * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%; background:@StatusChip.FillVar(status)"></span></span>
+            <span class="cn-nli__val cn-num">@value.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture)</span>
+        </div>
+    };
+
+    private static async Task Open(string url)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+        {
+            await Launcher.Default.OpenAsync(uri);
+        }
+    }
+}

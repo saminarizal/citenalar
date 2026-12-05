@@ -7,318 +7,98 @@
 @inject ISnackbar Snackbar
 @inject NavigationManager Nav
 
-<PageTitle>Pencarian — CiteNalar</PageTitle>
+<PageTitle>Pencarian akademik — CiteNalar</PageTitle>
 
-<MudText Typo="Typo.h4" tabindex="-1">Pencarian akademik</MudText>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
-    Satu query dijalankan paralel ke beberapa sumber, diterjemahkan ke sintaks masing-masing, lalu
-    digabung tanpa menggabungkan DOI berbeda. Jumlah sitasi selalu per sumber dan tidak pernah dijumlahkan.
-</MudText>
+<div class="cn-3pane-page">
+<PageHeader Title="Pencarian akademik"
+            Subtitle="Satu kueri dijalankan paralel ke beberapa sumber dan diterjemahkan ke sintaks masing-masing. Rekaman dengan DOI berbeda tidak pernah digabung; jumlah sitasi selalu per sumber." />
 
 @if (_fatal is not null)
 {
     <MudAlert Severity="Severity.Error" Class="mb-3">@_fatal</MudAlert>
 }
 
-<MudCard Outlined="true" Class="mb-3">
-    <MudCardContent>
-        <MudGrid Spacing="2">
-            <MudItem xs="12">
-                <MudTextField @bind-Value="_form.Keywords" Label="Kata kunci" Variant="Variant.Outlined" Margin="Margin.Dense"
-                              HelperText='Boolean: AND / OR / NOT (huruf besar), "frasa eksak", -kecualikan, title:kata, author:"nama", (kurung)' />
-            </MudItem>
-            <MudItem xs="12" md="4"><MudTextField @bind-Value="_form.ExactPhrase" Label="Frasa eksak" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="12" md="4"><MudTextField @bind-Value="_form.Exclude" Label="Kecualikan (pisahkan koma)" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="12" md="4"><MudTextField @bind-Value="_form.Title" Label="Judul" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="12" md="3"><MudTextField @bind-Value="_form.Author" Label="Penulis" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="12" md="3"><MudTextField @bind-Value="_form.Journal" Label="Jurnal" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="6" md="2"><MudTextField @bind-Value="_form.Issn" Label="ISSN" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="6" md="2"><MudNumericField @bind-Value="_form.YearFrom" Label="Tahun dari" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" /></MudItem>
-            <MudItem xs="6" md="2"><MudNumericField @bind-Value="_form.YearTo" Label="Tahun sampai" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" /></MudItem>
-            <MudItem xs="12" md="4"><MudTextField @bind-Value="_form.Doi" Label="DOI (lookup langsung)" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="6" md="2"><MudTextField @bind-Value="_form.Pmid" Label="PMID" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="6" md="2"><MudNumericField @bind-Value="_form.MaxPerProvider" Label="Maks per sumber" Min="1" Max="1000" Variant="Variant.Outlined" Margin="Margin.Dense" /></MudItem>
-            <MudItem xs="12" md="4">
-                <MudStack Row="true" Spacing="2">
-                    <MudCheckBox T="bool" @bind-Value="_form.UseCache" Label="Pakai cache" />
-                    <MudCheckBox T="bool" @bind-Value="_form.Dedup" Label="Deduplikasi" />
-                </MudStack>
-            </MudItem>
-        </MudGrid>
-
-        <MudText Typo="Typo.subtitle2" Class="mt-3">Sumber</MudText>
-        @if (_choices.Count == 0 && _fatal is null)
-        {
-            <MudProgressLinear Indeterminate="true" />
-        }
-        <MudStack Row="true" Spacing="1" Style="flex-wrap:wrap">
-            @foreach (var c in _choices)
-            {
-                <MudCheckBox T="bool" @bind-Value="c.Selected" Label="@($"{c.Name} · {StatusLabel(c.Status)}")" Disabled="@_running" />
-            }
-        </MudStack>
-    </MudCardContent>
-    <MudCardActions>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" Disabled="@(_running || _busy)" OnClick="Start">Cari</MudButton>
-        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Translate" Disabled="@(_running || _busy)" OnClick="Preview">Pratinjau terjemahan</MudButton>
-        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.OpenInBrowser" Disabled="@(_running || _busy)" OnClick="OpenScholar">Buka di Google Scholar</MudButton>
-        @if (_running)
-        {
-            <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Stop" OnClick="Cancel">Batalkan</MudButton>
-        }
-    </MudCardActions>
-</MudCard>
-
-@if (_error is not null)
-{
-    <MudAlert Severity="Severity.Warning" Class="mb-3">@_error</MudAlert>
-}
-
-@if (_preview is not null)
-{
-    <MudPaper Outlined="true" Class="pa-3 mb-3">
-        <MudText Typo="Typo.subtitle1">Terjemahan query</MudText>
-        @if (_preview.QueryCanonical is not null)
-        {
-            <MudText Typo="Typo.body2">Bentuk kanonik: <code>@_preview.QueryCanonical</code></MudText>
-        }
-        <MudSimpleTable Dense="true" Class="mt-2">
-            <thead><tr><th>Sumber</th><th>Sintaks asli</th><th>Catatan</th></tr></thead>
-            <tbody>
-                @foreach (var t in _preview.Translations)
+<ThreePane Key="search" LeftLabel="Kueri dan filter" CenterLabel="Hasil pencarian" RightLabel="Detail publikasi" LeftDefault="320" RightDefault="440">
+    <Left>
+        <div class="cn-pane-sec">
+            <label class="cn-pane-sec__title" for="q-keywords"><MudIcon Icon="@Icons.Material.Rounded.Search" aria-hidden="true" />Kata kunci</label>
+            <textarea id="q-keywords" class="cn-textarea" rows="3" @bind="_form.Keywords" @bind:event="oninput"
+                      placeholder='mis. "retrieval augmented generation" AND hallucination' @onkeydown="OnQueryKey"></textarea>
+            <p class="cn-hint">AND / OR / NOT (huruf besar), "frasa eksak", -kecualikan, title:kata, author:"nama", (kurung). <kbd>Ctrl Enter</kbd> untuk mencari.</p>
+            <div class="cn-stack mt-3">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" StartIcon="@Icons.Material.Rounded.Search" Disabled="@(_running || _busy || _fatal is not null)" OnClick="Start">Cari</MudButton>
+                @if (_running)
                 {
-                    <tr>
-                        <td>@t.Provider</td>
-                        <td>@if (t.Supported) { <code style="white-space:pre-wrap">@Json(t.Native)</code> } else { <i>tidak dijalankan</i> }</td>
-                        <td>
-                            @if (t.Reason is not null) { <div>⛔ @t.Reason</div> }
-                            @foreach (var w in t.Warnings) { <div>⚠ @w</div> }
-                            @if (t.PostFilters is not null) { <div>Filter setelah pengambilan: <code>@Json(t.PostFilters)</code></div> }
-                        </td>
-                    </tr>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Error" FullWidth="true" StartIcon="@Icons.Material.Rounded.Stop" OnClick="Cancel">Batalkan</MudButton>
                 }
-            </tbody>
-        </MudSimpleTable>
-    </MudPaper>
-}
+                <MudButton Variant="Variant.Text" FullWidth="true" StartIcon="@Icons.Material.Rounded.Translate" Disabled="@(_running || _busy || _fatal is not null)" OnClick="Preview">Pratinjau terjemahan kueri</MudButton>
+            </div>
+        </div>
 
-@if (_job is not null)
-{
-    <MudPaper Outlined="true" Class="pa-3 mb-3">
-        <MudStack Row="true" AlignItems="AlignItems.Center">
-            <MudText Typo="Typo.subtitle1">Status sumber</MudText>
-            @if (_running) { <MudProgressCircular Indeterminate="true" Size="Size.Small" /> }
-            <MudSpacer />
-            <MudText Typo="Typo.caption">@JobSummary()</MudText>
-        </MudStack>
-        <MudSimpleTable Dense="true" Class="mt-2">
-            <thead><tr><th>Sumber</th><th>Status</th><th>Hasil</th><th>Total di sumber</th><th>Waktu</th><th>Catatan</th></tr></thead>
-            <tbody>
-                @foreach (var r in _job.Providers)
-                {
-                    <tr>
-                        <td>@r.Provider</td>
-                        <td><MudChip T="string" Size="Size.Small" Color="@RunColor(r.State)">@RunLabel(r)</MudChip></td>
-                        <td>@r.Count</td>
-                        <td>@(r.Total?.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) ?? "—")</td>
-                        <td>@(r.Cached ? $"cache ({r.CachedAt})" : r.DurationMs is { } ms ? $"{ms} ms" : "")</td>
-                        <td>
-                            @if (r.Error is { } e) { <div>⛔ @e.Message @(e.ProviderStatus is null ? "" : $"({e.ProviderStatus})")</div> }
-                            @foreach (var w in r.Warnings) { <div>⚠ @w</div> }
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </MudSimpleTable>
-    </MudPaper>
-}
-
-@if (_records is not null)
-{
-    <MudTabs Elevation="0" Outlined="true" PanelClass="pa-3">
-        <MudTabPanel Text="@($"Hasil ({_records.Count})")">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
-                <MudTextField @bind-Value="_within" Label="Cari di dalam hasil" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Style="max-width:360px" />
-                <MudSelect T="string" @bind-Value="_citeProvider" Label="Sitasi dari" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:200px">
-                    @foreach (var p in CitationProviders())
-                    {
-                        <MudSelectItem Value="@p">@p</MudSelectItem>
-                    }
-                </MudSelect>
-                <MudSpacer />
-                @if (_job?.Dedup is { } d)
-                {
-                    <MudText Typo="Typo.caption">
-                        @d.InputRecords record → @d.Clusters klaster · @d.MergedRecords digabung · @d.PossibleDuplicatePairs kemungkinan duplikat · @d.DoiConflictsBlocked konflik DOI dicegah
-                    </MudText>
-                }
-            </MudStack>
-            <MudDataGrid T="UnifiedRecordDto" Items="@Filtered()" Dense="true" Hover="true" SortMode="SortMode.Multiple"
-                         Virtualize="true" FixedHeader="true" Height="560px">
-                <Columns>
-                    <TemplateColumn Title="" Sortable="false">
-                        <CellTemplate>
-                            <MudIconButton Icon="@Icons.Material.Outlined.Info" Size="Size.Small" OnClick="@(() => _selected = context.Item)" />
-                        </CellTemplate>
-                    </TemplateColumn>
-                    <PropertyColumn Property="x => x.Title" Title="Judul" />
-                    <TemplateColumn Title="Penulis" Sortable="false">
-                        <CellTemplate>@AuthorsShort(context.Item.Authors)</CellTemplate>
-                    </TemplateColumn>
-                    <PropertyColumn Property="x => x.Year" Title="Tahun" />
-                    <PropertyColumn Property="x => x.Venue" Title="Venue" />
-                    <TemplateColumn Title="DOI" Sortable="false">
-                        <CellTemplate>
-                            @if (context.Item.Identifiers.Doi is { } doi) { <MudLink Href="@($"https://doi.org/{doi}")" Target="_blank">@doi</MudLink> }
-                        </CellTemplate>
-                    </TemplateColumn>
-                    <TemplateColumn Title="@($"Sitasi ({_citeProvider})")" SortBy="@(x => (object)(x.CitationsFrom(_citeProvider) ?? -1))">
-                        <CellTemplate>@(context.Item.CitationsFrom(_citeProvider)?.ToString(System.Globalization.CultureInfo.CurrentCulture) ?? "—")</CellTemplate>
-                    </TemplateColumn>
-                    <TemplateColumn Title="Sumber" Sortable="false">
-                        <CellTemplate>@string.Join(", ", context.Item.Sources)</CellTemplate>
-                    </TemplateColumn>
-                    <TemplateColumn Title="Metadata" Sortable="false">
-                        <CellTemplate>
-                            <MudTooltip Text="@MetaTooltip(context.Item)">
-                                <MudChip T="string" Size="Size.Small" Color="@MetaColor(context.Item.MetadataStatus)">@MetaLabel(context.Item.MetadataStatus)</MudChip>
-                            </MudTooltip>
-                            @if (context.Item.PossibleDuplicates.Count > 0)
-                            {
-                                <MudTooltip Text="Judul identik dengan klaster lain (DOI/tahun berbeda). Tidak digabung otomatis — tinjau.">
-                                    <MudIcon Icon="@Icons.Material.Outlined.ContentCopy" Size="Size.Small" Color="Color.Warning" />
-                                </MudTooltip>
-                            }
-                        </CellTemplate>
-                    </TemplateColumn>
-                    <TemplateColumn Title="OA" Sortable="false">
-                        <CellTemplate>@(context.Item.IsOpenAccess switch { true => "ya", false => "tidak", _ => "?" })</CellTemplate>
-                    </TemplateColumn>
-                    <PropertyColumn Property="x => x.RelevanceScore" Title="Relevansi (RRF)" />
-                </Columns>
-            </MudDataGrid>
-
-            @if (_selected is { } s)
+        <div class="cn-pane-sec">
+            <div class="cn-pane-sec__title" id="src-title"><MudIcon Icon="@Icons.Material.Rounded.Hub" aria-hidden="true" />Sumber</div>
+            @if (_choices.Count == 0 && _fatal is null)
             {
-                <MudPaper Outlined="true" Class="pa-3 mt-3">
-                    <MudStack Row="true" AlignItems="AlignItems.Center">
-                        <MudText Typo="Typo.h6">@s.Title</MudText>
-                        <MudSpacer />
-                        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="@(() => _selected = null)" />
-                    </MudStack>
-                    <MudText Typo="Typo.body2">@string.Join("; ", s.Authors.Select(a => a.Name))</MudText>
-                    <MudText Typo="Typo.body2">@s.Venue @(s.Year) @(s.Publisher is null ? "" : $"· {s.Publisher}")</MudText>
-                    <MudText Typo="Typo.caption">Klaster: <code>@s.ClusterId</code></MudText>
-                    <MudGrid Spacing="2" Class="mt-1">
-                        <MudItem xs="12" md="6">
-                            <MudText Typo="Typo.subtitle2">Identifier</MudText>
-                            <MudText Typo="Typo.body2">
-                                DOI @(s.Identifiers.Doi ?? "—") · PMID @(s.Identifiers.Pmid ?? "—") · PMCID @(s.Identifiers.Pmcid ?? "—")<br />
-                                OpenAlex @(s.Identifiers.Openalex ?? "—") · S2 @(s.Identifiers.S2 ?? "—") · Scopus @(s.Identifiers.ScopusEid ?? "—") · arXiv @(s.Identifiers.Arxiv ?? "—")
-                            </MudText>
-                            <MudText Typo="Typo.subtitle2" Class="mt-2">Jumlah sitasi (per sumber, tidak dijumlahkan)</MudText>
-                            @foreach (var c in s.CitationCounts)
-                            {
-                                <MudText Typo="Typo.body2">@c.Provider: @c.Count (diambil @c.RetrievedAt)</MudText>
-                            }
-                            @if (s.CitationCounts.Count == 0) { <MudText Typo="Typo.body2">—</MudText> }
-                            <MudText Typo="Typo.subtitle2" Class="mt-2">Asal field</MudText>
-                            <MudText Typo="Typo.body2">@string.Join(" · ", s.FieldProvenance.Select(kv => $"{kv.Key}: {kv.Value}"))</MudText>
-                        </MudItem>
-                        <MudItem xs="12" md="6">
-                            <MudText Typo="Typo.subtitle2">Anggota klaster</MudText>
-                            @foreach (var m in s.Members)
-                            {
-                                <MudText Typo="Typo.body2">@m.Provider #@((m.Rank ?? 0) + 1) — @m.Title (@m.Year) · @m.RetrievedAt</MudText>
-                            }
-                            @if (s.Conflicts.Count > 0)
-                            {
-                                <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">
-                                    Nilai berbeda antar-sumber:
-                                    @foreach (var cf in s.Conflicts)
-                                    {
-                                        <div><b>@cf.Field</b>: @string.Join(" · ", cf.Values.Select(kv => $"{kv.Key}={kv.Value}"))</div>
-                                    }
-                                </MudAlert>
-                            }
-                            @if (s.PossibleDuplicates.Count > 0)
-                            {
-                                <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
-                                    Kemungkinan duplikat (tidak digabung): @string.Join(", ", s.PossibleDuplicates)
-                                </MudAlert>
-                            }
-                            @foreach (var note in s.AccessNotes)
-                            {
-                                <MudText Typo="Typo.caption">ℹ @note</MudText>
-                            }
-                        </MudItem>
-                    </MudGrid>
-                    @if (s.Abstract is { } abs)
-                    {
-                        <MudText Typo="Typo.subtitle2" Class="mt-2">Abstrak (@(s.FieldProvenance.GetValueOrDefault("abstract")))</MudText>
-                        <MudText Typo="Typo.body2">@abs</MudText>
-                    }
-                    <MudStack Row="true" Class="mt-2">
-                        @if (s.Identifiers.Doi is { } d2) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Open($"https://doi.org/{d2}"))">Buka DOI</MudButton> }
-                        @if (s.OaUrl is { } oa) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Open(oa))">Versi open access</MudButton> }
-                        @if (s.SourceUrl is { } su) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Open(su))">Halaman sumber</MudButton> }
-                    </MudStack>
-                </MudPaper>
+                <MudProgressLinear Indeterminate="true" />
             }
-        </MudTabPanel>
+            <ul class="cn-checklist" aria-labelledby="src-title">
+                @foreach (var c in _choices)
+                {
+                    <li>
+                        <MudCheckBox T="bool" @bind-Value="c.Selected" Label="@c.Name" Disabled="@_running" Dense="true" Size="Size.Small" />
+                        <ProviderStatusIndicator Status="@c.Status" />
+                    </li>
+                }
+                <li>
+                    <span class="cn-small">Google Scholar <span class="cn-muted">— tidak ada API resmi</span></span>
+                    <button type="button" class="cn-linkbtn" disabled="@(_busy || _fatal is not null)" @onclick="OpenScholar">Buka di browser</button>
+                </li>
+            </ul>
+        </div>
 
-        <MudTabPanel Text="Bibliometrik">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
-                <MudSelect T="string" @bind-Value="_biblioProvider" Label="Jumlah sitasi dari" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:220px">
-                    @foreach (var p in CitationProviders())
-                    {
-                        <MudSelectItem Value="@p">@p</MudSelectItem>
-                    }
-                </MudSelect>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_running || _busy)" OnClick="ComputeBiblio">Hitung</MudButton>
-            </MudStack>
-            @if (_biblio is { } b)
+        <div class="cn-pane-sec">
+            <div class="cn-pane-sec__title"><MudIcon Icon="@Icons.Material.Rounded.FilterList" aria-hidden="true" />Filter kueri</div>
+            <div class="cn-grid2">
+                <MudNumericField @bind-Value="_form.YearFrom" Label="Tahun dari" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+                <MudNumericField @bind-Value="_form.YearTo" Label="Tahun sampai" Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+            </div>
+            <MudTextField @bind-Value="_form.Author" Label="Penulis" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudTextField @bind-Value="_form.Journal" Label="Jurnal" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <button type="button" class="cn-linkbtn mt-2" @onclick="() => _advanced = !_advanced" aria-expanded="@(_advanced.ToString().ToLowerInvariant())">
+                @(_advanced ? "Sembunyikan" : "Tampilkan") filter lanjutan
+            </button>
+            @if (_advanced)
             {
-                <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">@b.ScopeNote</MudAlert>
-                <MudSimpleTable Dense="true">
-                    <tbody>
-                        <tr><td>Publikasi</td><td>@b.TotalPublications (@b.PublicationsWithCitationData dengan data sitasi @b.CitationSourceProvider)</td></tr>
-                        <tr><td>Total sitasi</td><td>@b.TotalCitations</td></tr>
-                        <tr><td>Sitasi/publikasi</td><td>@(b.CitesPerPaper?.ToString(System.Globalization.CultureInfo.CurrentCulture) ?? "—")</td></tr>
-                        <tr><td>Sitasi/tahun</td><td>@(b.CitesPerYear?.ToString(System.Globalization.CultureInfo.CurrentCulture) ?? "—") (rentang @(b.YearsSpan?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—") tahun s.d. @b.ReferenceYear)</td></tr>
-                        <tr><td>h-index · g-index · i10</td><td>@b.HIndex · @b.GIndex · @b.I10Index</td></tr>
-                    </tbody>
-                </MudSimpleTable>
-                <MudGrid Spacing="2" Class="mt-2">
-                    <MudItem xs="12" md="4">
-                        <MudText Typo="Typo.subtitle2">Per tahun</MudText>
-                        <MudSimpleTable Dense="true">
-                            <tbody>
-                                @foreach (var y in b.YearDistribution) { <tr><td>@y.Key</td><td>@y.Count</td></tr> }
-                                @if (b.UnknownYear > 0) { <tr><td>tanpa tahun</td><td>@b.UnknownYear</td></tr> }
-                            </tbody>
-                        </MudSimpleTable>
-                    </MudItem>
-                    <MudItem xs="12" md="4">
-                        <MudText Typo="Typo.subtitle2">Venue teratas</MudText>
-                        <MudSimpleTable Dense="true"><tbody>@foreach (var v in b.VenueDistribution) { <tr><td>@v.Key</td><td>@v.Count</td></tr> }</tbody></MudSimpleTable>
-                        <MudText Typo="Typo.subtitle2" Class="mt-2">Per sumber data</MudText>
-                        <MudSimpleTable Dense="true"><tbody>@foreach (var v in b.SourceDistribution) { <tr><td>@v.Key</td><td>@v.Count</td></tr> }</tbody></MudSimpleTable>
-                    </MudItem>
-                    <MudItem xs="12" md="4">
-                        <MudText Typo="Typo.subtitle2">Paling banyak disitasi (@b.CitationSourceProvider)</MudText>
-                        <MudSimpleTable Dense="true"><tbody>@foreach (var m in b.MostCited) { <tr><td>@m.Title (@m.Year)</td><td>@m.Citations</td></tr> }</tbody></MudSimpleTable>
-                    </MudItem>
-                </MudGrid>
+                <MudTextField @bind-Value="_form.ExactPhrase" Label="Frasa eksak" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField @bind-Value="_form.Title" Label="Judul" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField @bind-Value="_form.Exclude" Label="Kecualikan (pisahkan koma)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <div class="cn-grid2">
+                    <MudTextField @bind-Value="_form.Issn" Label="ISSN" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudTextField @bind-Value="_form.Pmid" Label="PMID" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </div>
+                <MudTextField @bind-Value="_form.Doi" Label="DOI (lookup langsung)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudNumericField @bind-Value="_form.MaxPerProvider" Label="Maks. hasil per sumber" Min="1" Max="1000" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudCheckBox T="bool" @bind-Value="_form.UseCache" Label="Pakai cache" Dense="true" Size="Size.Small" />
+                <MudCheckBox T="bool" @bind-Value="_form.Dedup" Label="Deduplikasi lintas sumber" Dense="true" Size="Size.Small" />
             }
-        </MudTabPanel>
-    </MudTabs>
-}
+        </div>
 
-<MudExpansionPanels Class="mt-4" Elevation="0">
-    <MudExpansionPanel Text="Impor file bibliografi (BibTeX, RIS, CSV, CSL-JSON)">
-        <MudStack Row="true" AlignItems="AlignItems.Center">
-            <MudSelect T="string" @bind-Value="_origin" Label="Asal data" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:260px">
+        <div class="cn-pane-sec">
+            <div class="cn-pane-sec__title"><MudIcon Icon="@Icons.Material.Rounded.Tune" aria-hidden="true" />Saring hasil</div>
+            <p class="cn-hint mb-2">Diterapkan pada hasil yang sudah diambil, bukan dikirim ke sumber.</p>
+            <MudCheckBox T="bool" @bind-Value="_onlyOa" Label="Hanya open access" Dense="true" Size="Size.Small" />
+            <MudSelect T="string" @bind-Value="_docType" Label="Jenis dokumen" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Disabled="@(DocTypes().Count == 0)">
+                @foreach (var t in DocTypes())
+                {
+                    <MudSelectItem Value="@t">@t</MudSelectItem>
+                }
+            </MudSelect>
+        </div>
+
+        <div class="cn-pane-sec">
+            <div class="cn-pane-sec__title"><MudIcon Icon="@Icons.Material.Rounded.UploadFile" aria-hidden="true" />Impor file bibliografi</div>
+            <p class="cn-hint mb-2">BibTeX, RIS, CSV, atau CSL-JSON dari Google Scholar, Publish or Perish, Zotero, dan lainnya.</p>
+            <MudSelect T="string" @bind-Value="_origin" Label="Asal data" Variant="Variant.Outlined" Margin="Margin.Dense">
                 <MudSelectItem Value="@("gscholar")">Google Scholar</MudSelectItem>
                 <MudSelectItem Value="@("gscholar_profile")">Google Scholar Profile</MudSelectItem>
                 <MudSelectItem Value="@("pop")">Publish or Perish</MudSelectItem>
@@ -328,23 +108,293 @@
                 <MudSelectItem Value="@("endnote")">EndNote</MudSelectItem>
                 <MudSelectItem Value="@("other")">Lainnya</MudSelectItem>
             </MudSelect>
-            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.UploadFile" Disabled="@(_busy)" OnClick="ImportFile">Pilih file…</MudButton>
-        </MudStack>
-        @if (_imported is not null)
+            <MudButton Variant="Variant.Outlined" FullWidth="true" Class="mt-2" StartIcon="@Icons.Material.Rounded.UploadFile" Disabled="@(_busy || _fatal is not null)" OnClick="ImportFile">Pilih file…</MudButton>
+        </div>
+    </Left>
+
+    <Center>
+        @if (_job is not null)
         {
-            <MudText Typo="Typo.body2" Class="mt-2">@_importSummary</MudText>
-            <MudDataGrid T="PublicationDto" Items="@_imported" Dense="true" Hover="true" Virtualize="true" FixedHeader="true" Height="360px" Class="mt-2">
-                <Columns>
-                    <PropertyColumn Property="x => x.Title" Title="Judul" />
-                    <PropertyColumn Property="x => x.Year" Title="Tahun" />
-                    <PropertyColumn Property="x => x.Venue" Title="Venue" />
-                    <PropertyColumn Property="x => x.Identifiers.Doi" Title="DOI" />
-                    <PropertyColumn Property="x => x.Provider" Title="Asal" />
-                </Columns>
-            </MudDataGrid>
+            <div class="cn-pane-toolbar" role="status" aria-live="polite">
+                <div class="cn-runs">
+                    @foreach (var r in _job.Providers)
+                    {
+                        <span class="cn-run cn-run--@RunTone(r.State)" title="@RunTitle(r)">
+                            <span class="cn-dot" aria-hidden="true"></span>
+                            <span>@r.Provider</span>
+                            <span class="cn-num">@(r.State == "completed" ? r.Count.ToString(System.Globalization.CultureInfo.CurrentCulture) : RunLabel(r))</span>
+                        </span>
+                    }
+                </div>
+                <span class="cn-small cn-muted" style="margin-left:auto">@JobSummary()</span>
+            </div>
         }
-    </MudExpansionPanel>
-</MudExpansionPanels>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="ma-3">@_error</MudAlert>
+        }
+        @if (_preview is not null)
+        {
+            <div class="cn-pane-sec">
+                <div class="cn-pane-sec__title" style="justify-content:space-between">
+                    <span>Terjemahan kueri per sumber</span>
+                    <button type="button" class="cn-linkbtn" @onclick="() => _preview = null">Tutup</button>
+                </div>
+                @if (_preview.QueryCanonical is not null)
+                {
+                    <p class="cn-small">Bentuk kanonik: <code>@_preview.QueryCanonical</code></p>
+                }
+                <table class="cn-srctable">
+                    <thead><tr><th scope="col">Sumber</th><th scope="col">Sintaks asli</th><th scope="col">Catatan</th></tr></thead>
+                    <tbody>
+                        @foreach (var t in _preview.Translations)
+                        {
+                            <tr>
+                                <th scope="row">@t.Provider</th>
+                                <td>@if (t.Supported) { <code style="white-space:pre-wrap">@Json(t.Native)</code> } else { <i>tidak dijalankan</i> }</td>
+                                <td class="cn-small">
+                                    @if (t.Reason is not null) { <div>Tidak dijalankan: @t.Reason</div> }
+                                    @foreach (var w in t.Warnings) { <div>Peringatan: @w</div> }
+                                    @if (t.PostFilters is not null) { <div>Filter setelah pengambilan: <code>@Json(t.PostFilters)</code></div> }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @if (_records is not null || _imported is not null)
+        {
+            <div class="cn-pane-toolbar">
+                <MudToggleGroup T="string" @bind-Value="_tab" Size="Size.Small" Outlined="true">
+                    @if (_records is not null)
+                    {
+                        <MudToggleItem Value="@("results")" Text="@($"Hasil ({Filtered().Count()})")" />
+                        <MudToggleItem Value="@("biblio")" Text="Bibliometrik" />
+                    }
+                    @if (_imported is not null)
+                    {
+                        <MudToggleItem Value="@("import")" Text="@($"Impor ({_imported.Count})")" />
+                    }
+                </MudToggleGroup>
+                @if (_tab == "results" && _records is not null)
+                {
+                    <MudTextField @bind-Value="_within" Placeholder="Cari di dalam hasil" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Search" Style="max-width:240px" />
+                    <MudSelect T="string" @bind-Value="_sort" Label="Urutkan" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:170px">
+                        <MudSelectItem Value="@("relevance")">Relevansi (RRF)</MudSelectItem>
+                        <MudSelectItem Value="@("year_desc")">Tahun terbaru</MudSelectItem>
+                        <MudSelectItem Value="@("year_asc")">Tahun terlama</MudSelectItem>
+                        <MudSelectItem Value="@("cites")">Sitasi (sumber terpilih)</MudSelectItem>
+                    </MudSelect>
+                    <MudSelect T="string" @bind-Value="_citeProvider" Label="Sitasi dari" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:160px">
+                        @foreach (var p in CitationProviders())
+                        {
+                            <MudSelectItem Value="@p">@p</MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+            </div>
+        }
+
+        <div class="cn-pane-scroll">
+            @if (_records is null && _imported is null)
+            {
+                @if (_running)
+                {
+                    <div class="pa-4"><MudSkeleton Height="56px" /><MudSkeleton Height="56px" /><MudSkeleton Height="56px" /></div>
+                }
+                else
+                {
+                    <EmptyState Icon="@Icons.Material.Rounded.TravelExplore" Title="Mulai dengan kueri"
+                                Text="Tulis kata kunci di panel kiri, pilih sumber, lalu tekan Cari. Hasil dari semua sumber digabung tanpa menyatukan DOI yang berbeda." />
+                }
+            }
+            else if (_tab == "results" && _records is not null)
+            {
+                @if (_job?.Dedup is { } d)
+                {
+                    <p class="cn-small cn-muted px-4 pt-3 mb-0">
+                        @d.InputRecords rekaman → @d.Clusters klaster · @d.MergedRecords digabung · @d.PossibleDuplicatePairs kemungkinan duplikat · @d.DoiConflictsBlocked konflik DOI dicegah
+                    </p>
+                }
+                @if (!Filtered().Any())
+                {
+                    <EmptyState Compact="true" Icon="@Icons.Material.Rounded.SearchOff" Title="Tidak ada hasil yang cocok" Text="Ubah saringan hasil atau kueri." />
+                }
+                <ul class="cn-results">
+                    <Virtualize Items="@Sorted()" Context="r" ItemSize="96">
+                        <li>
+                            <button type="button" class="cn-result @(ReferenceEquals(r, _selected) ? "is-selected" : "")" @onclick="() => _selected = r"
+                                    aria-pressed="@(ReferenceEquals(r, _selected).ToString().ToLowerInvariant())">
+                                <div class="cn-result__title">@(r.Title ?? "(tanpa judul)")</div>
+                                <div class="cn-result__by">@AuthorsShort(r.Authors)@(r.Venue is null ? "" : $" · {r.Venue}")@(r.Year is null ? "" : $" · {r.Year}")</div>
+                                <div class="cn-result__meta">
+                                    @foreach (var src in r.Sources) { <span class="cn-chip-src">@src</span> }
+                                    @if (r.Identifiers.Doi is { } doi) { <span class="cn-mono">@doi</span> }
+                                    <span class="cn-num">Sitasi (@_citeProvider): @(r.CitationsFrom(_citeProvider)?.ToString(System.Globalization.CultureInfo.CurrentCulture) ?? "—")</span>
+                                    <span class="cn-tag @(r.MetadataStatus == "conflict" ? "cn-tag--warn" : r.MetadataStatus == "consistent" ? "cn-tag--ok" : "")" title="@MetaTooltip(r)">
+                                        Metadata @MetaLabel(r.MetadataStatus)
+                                    </span>
+                                    @if (r.IsOpenAccess == true) { <span class="cn-tag cn-tag--ok"><MudIcon Icon="@Icons.Material.Rounded.LockOpen" Size="Size.Small" aria-hidden="true" />OA</span> }
+                                    @if (r.PossibleDuplicates.Count > 0) { <span class="cn-tag cn-tag--warn" title="Judul identik dengan klaster lain (DOI/tahun berbeda). Tidak digabung otomatis.">kemungkinan duplikat</span> }
+                                </div>
+                            </button>
+                        </li>
+                    </Virtualize>
+                </ul>
+            }
+            else if (_tab == "biblio" && _records is not null)
+            {
+                <div class="pa-4">
+                    <div class="d-flex align-center gap-2 mb-3" style="flex-wrap:wrap">
+                        <MudSelect T="string" @bind-Value="_biblioProvider" Label="Jumlah sitasi dari" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:220px">
+                            @foreach (var p in CitationProviders())
+                            {
+                                <MudSelectItem Value="@p">@p</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_running || _busy)" OnClick="ComputeBiblio">Hitung</MudButton>
+                    </div>
+                    @if (_biblio is { } b)
+                    {
+                        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">@b.ScopeNote</MudAlert>
+                        <dl class="cn-kv mb-4">
+                            <div><dt>Publikasi</dt><dd class="cn-num">@b.TotalPublications (@b.PublicationsWithCitationData dengan data sitasi @b.CitationSourceProvider)</dd></div>
+                            <div><dt>Total sitasi</dt><dd class="cn-num">@b.TotalCitations</dd></div>
+                            <div><dt>Sitasi/publikasi</dt><dd class="cn-num">@(b.CitesPerPaper?.ToString(System.Globalization.CultureInfo.CurrentCulture) ?? "—")</dd></div>
+                            <div><dt>Sitasi/tahun</dt><dd class="cn-num">@(b.CitesPerYear?.ToString(System.Globalization.CultureInfo.CurrentCulture) ?? "—") (rentang @(b.YearsSpan?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—") tahun s.d. @b.ReferenceYear)</dd></div>
+                            <div><dt>h · g · i10</dt><dd class="cn-num">@b.HIndex · @b.GIndex · @b.I10Index</dd></div>
+                        </dl>
+                        <div class="cn-biblio-grid">
+                            <div>
+                                <h3 class="cn-pane-sec__title">Per tahun</h3>
+                                <table class="cn-srctable"><tbody>
+                                    @foreach (var y in b.YearDistribution) { <tr><th scope="row">@y.Key</th><td class="cn-right cn-num">@y.Count</td></tr> }
+                                    @if (b.UnknownYear > 0) { <tr><th scope="row">tanpa tahun</th><td class="cn-right cn-num">@b.UnknownYear</td></tr> }
+                                </tbody></table>
+                            </div>
+                            <div>
+                                <h3 class="cn-pane-sec__title">Venue teratas</h3>
+                                <table class="cn-srctable"><tbody>@foreach (var v in b.VenueDistribution) { <tr><th scope="row">@v.Key</th><td class="cn-right cn-num">@v.Count</td></tr> }</tbody></table>
+                                <h3 class="cn-pane-sec__title mt-3">Per sumber data</h3>
+                                <table class="cn-srctable"><tbody>@foreach (var v in b.SourceDistribution) { <tr><th scope="row">@v.Key</th><td class="cn-right cn-num">@v.Count</td></tr> }</tbody></table>
+                            </div>
+                            <div>
+                                <h3 class="cn-pane-sec__title">Paling banyak disitasi (@b.CitationSourceProvider)</h3>
+                                <table class="cn-srctable"><tbody>@foreach (var m in b.MostCited) { <tr><th scope="row">@m.Title (@m.Year)</th><td class="cn-right cn-num">@m.Citations</td></tr> }</tbody></table>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+            else if (_tab == "import" && _imported is not null)
+            {
+                <p class="cn-small px-4 pt-3">@_importSummary</p>
+                <MudDataGrid T="PublicationDto" Items="@_imported" Dense="true" Hover="true" Virtualize="true" FixedHeader="true" Height="calc(100% - 48px)" Elevation="0">
+                    <Columns>
+                        <PropertyColumn Property="x => x.Title" Title="Judul" />
+                        <PropertyColumn Property="x => x.Year" Title="Tahun" />
+                        <PropertyColumn Property="x => x.Venue" Title="Venue" />
+                        <PropertyColumn Property="x => x.Identifiers.Doi" Title="DOI" />
+                        <PropertyColumn Property="x => x.Provider" Title="Asal" />
+                    </Columns>
+                </MudDataGrid>
+            }
+        </div>
+    </Center>
+
+    <Right>
+        @if (_selected is { } s)
+        {
+            <article class="cn-detail">
+                <div class="d-flex align-start gap-2">
+                    <h2 class="cn-detail__title" style="flex:1">@(s.Title ?? "(tanpa judul)")</h2>
+                    <MudIconButton Icon="@Icons.Material.Rounded.Close" Size="Size.Small" OnClick="@(() => _selected = null)" aria-label="Tutup detail" />
+                </div>
+                <p class="cn-detail__by">@string.Join("; ", s.Authors.Select(a => a.Name))</p>
+                <p class="cn-detail__venue">@s.Venue @(s.Year) @(s.Publisher is null ? "" : $"· {s.Publisher}") @(s.DocumentType is null ? "" : $"· {s.DocumentType}")</p>
+
+                <div class="cn-detail__actions">
+                    @if (s.Identifiers.Doi is { } d2) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.OpenInNew" OnClick="@(() => Open($"https://doi.org/{d2}"))">Buka DOI</MudButton> }
+                    @if (s.OaUrl is { } oa) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.LockOpen" OnClick="@(() => Open(oa))">Versi open access</MudButton> }
+                    @if (s.SourceUrl is { } su) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Open(su))">Halaman sumber</MudButton> }
+                </div>
+
+                <h3>Jumlah sitasi per sumber (tidak dijumlahkan)</h3>
+                @if (s.CitationCounts.Count == 0)
+                {
+                    <p class="cn-small cn-muted">Tidak ada sumber yang melaporkan jumlah sitasi.</p>
+                }
+                else
+                {
+                    <ul class="cn-cites">
+                        @foreach (var c in s.CitationCounts)
+                        {
+                            <li><span class="cn-cites__n cn-num">@c.Count</span><span>@c.Provider</span><span class="cn-cites__when cn-num">diambil @c.RetrievedAt</span></li>
+                        }
+                    </ul>
+                }
+
+                @if (s.Abstract is { } abs)
+                {
+                    <h3>Abstrak <span class="cn-muted">(@(s.FieldProvenance.GetValueOrDefault("abstract")))</span></h3>
+                    <p class="cn-detail__abstract">@abs</p>
+                }
+
+                <h3>Identifier</h3>
+                <table class="cn-idtable">
+                    <tbody>
+                        <tr><th scope="row">DOI</th><td>@(s.Identifiers.Doi ?? "—")</td></tr>
+                        <tr><th scope="row">PMID / PMCID</th><td>@(s.Identifiers.Pmid ?? "—") / @(s.Identifiers.Pmcid ?? "—")</td></tr>
+                        <tr><th scope="row">OpenAlex</th><td>@(s.Identifiers.Openalex ?? "—")</td></tr>
+                        <tr><th scope="row">Semantic Scholar</th><td>@(s.Identifiers.S2 ?? "—")</td></tr>
+                        <tr><th scope="row">Scopus EID</th><td>@(s.Identifiers.ScopusEid ?? "—")</td></tr>
+                        <tr><th scope="row">arXiv</th><td>@(s.Identifiers.Arxiv ?? "—")</td></tr>
+                        <tr><th scope="row">Klaster</th><td>@s.ClusterId</td></tr>
+                    </tbody>
+                </table>
+
+                @if (s.Conflicts.Count > 0)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3">
+                        Nilai berbeda antar-sumber:
+                        @foreach (var cf in s.Conflicts)
+                        {
+                            <div><b>@cf.Field</b>: @string.Join(" · ", cf.Values.Select(kv => $"{kv.Key}={kv.Value}"))</div>
+                        }
+                    </MudAlert>
+                }
+                @if (s.PossibleDuplicates.Count > 0)
+                {
+                    <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">Kemungkinan duplikat (tidak digabung): @string.Join(", ", s.PossibleDuplicates)</MudAlert>
+                }
+
+                <h3>Anggota klaster</h3>
+                <ul class="cn-cites">
+                    @foreach (var m in s.Members)
+                    {
+                        <li><span class="cn-chip-src">@m.Provider</span><span class="cn-small">#@((m.Rank ?? 0) + 1) — @m.Title (@m.Year)</span></li>
+                    }
+                </ul>
+
+                <h3>Asal field</h3>
+                <p class="cn-small">@string.Join(" · ", s.FieldProvenance.Select(kv => $"{kv.Key}: {kv.Value}"))</p>
+                @foreach (var note in s.AccessNotes)
+                {
+                    <p class="cn-hint">@note</p>
+                }
+            </article>
+        }
+        else
+        {
+            <EmptyState Icon="@Icons.Material.Rounded.Article" Title="Pilih publikasi"
+                        Text="Detail, identifier, jumlah sitasi per sumber, dan asal setiap field tampil di sini." />
+        }
+    </Right>
+</ThreePane>
+</div>
 
 @code {
     private sealed class ProviderChoice
@@ -413,6 +463,50 @@
     private bool _running;
     private bool _busy;
     private CancellationTokenSource? _poll;
+    private bool _advanced;
+    private bool _onlyOa;
+    private string? _docType;
+    private string _sort = "relevance";
+    private string _tab = "results";
+
+    private async Task OnQueryKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && (e.CtrlKey || e.MetaKey) && !_running && !_busy) { await Start(); }
+    }
+
+    private List<string> DocTypes() =>
+        _records is null ? [] : _records.Select(r => r.DocumentType).OfType<string>().Distinct().Order().ToList();
+
+    private List<UnifiedRecordDto> Sorted()
+    {
+        var items = Filtered();
+        return (_sort switch
+        {
+            "year_desc" => items.OrderByDescending(r => r.Year ?? int.MinValue),
+            "year_asc" => items.OrderBy(r => r.Year ?? int.MaxValue),
+            "cites" => items.OrderByDescending(r => r.CitationsFrom(_citeProvider) ?? -1),
+            _ => items.OrderByDescending(r => r.RelevanceScore ?? double.MinValue),
+        }).ToList();
+    }
+
+    private static string RunTone(string state) => state switch
+    {
+        "completed" => "ok",
+        "running" or "pending" => "busy",
+        "skipped" or "cancelled" => "muted",
+        _ => "error",
+    };
+
+    private static string RunTitle(ProviderRunDto r)
+    {
+        var parts = new List<string> { RunLabel(r) };
+        if (r.Total is { } t) { parts.Add($"total di sumber {t:N0}"); }
+        if (r.Cached) { parts.Add($"cache {r.CachedAt}"); }
+        else if (r.DurationMs is { } ms) { parts.Add($"{ms} ms"); }
+        if (r.Error is { } e) { parts.Add(e.Message + (e.ProviderStatus is null ? "" : $" ({e.ProviderStatus})")); }
+        parts.AddRange(r.Warnings);
+        return string.Join(" · ", parts);
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -477,7 +571,7 @@
         {
             await Coordinator.EnsureReadyAsync();
             _request = req;
-            _records = null; _selected = null; _biblio = null; _preview = null;
+            _records = null; _selected = null; _biblio = null; _preview = null; _tab = "results";
             _job = await SearchClient.StartAsync(req);
             _running = true;
             _poll?.Cancel();
@@ -582,6 +676,7 @@
             using var reader = new StreamReader(stream);
             var res = await Providers.ImportAsync(new ImportRequest(format, _origin, await reader.ReadToEndAsync(), file.FileName));
             _imported = res.Records.ToList();
+            _tab = "import";
             _importSummary = $"{res.Records.Count} record diimpor dari {file.FileName}" + (res.Skipped > 0 ? $", {res.Skipped} dilewati" : "")
                 + (res.Errors.Count > 0 ? $". {string.Join(" · ", res.Errors.Take(3))}" : "");
         });
@@ -611,9 +706,12 @@
     private IEnumerable<UnifiedRecordDto> Filtered()
     {
         if (_records is null) { return []; }
-        if (string.IsNullOrWhiteSpace(_within)) { return _records; }
+        IEnumerable<UnifiedRecordDto> items = _records;
+        if (_onlyOa) { items = items.Where(r => r.IsOpenAccess == true); }
+        if (_docType is { } dt) { items = items.Where(r => r.DocumentType == dt); }
+        if (string.IsNullOrWhiteSpace(_within)) { return items; }
         var w = _within.Trim();
-        return _records.Where(r =>
+        return items.Where(r =>
             (r.Title?.Contains(w, StringComparison.OrdinalIgnoreCase) ?? false)
             || (r.Venue?.Contains(w, StringComparison.OrdinalIgnoreCase) ?? false)
             || r.Authors.Any(a => a.Name.Contains(w, StringComparison.OrdinalIgnoreCase))

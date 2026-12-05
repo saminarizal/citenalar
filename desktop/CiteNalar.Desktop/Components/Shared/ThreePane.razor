@@ -1,0 +1,69 @@
+@* ThreePane (docs/27 §5): kiri | tengah | kanan dengan pemisah yang bisa diseret atau digeser dengan panah.
+   Lebar disimpan per halaman (UiPreferences). Di jendela sempit panel kanan turun ke bawah. *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject UiPreferences Prefs
+
+<div class="cn-3pane" @ref="_container" style="--cn-pane-left:@(_left)px; --cn-pane-right:@(_right)px">
+    <aside class="cn-3pane__left" aria-label="@LeftLabel">@Left</aside>
+    <div class="cn-3pane__handle" @ref="_hLeft" data-side="left" role="separator" tabindex="0" aria-orientation="vertical"
+         aria-label="Ubah lebar panel @LeftLabel" aria-valuemin="@LeftMin" aria-valuemax="@LeftMax" aria-valuenow="@_left"></div>
+    <section class="cn-3pane__center" aria-label="@CenterLabel">@Center</section>
+    <div class="cn-3pane__handle" @ref="_hRight" data-side="right" role="separator" tabindex="0" aria-orientation="vertical"
+         aria-label="Ubah lebar panel @RightLabel" aria-valuemin="@RightMin" aria-valuemax="@RightMax" aria-valuenow="@_right"></div>
+    <aside class="cn-3pane__right" aria-label="@RightLabel">@Right</aside>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Key { get; set; } = "";
+    [Parameter] public RenderFragment? Left { get; set; }
+    [Parameter] public RenderFragment? Center { get; set; }
+    [Parameter] public RenderFragment? Right { get; set; }
+    [Parameter] public string LeftLabel { get; set; } = "kiri";
+    [Parameter] public string CenterLabel { get; set; } = "utama";
+    [Parameter] public string RightLabel { get; set; } = "detail";
+    [Parameter] public int LeftDefault { get; set; } = 300;
+    [Parameter] public int RightDefault { get; set; } = 420;
+    [Parameter] public int LeftMin { get; set; } = 220;
+    [Parameter] public int LeftMax { get; set; } = 480;
+    [Parameter] public int RightMin { get; set; } = 300;
+    [Parameter] public int RightMax { get; set; } = 720;
+
+    private ElementReference _container, _hLeft, _hRight;
+    private DotNetObjectReference<ThreePane>? _self;
+    private int _left, _right;
+
+    protected override void OnInitialized()
+    {
+        _left = Math.Clamp(Prefs.PaneWidth($"{Key}.left", LeftDefault), LeftMin, LeftMax);
+        _right = Math.Clamp(Prefs.PaneWidth($"{Key}.right", RightDefault), RightMin, RightMax);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) { return; }
+        _self = DotNetObjectReference.Create(this);
+        try
+        {
+            await JS.InvokeVoidAsync("cn.attachResizer", _hLeft, _container, "left", LeftMin, LeftMax, _self);
+            await JS.InvokeVoidAsync("cn.attachResizer", _hRight, _container, "right", RightMin, RightMax, _self);
+        }
+        catch (JSException)
+        {
+            // tanpa JS panel tetap tampil dengan lebar bawaan
+        }
+    }
+
+    [JSInvokable]
+    public void OnPaneResized(string name, int px)
+    {
+        if (name == "left") { _left = px; } else { _right = px; }
+        Prefs.SetPaneWidth($"{Key}.{name}", px);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _self?.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}

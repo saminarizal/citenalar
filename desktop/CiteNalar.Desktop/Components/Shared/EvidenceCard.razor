@@ -1,0 +1,21 @@
+@* EvidenceCard: satu potongan bukti dengan asal dan skornya. Skor retrieval bukan kebenaran. *@
+@{ var c = System.Globalization.CultureInfo.CurrentCulture; }
+<figure class="cn-evcard">
+    <blockquote class="cn-evcard__text">@Evidence.Chunk.Text</blockquote>
+    <figcaption class="cn-evcard__meta">
+        <span class="cn-chip-src">#@Evidence.Rank</span>
+        <span>@Evidence.Chunk.SourceType@(Evidence.Chunk.SourceProvider is null ? "" : $" · {Evidence.Chunk.SourceProvider}")</span>
+        <span class="cn-num">BM25 @Evidence.Bm25.ToString("0.00", c)</span>
+        <span class="cn-num">dense @(Evidence.Dense?.ToString("0.00", c) ?? "—")</span>
+        <span class="cn-num">RRF @Evidence.Rrf.ToString("0.0000", c)</span>
+        @if (Nli is { } n)
+        {
+            <span class="cn-num" title="NLI potongan ini: entailment / netral / contradiction">NLI @n.Entail.ToString("0.00", c) / @n.Neutral.ToString("0.00", c) / @n.Contradict.ToString("0.00", c)</span>
+        }
+    </figcaption>
+</figure>
+
+@code {
+    [Parameter, EditorRequired] public RetrievedEvidenceDto Evidence { get; set; } = default!;
+    [Parameter] public NliScoresDto? Nli { get; set; }
+}

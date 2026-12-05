@@ -7,196 +7,195 @@
 @inject IProviderClient Providers
 @inject NavigationManager Nav
 @inject ISnackbar Snackbar
+@inject NotificationCenter Notifications
 
 <PageTitle>Verifikasi sitasi — CiteNalar</PageTitle>
-<MudText Typo="Typo.h4" tabindex="-1">Verifikasi sitasi</MudText>
 
-<MudStack Row="true" Spacing="1" Class="my-3" Style="flex-wrap:wrap" role="list" aria-label="Langkah verifikasi">
+<div class="@(_step == 5 ? "cn-3pane-page" : "cn-verify-page")">
+<PageHeader Title="Verifikasi sitasi"
+            Subtitle="Setiap sitasi diperiksa: apakah publikasinya ada, apakah metadatanya benar, dan apakah isinya mendukung klaim. Status abstain bukan tuduhan.">
+    <Actions>
+        @if (_step == 5 && _status is not null)
+        {
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.Download" OnClick="@(() => Export("html"))">Laporan HTML</MudButton>
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Export("csv"))">CSV</MudButton>
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Export("json"))">JSON</MudButton>
+            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.RestartAlt" OnClick="Restart">Verifikasi lagi</MudButton>
+        }
+    </Actions>
+</PageHeader>
+
+<ol class="cn-stepper" aria-label="Langkah verifikasi">
     @foreach (var (n, label) in Steps)
     {
-        <span role="listitem" class="cn-step @(n == _step ? "active" : n < _step ? "done" : "")">@n. @label</span>
+        <li class="cn-stepper__item @(n == _step ? "is-active" : n < _step ? "is-done" : "")" aria-current="@(n == _step ? "step" : null)">
+            <span class="cn-stepper__n" aria-hidden="true">@(n < _step ? "✓" : n.ToString(System.Globalization.CultureInfo.InvariantCulture))</span>
+            <span>@label</span>
+        </li>
     }
-</MudStack>
+</ol>
 
 @if (_error is not null) { <MudAlert Severity="Severity.Warning" Class="mb-3">@_error</MudAlert> }
 
 @if (Workspace.ActiveProjectId is null)
 {
-    <MudAlert Severity="Severity.Info">Pilih proyek dulu di halaman <MudLink Href="projects">Proyek</MudLink>.</MudAlert>
+    <Panel>
+        <EmptyState Icon="@Icons.Material.Rounded.FolderOpen" Title="Belum ada proyek aktif" Text="Verifikasi berjalan di dalam proyek riset. Buat atau pilih proyek dulu.">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="projects">Buka Proyek</MudButton>
+        </EmptyState>
+    </Panel>
 }
 else if (_step == 1)
 {
-    <MudCard Outlined="true"><MudCardContent>
+    <Panel Title="Pilih dokumen" Subtitle="Naskah diurai di perangkat ini untuk menemukan sitasi dan daftar pustaka." Class="cn-narrow">
         @if (_docs is { Count: 0 })
         {
-            <MudAlert Severity="Severity.Info">Belum ada dokumen. Impor di halaman <MudLink Href="documents">Dokumen</MudLink>.</MudAlert>
+            <EmptyState Icon="@Icons.Material.Rounded.Description" Title="Belum ada dokumen di proyek ini" Text="Impor naskah PDF, DOCX, Markdown, atau teks terlebih dahulu.">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="documents?import=1">Impor dokumen</MudButton>
+            </EmptyState>
         }
         else
         {
-            <MudSelect T="Guid?" @bind-Value="_docId" Label="Dokumen" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:520px">
+            <MudSelect T="Guid?" @bind-Value="_docId" Label="Dokumen" Variant="Variant.Outlined" Margin="Margin.Dense">
                 @foreach (var d in _docs ?? [])
                 {
                     <MudSelectItem T="Guid?" Value="@d.Id">@d.FileName</MudSelectItem>
                 }
             </MudSelect>
-            <MudButton Class="mt-3" Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_docId is null || _busy)" OnClick="Parse">Ekstrak sitasi</MudButton>
-            @if (_busy) { <MudProgressLinear Indeterminate="true" Class="mt-2" /> }
+            <div class="d-flex gap-2 mt-3">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.FactCheck" Disabled="@(_docId is null || _busy)" OnClick="Parse">Ekstrak sitasi</MudButton>
+            </div>
+            @if (_busy) { <MudProgressLinear Indeterminate="true" Class="mt-3" /> }
         }
-    </MudCardContent></MudCard>
+    </Panel>
 }
 else if (_step == 2 && _parsed is not null)
 {
     var stats = _parsed.Extraction.Stats;
-    <MudText Typo="Typo.body2" Class="mb-2">
-        Gaya sitasi: <b>@_parsed.Extraction.Style</b> · @Stat(stats, "citations") sitasi (@Stat(stats, "mapped") terpetakan, @Stat(stats, "ambiguous") ambigu, @Stat(stats, "unmatched") tidak cocok)
-        · @Stat(stats, "references") entri daftar pustaka (@Stat(stats, "references_with_doi") ber-DOI)
-    </MudText>
+    <div class="cn-extract-stats" role="list" aria-label="Hasil ekstraksi">
+        <div role="listitem"><span class="cn-metric__label">Gaya sitasi</span><span class="cn-metric__value">@_parsed.Extraction.Style</span></div>
+        <div role="listitem"><span class="cn-metric__label">Sitasi</span><span class="cn-metric__value cn-num">@Stat(stats, "citations")</span></div>
+        <div role="listitem"><span class="cn-metric__label">Terpetakan</span><span class="cn-metric__value cn-num">@Stat(stats, "mapped")</span></div>
+        <div role="listitem"><span class="cn-metric__label">Ambigu / tidak cocok</span><span class="cn-metric__value cn-num">@Stat(stats, "ambiguous") / @Stat(stats, "unmatched")</span></div>
+        <div role="listitem"><span class="cn-metric__label">Daftar pustaka (ber-DOI)</span><span class="cn-metric__value cn-num">@Stat(stats, "references") (@Stat(stats, "references_with_doi"))</span></div>
+    </div>
     @foreach (var w in _parsed.Document.Warnings.Concat(_parsed.Extraction.Warnings))
     {
         <MudAlert Severity="Severity.Info" Dense="true" Class="mb-1">@w</MudAlert>
     }
-    <MudTabs Elevation="0" Outlined="true" PanelClass="pa-3" Class="mt-2">
-        <MudTabPanel Text="@($"Pemetaan sitasi ({_rows.Count(r => r.Include && r.ReferenceId is not null)} dipilih)")">
-            <MudText Typo="Typo.body2" Class="mb-2">Periksa setiap sitasi: pilih referensi yang benar bila ambigu atau tidak cocok, atau kecualikan.</MudText>
-            <MudSimpleTable Dense="true" Hover="true" Style="max-height:560px;overflow:auto">
-                <thead><tr><th>Ikut</th><th>Marker</th><th>Klaim</th><th>Referensi</th><th>Pemetaan</th></tr></thead>
-                <tbody>
-                    @foreach (var row in _rows)
-                    {
-                        <tr>
-                            <td><MudCheckBox T="bool" @bind-Value="row.Include" Disabled="@(row.ReferenceId is null)" aria-label="Sertakan sitasi" /></td>
-                            <td>@row.Marker</td>
-                            <td style="max-width:420px">@row.Claim</td>
-                            <td style="min-width:300px">
-                                <MudSelect T="string" Value="@row.ReferenceId" ValueChanged="@(v => { row.ReferenceId = v; row.Include = v is not null; })"
-                                           Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Placeholder="(tidak dipetakan)">
-                                    @foreach (var r in _refs)
-                                    {
-                                        <MudSelectItem T="string" Value="@r.Id">@RefLabel(r)</MudSelectItem>
-                                    }
-                                </MudSelect>
-                            </td>
-                            <td>@MapLabel(row)</td>
-                        </tr>
-                    }
-                </tbody>
-            </MudSimpleTable>
-        </MudTabPanel>
-        <MudTabPanel Text="@($"Daftar pustaka ({_refs.Count})")">
-            <MudText Typo="Typo.body2" Class="mb-2">Perbaiki DOI atau judul bila hasil parsing keliru — nilai ini yang dipakai untuk verifikasi.</MudText>
-            <MudSimpleTable Dense="true" Style="max-height:560px;overflow:auto">
-                <thead><tr><th>#</th><th>Teks asli</th><th>DOI</th><th>Judul</th><th>Tahun</th><th>Parsing</th></tr></thead>
-                <tbody>
-                    @foreach (var r in _refs)
-                    {
-                        <tr>
-                            <td>@(r.Number?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? r.Id)</td>
-                            <td style="max-width:360px;font-size:.8rem">@r.Raw</td>
-                            <td><MudTextField @bind-Value="r.Doi" Variant="Variant.Outlined" Margin="Margin.Dense" /></td>
-                            <td style="min-width:260px"><MudTextField @bind-Value="r.Title" Variant="Variant.Outlined" Margin="Margin.Dense" /></td>
-                            <td style="max-width:90px"><MudTextField @bind-Value="r.Year" Variant="Variant.Outlined" Margin="Margin.Dense" /></td>
-                            <td>@r.ParseConfidence</td>
-                        </tr>
-                    }
-                </tbody>
-            </MudSimpleTable>
-        </MudTabPanel>
-    </MudTabs>
-    <MudStack Row="true" Class="mt-3">
+    <Panel Class="mt-3">
+        <MudTabs Elevation="0" PanelClass="pt-3">
+            <MudTabPanel Text="@($"Pemetaan sitasi ({_rows.Count(r => r.Include && r.ReferenceId is not null)} dipilih)")">
+                <p class="cn-hint mb-2">Periksa setiap sitasi: pilih referensi yang benar bila ambigu atau tidak cocok, atau kecualikan.</p>
+                <div class="cn-tablewrap">
+                    <table class="cn-srctable cn-srctable--dense">
+                        <thead><tr><th scope="col">Ikut</th><th scope="col">Marker</th><th scope="col">Klaim</th><th scope="col">Referensi</th><th scope="col">Pemetaan</th></tr></thead>
+                        <tbody>
+                            @foreach (var row in _rows)
+                            {
+                                <tr>
+                                    <td><MudCheckBox T="bool" @bind-Value="row.Include" Disabled="@(row.ReferenceId is null)" aria-label="Sertakan sitasi" Dense="true" Size="Size.Small" /></td>
+                                    <td class="cn-mono">@row.Marker</td>
+                                    <td style="max-width:420px">@row.Claim</td>
+                                    <td style="min-width:300px">
+                                        <MudSelect T="string" Value="@row.ReferenceId" ValueChanged="@(v => { row.ReferenceId = v; row.Include = v is not null; })"
+                                                   Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Placeholder="(tidak dipetakan)">
+                                            @foreach (var r in _refs)
+                                            {
+                                                <MudSelectItem T="string" Value="@r.Id">@RefLabel(r)</MudSelectItem>
+                                            }
+                                        </MudSelect>
+                                    </td>
+                                    <td><span class="cn-maptag cn-maptag--@row.MapStatus">@MapLabel(row)</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </MudTabPanel>
+            <MudTabPanel Text="@($"Daftar pustaka ({_refs.Count})")">
+                <p class="cn-hint mb-2">Perbaiki DOI atau judul bila hasil parsing keliru — nilai ini yang dipakai untuk verifikasi.</p>
+                <div class="cn-tablewrap">
+                    <table class="cn-srctable cn-srctable--dense">
+                        <thead><tr><th scope="col">#</th><th scope="col">Teks asli</th><th scope="col">DOI</th><th scope="col">Judul</th><th scope="col">Tahun</th><th scope="col">Parsing</th></tr></thead>
+                        <tbody>
+                            @foreach (var r in _refs)
+                            {
+                                <tr>
+                                    <td class="cn-mono">@(r.Number?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? r.Id)</td>
+                                    <td class="cn-small" style="max-width:360px">@r.Raw</td>
+                                    <td><MudTextField @bind-Value="r.Doi" Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="DOI" /></td>
+                                    <td style="min-width:260px"><MudTextField @bind-Value="r.Title" Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="Judul" /></td>
+                                    <td style="max-width:90px"><MudTextField @bind-Value="r.Year" Variant="Variant.Outlined" Margin="Margin.Dense" aria-label="Tahun" /></td>
+                                    <td class="cn-small">@r.ParseConfidence</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </MudTabPanel>
+        </MudTabs>
+    </Panel>
+    <div class="d-flex gap-2 mt-3">
         <MudButton Variant="Variant.Text" OnClick="@(() => _step = 1)">Kembali</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!_rows.Any(r => r.Include && r.ReferenceId is not null))" OnClick="GoConfigure">Lanjut</MudButton>
-    </MudStack>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!_rows.Any(r => r.Include && r.ReferenceId is not null))" OnClick="GoConfigure">Lanjut ke konfigurasi</MudButton>
+    </div>
 }
 else if (_step == 3)
 {
-    <MudCard Outlined="true"><MudCardContent>
-        <MudSelect T="string" @bind-Value="_method" Label="Metode" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:520px">
+    <Panel Title="Konfigurasi" Class="cn-narrow">
+        <MudSelect T="string" @bind-Value="_method" Label="Metode" Variant="Variant.Outlined" Margin="Margin.Dense">
             <MudSelectItem T="string" Value="@("M7")" Disabled="@(!_modelsReady)">HCV-RAG penuh (metadata + retrieval + NLI)</MudSelectItem>
-            <MudSelectItem T="string" Value="@("M1")">Metadata saja (keberadaan & ketepatan referensi)</MudSelectItem>
+            <MudSelectItem T="string" Value="@("M1")">Metadata saja (keberadaan dan ketepatan referensi)</MudSelectItem>
         </MudSelect>
         @if (!_modelsReady)
         {
             <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">Model NLI/embedding belum terpasang — hanya metode metadata yang tersedia. Unduh di <MudLink Href="settings/models">Model AI</MudLink>.</MudAlert>
         }
-        <MudText Typo="Typo.subtitle2" Class="mt-3">Sumber metadata</MudText>
-        <MudStack Row="true" Spacing="1" Style="flex-wrap:wrap">
+        <div class="cn-field__label mt-4" id="meta-src">Sumber metadata</div>
+        <ul class="cn-checklist" aria-labelledby="meta-src">
             @foreach (var c in _providerChoices)
             {
-                <MudCheckBox T="bool" @bind-Value="c.Selected" Label="@($"{c.Name} · {c.Status}")" />
+                <li>
+                    <MudCheckBox T="bool" @bind-Value="c.Selected" Label="@c.Name" Dense="true" Size="Size.Small" />
+                    <ProviderStatusIndicator Status="@c.Status" />
+                </li>
             }
-        </MudStack>
-        <MudSelect T="string" @bind-Value="_lang" Label="Bahasa penjelasan" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:240px" Class="mt-3">
+        </ul>
+        <MudSelect T="string" @bind-Value="_lang" Label="Bahasa penjelasan" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Style="max-width:240px">
             <MudSelectItem T="string" Value="@("id")">Indonesia</MudSelectItem>
             <MudSelectItem T="string" Value="@("en")">English</MudSelectItem>
         </MudSelect>
-        <MudAlert Severity="Severity.Normal" Dense="true" Class="mt-3">
-            Data terkirim: hanya DOI, judul, penulis, dan tahun referensi ke sumber yang dipilih. Isi dokumen, klaim, dan hasil verifikasi tetap di perangkat ini.
-        </MudAlert>
-    </MudCardContent>
-    <MudCardActions>
-        <MudButton Variant="Variant.Text" OnClick="@(() => _step = 2)">Kembali</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || !_providerChoices.Any(p => p.Selected))" OnClick="Start">Jalankan verifikasi</MudButton>
-    </MudCardActions></MudCard>
+        <p class="cn-privacy-note mt-3">
+            <MudIcon Icon="@Icons.Material.Rounded.Lock" Size="Size.Small" aria-hidden="true" />
+            Data terkirim hanya DOI, judul, penulis, dan tahun referensi ke sumber yang dipilih. Isi dokumen, klaim, dan hasil verifikasi tetap di perangkat ini.
+        </p>
+        <div class="d-flex gap-2 mt-3">
+            <MudButton Variant="Variant.Text" OnClick="@(() => _step = 2)">Kembali</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.PlayArrow" Disabled="@(_busy || !_providerChoices.Any(p => p.Selected))" OnClick="Start">Jalankan verifikasi</MudButton>
+        </div>
+    </Panel>
 }
 else if (_step == 4 && _status is not null)
 {
-    <MudCard Outlined="true"><MudCardContent>
-        <MudText Typo="Typo.body1">
+    <Panel Title="Verifikasi berjalan" Class="cn-narrow">
+        <p class="mb-1" role="status" aria-live="polite">
             @(_status.Phase == "metadata" ? $"Memeriksa referensi: {_status.ReferencesDone}/{_status.ReferencesTotal}" : $"Menilai dukungan klaim: {_status.Done}/{_status.Total}")
-        </MudText>
-        <MudProgressLinear Color="Color.Primary" Value="@Progress()" Class="my-2" />
-        <MudText Typo="Typo.caption">Metode @_status.Method · @string.Join(", ", _status.Models.Select(kv => $"{kv.Key}={kv.Value}"))</MudText>
-    </MudCardContent>
-    <MudCardActions><MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="Cancel">Batalkan</MudButton></MudCardActions></MudCard>
+        </p>
+        <MudProgressLinear Color="Color.Primary" Value="@Progress()" Rounded="true" Size="Size.Medium" Class="my-2" aria-label="Progres verifikasi" />
+        <p class="cn-hint">Metode @_status.Method · @string.Join(", ", _status.Models.Select(kv => $"{kv.Key}={kv.Value}"))</p>
+        <MudButton Class="mt-3" Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Rounded.Stop" OnClick="Cancel">Batalkan</MudButton>
+    </Panel>
 }
 else if (_step == 5 && _status is not null)
 {
-    <MudStack Row="true" AlignItems="AlignItems.Center" Style="flex-wrap:wrap" Class="mb-2">
-        <MudText Typo="Typo.body1">@StateLabel(_status.State) · @_status.Done/@_status.Total sitasi</MudText>
-        @foreach (var st in StatusChip.All.Where(_status.Counts.ContainsKey))
-        {
-            <span><StatusChip Status="@st" /> @_status.Counts[st]</span>
-        }
-        @if (_status.Errors > 0) { <span><StatusChip Status="error" /> @_status.Errors</span> }
-        <MudSpacer />
-        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Export("html"))">Laporan HTML</MudButton>
-        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Export("csv"))">CSV</MudButton>
-        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Export("json"))">JSON</MudButton>
-        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="Restart">Verifikasi lagi</MudButton>
-    </MudStack>
-    @if (_status.Error is { } jerr) { <MudAlert Severity="Severity.Error" Class="mb-2">@jerr</MudAlert> }
-    <MudSelect T="string" @bind-Value="_filter" Label="Filter status" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Style="max-width:280px" Class="mb-2">
-        @foreach (var s in StatusChip.All) { <MudSelectItem T="string" Value="@s">@StatusChip.LabelOf(s)</MudSelectItem> }
-    </MudSelect>
-    <MudGrid>
-        <MudItem xs="12" lg="@(_selected is null ? 12 : 6)">
-            <MudSimpleTable Dense="true" Hover="true" Style="max-height:640px;overflow:auto">
-                <thead><tr><th>Marker</th><th>Klaim</th><th>Status</th><th></th></tr></thead>
-                <tbody>
-                    @foreach (var it in Filtered())
-                    {
-                        <tr>
-                            <td>@it.Marker</td>
-                            <td style="max-width:460px">@(_claims.TryGetValue(it.CitationId, out var c) ? c.Claim : it.Result?.Claim)</td>
-                            <td><StatusChip Status="@(it.Result?.Decision.FinalStatus ?? "error")" /></td>
-                            <td><MudIconButton Icon="@Icons.Material.Outlined.Info" Size="Size.Small" OnClick="@(() => _selected = it)" aria-label="Lihat bukti" /></td>
-                        </tr>
-                    }
-                </tbody>
-            </MudSimpleTable>
-        </MudItem>
-        @if (_selected is { } sel)
-        {
-            <MudItem xs="12" lg="6">
-                <MudPaper Outlined="true" Class="pa-3">
-                    <EvidencePanel Item="@sel" Claim="@(_claims.TryGetValue(sel.CitationId, out var sc) ? sc.Claim : null)"
-                                   ReferenceText="@(_claims.TryGetValue(sel.CitationId, out var sr) ? sr.Reference.Title ?? sr.Reference.Raw : null)"
-                                   OnClose="@(() => _selected = null)" />
-                </MudPaper>
-            </MudItem>
-        }
-    </MudGrid>
+    <div class="cn-resultbar" role="status">
+        <span class="cn-resultbar__state">@StateLabel(_status.State) · <span class="cn-num">@_status.Done/@_status.Total</span> sitasi</span>
+        @if (_status.Error is { } jerr) { <MudAlert Severity="Severity.Error" Dense="true">@jerr</MudAlert> }
+    </div>
+    <VerificationWorkspace Entries="@_entries" PaneKey="verify" />
 }
+</div>
 
 @code {
     private static readonly (int, string)[] Steps =
@@ -240,8 +239,7 @@ else if (_step == 5 && _status is not null)
     private CiteNalar.Domain.Documents.VerificationJobRecord? _record;
     private Dictionary<string, VerifyClaimDto> _claims = new();
     private List<ItemResultDto> _items = [];
-    private ItemResultDto? _selected;
-    private string? _filter;
+    private List<CitationEntry> _entries = [];
     private string? _error;
     private bool _busy;
     private CancellationTokenSource? _poll;
@@ -336,7 +334,6 @@ else if (_step == 5 && _status is not null)
             _status = await Client.StartAsync(request);
             _record = await Verification.RecordStartAsync(pid, _docId, request, _status);
             _items = [];
-            _selected = null;
             _step = 4;
             _poll?.Cancel();
             _poll = new CancellationTokenSource();
@@ -377,7 +374,17 @@ else if (_step == 5 && _status is not null)
             if (page.Items.Count == 0 || all.Count >= page.Status.Done) { break; }
         }
         _items = all;
+        _entries = all.Select(it => new CitationEntry(
+            it.CitationId, it.Marker,
+            _claims.TryGetValue(it.CitationId, out var c) ? c.Claim : it.Result?.Claim,
+            _claims.TryGetValue(it.CitationId, out var c2) ? c2.Reference.Title ?? c2.Reference.Raw : it.ReferenceId,
+            it.Result?.Decision.FinalStatus ?? "error",
+            () => it)).ToList();
         _step = 5;
+        var docName = _docs?.FirstOrDefault(d => d.Id == _docId)?.FileName;
+        Notifications.Add($"Verifikasi {StateLabel(_status?.State ?? "").ToLowerInvariant()}: {_status?.Done}/{_status?.Total} sitasi", docName,
+            _record is null ? "verify/history" : $"verify/history?job={_record.Id}",
+            _status?.State == "completed" ? NotificationKind.Success : NotificationKind.Warning);
         if (_record is not null && _status is not null)
         {
             try { await Verification.RecordFinishAsync(_record, _status, _items, _claims, ct); }
@@ -412,11 +419,8 @@ else if (_step == 5 && _status is not null)
 
     private void Restart()
     {
-        _step = 1; _parsed = null; _status = null; _items = []; _selected = null; _record = null;
+        _step = 1; _parsed = null; _status = null; _items = []; _entries = []; _record = null;
     }
-
-    private IEnumerable<ItemResultDto> Filtered() =>
-        _filter is null ? _items : _items.Where(i => (i.Result?.Decision.FinalStatus ?? "error") == _filter);
 
     private double Progress()
     {
