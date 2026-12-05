@@ -48,6 +48,8 @@ public static class MauiProgram
         builder.Services.AddSingleton<SearchHistoryService>();
         builder.Services.AddSingleton<IVerificationClient, EngineVerificationClient>();
         builder.Services.AddSingleton<IWorkspaceStore, SqliteWorkspaceStore>();
+        builder.Services.AddSingleton<CiteNalar.Application.Library.ILibraryStore, SqliteLibraryStore>();
+        builder.Services.AddSingleton<CiteNalar.Application.Library.LibraryService>();
         builder.Services.AddSingleton<IDocumentStorage>(_ => new FileDocumentStorage(AppPaths.EngineDataDirectory));
         builder.Services.AddSingleton<WorkspaceService>();
         builder.Services.AddSingleton<VerificationService>();

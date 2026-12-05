@@ -96,6 +96,33 @@ public static class AppDatabase
             CREATE INDEX ix_verification_results_job ON verification_results(job_id);
             CREATE INDEX ix_verification_results_status ON verification_results(final_status);
             """),
+        (4, """
+            CREATE TABLE library_items (
+              id TEXT NOT NULL PRIMARY KEY,
+              project_id TEXT NOT NULL REFERENCES research_projects(id) ON DELETE CASCADE,
+              doi TEXT,
+              title TEXT NOT NULL,
+              authors_json TEXT NOT NULL DEFAULT '[]',
+              year INTEGER,
+              venue TEXT,
+              document_type TEXT,
+              is_open_access INTEGER,
+              oa_url TEXT,
+              abstract TEXT,
+              identifiers_json TEXT NOT NULL DEFAULT '{}',
+              citation_counts_json TEXT NOT NULL DEFAULT '[]',
+              sources_json TEXT NOT NULL DEFAULT '[]',
+              record_json TEXT NOT NULL,
+              origin TEXT NOT NULL,
+              collection TEXT,
+              tags_json TEXT NOT NULL DEFAULT '[]',
+              note TEXT,
+              added_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            );
+            CREATE INDEX ix_library_items_project ON library_items(project_id);
+            CREATE UNIQUE INDEX ux_library_items_project_doi ON library_items(project_id, doi) WHERE doi IS NOT NULL;
+            """),
     ];
 
     public static int LatestVersion => Migrations[^1].Version;

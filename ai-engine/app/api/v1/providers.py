@@ -9,6 +9,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, EmailStr, Field
 
+from app.academic_retrieval import authors
 from app.academic_retrieval.errors import ProviderError
 from app.academic_retrieval.metadata_normalizer import ProviderSearchResult, Publication, SearchQuery
 from app.academic_retrieval.providers.base_provider import CapabilityNotSupportedError
@@ -22,6 +23,8 @@ from app.academic_retrieval.providers.google_scholar_provider import (
     browser_author_profile_url,
     browser_search_url,
 )
+from app.academic_retrieval.providers.openalex_provider import OpenAlexProvider
+from app.academic_retrieval.providers.semantic_scholar_provider import SemanticScholarProvider
 from app.academic_retrieval.query_translator import QuerySyntaxError
 from app.academic_retrieval.registry import ProviderRegistry
 from app.core.errors import ErrorCode, error_response
@@ -175,6 +178,74 @@ async def lookup_doi(provider_id: str, body: DoiLookupIn, request: Request) -> A
         return error_response(400, ErrorCode.QUERY_UNSUPPORTED, str(exc))
     except ProviderError as err:
         return _provider_error(err)
+
+
+class AuthorProviderError(BaseModel):
+    provider: str
+    code: str
+    message: str
+
+
+class AuthorSearchOut(BaseModel):
+    query: str
+    orcid: str | None
+    results: list[authors.AuthorCandidate]
+    errors: list[AuthorProviderError]
+    notes: list[str]
+
+
+@router.get("/authors/search", response_model=AuthorSearchOut)
+async def search_authors(request: Request, q: str, providers: str = "openalex,s2", limit: int = 10) -> Any:
+    """Kandidat penulis per sumber, apa adanya. Penggabungan diputuskan pengguna (nama sama ≠ orang sama)."""
+    q = q.strip()
+    if not q or len(q) > 200:
+        return error_response(
+            400, ErrorCode.VALIDATION_ERROR, "Isi nama penulis atau ORCID (maks. 200 karakter)."
+        )
+    limit = max(1, min(limit, 25))
+    reg = _registry(request)
+    orcid = authors.parse_orcid(q)
+    results: list[authors.AuthorCandidate] = []
+    errors: list[AuthorProviderError] = []
+    notes: list[str] = []
+    for pid in [p for p in providers.split(",") if p in authors.AUTHOR_PROVIDERS]:
+        prov = reg.get(pid)
+        if prov is None:
+            continue
+        if pid == "s2" and orcid:
+            notes.append("Semantic Scholar tidak mendukung pencarian penulis lewat ORCID; dilewati.")
+            continue
+        try:
+            if isinstance(prov, OpenAlexProvider):
+                results.extend(await authors.oa_search_authors(prov, q, limit))
+            elif isinstance(prov, SemanticScholarProvider):
+                results.extend(await authors.s2_search_authors(prov, q, limit))
+        except ProviderError as err:
+            errors.append(AuthorProviderError(provider=pid, code=str(err.code), message=err.message))
+    return AuthorSearchOut(query=q, orcid=orcid, results=results, errors=errors, notes=notes)
+
+
+@router.get("/authors/{provider_id}/{author_id}/works", response_model=authors.AuthorWorks)
+async def author_works(request: Request, provider_id: str, author_id: str, limit: int = 200) -> Any:
+    if (
+        provider_id not in authors.AUTHOR_PROVIDERS
+        or not author_id
+        or len(author_id) > 64
+        or "/" in author_id
+    ):
+        return error_response(404, ErrorCode.NOT_FOUND, "Penulis tidak dikenal")
+    prov = _registry(request).get(provider_id)
+    if prov is None:
+        return _not_found(provider_id)
+    limit = max(1, min(limit, 500))
+    try:
+        if isinstance(prov, OpenAlexProvider):
+            return await authors.oa_author_works(prov, author_id, limit)
+        if isinstance(prov, SemanticScholarProvider):
+            return await authors.s2_author_works(prov, author_id, limit)
+    except ProviderError as err:
+        return _provider_error(err)
+    return _not_found(provider_id)
 
 
 @router.get("/providers/requests")

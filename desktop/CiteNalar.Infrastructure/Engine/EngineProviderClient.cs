@@ -48,6 +48,13 @@ public sealed class EngineProviderClient(IEngineHost host) : IProviderClient, ID
         SendAsync(HttpMethod.Post, "v1/providers/gscholar_profile/browser-link",
             JsonContent.Create(new AuthorLinkRequest(authorName), Json.AuthorLinkRequest), Json.BrowserLinkDto, ct);
 
+    public Task<AuthorSearchResultDto> SearchAuthorsAsync(string query, int limit = 10, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Get, $"v1/authors/search?q={Uri.EscapeDataString(query)}&limit={limit}", null, Json.AuthorSearchResultDto, ct);
+
+    public Task<AuthorWorksDto> GetAuthorWorksAsync(string providerId, string authorId, int limit = 200, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Get, $"v1/authors/{Uri.EscapeDataString(providerId)}/{Uri.EscapeDataString(authorId)}/works?limit={limit}",
+            null, Json.AuthorWorksDto, ct);
+
     private async Task<T> SendAsync<T>(HttpMethod method, string path, HttpContent? content, JsonTypeInfo<T> typeInfo,
         CancellationToken ct)
     {

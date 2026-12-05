@@ -1,4 +1,5 @@
 using CiteNalar.Domain.Documents;
+using CiteNalar.Domain.Library;
 using CiteNalar.Domain.Projects;
 using CiteNalar.Domain.Search;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<ProjectDocument> Documents => Set<ProjectDocument>();
     public DbSet<VerificationJobRecord> VerificationJobs => Set<VerificationJobRecord>();
     public DbSet<VerificationResultRecord> VerificationResults => Set<VerificationResultRecord>();
+    public DbSet<LibraryItem> LibraryItems => Set<LibraryItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -31,6 +33,32 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(p => p.Status).HasColumnName("status").HasConversion<string>().IsRequired();
             e.Property(p => p.CreatedAt).HasColumnName("created_at");
             e.Property(p => p.UpdatedAt).HasColumnName("updated_at");
+        });
+        modelBuilder.Entity<LibraryItem>(e =>
+        {
+            e.ToTable("library_items");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.ProjectId).HasColumnName("project_id");
+            e.Property(x => x.Doi).HasColumnName("doi");
+            e.Property(x => x.Title).HasColumnName("title").IsRequired();
+            e.Property(x => x.AuthorsJson).HasColumnName("authors_json").IsRequired();
+            e.Property(x => x.Year).HasColumnName("year");
+            e.Property(x => x.Venue).HasColumnName("venue");
+            e.Property(x => x.DocumentType).HasColumnName("document_type");
+            e.Property(x => x.IsOpenAccess).HasColumnName("is_open_access");
+            e.Property(x => x.OaUrl).HasColumnName("oa_url");
+            e.Property(x => x.Abstract).HasColumnName("abstract");
+            e.Property(x => x.IdentifiersJson).HasColumnName("identifiers_json").IsRequired();
+            e.Property(x => x.CitationCountsJson).HasColumnName("citation_counts_json").IsRequired();
+            e.Property(x => x.SourcesJson).HasColumnName("sources_json").IsRequired();
+            e.Property(x => x.RecordJson).HasColumnName("record_json").IsRequired();
+            e.Property(x => x.Origin).HasColumnName("origin").IsRequired();
+            e.Property(x => x.Collection).HasColumnName("collection");
+            e.Property(x => x.TagsJson).HasColumnName("tags_json").IsRequired();
+            e.Property(x => x.Note).HasColumnName("note");
+            e.Property(x => x.AddedAt).HasColumnName("added_at");
+            e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
         });
         modelBuilder.Entity<SavedSearch>(e =>
         {

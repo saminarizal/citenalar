@@ -112,10 +112,41 @@ public sealed record BrowserLinkDto(string Url, string Note);
 
 public sealed record AuthorLinkRequest(string Name);
 
+/// <summary>GET /v1/authors/search — kandidat per sumber; penggabungan diputuskan pengguna.</summary>
+public sealed record YearCountDto(int Year, int? Works, int? Citations);
+
+public sealed record AuthorCandidateDto(
+    string Provider,
+    string AuthorId,
+    string Name,
+    string? Orcid,
+    IReadOnlyList<string> Affiliations,
+    int? WorksCount,
+    int? CitedByCount,
+    int? HIndex,
+    [property: JsonPropertyName("i10_index")] int? I10Index,
+    IReadOnlyList<string> Topics,
+    IReadOnlyList<YearCountDto> CountsByYear,
+    string? ProfileUrl,
+    string RetrievedAt);
+
+public sealed record AuthorProviderErrorDto(string Provider, string Code, string Message);
+
+public sealed record AuthorSearchResultDto(
+    string Query,
+    string? Orcid,
+    IReadOnlyList<AuthorCandidateDto> Results,
+    IReadOnlyList<AuthorProviderErrorDto> Errors,
+    IReadOnlyList<string> Notes);
+
+public sealed record AuthorWorksDto(string Provider, string AuthorId, IReadOnlyList<PublicationDto> Items, int? Total, bool Truncated);
+
 /// <summary>Kontrak engine memakai snake_case; null tidak dikirim.</summary>
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(AuthorSearchResultDto))]
+[JsonSerializable(typeof(AuthorWorksDto))]
 [JsonSerializable(typeof(List<ProviderView>))]
 [JsonSerializable(typeof(ConnectionResultDto))]
 [JsonSerializable(typeof(SearchQueryDto))]
