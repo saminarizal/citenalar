@@ -93,7 +93,7 @@ const h = {
     </div>
     <header class="hdr">
       <nav class="wrap hdr-in" aria-label={t(lang, "nav.label")}>
-        <a href={localePath(lang)} class="brand" aria-label="CiteNalar"><span class="brand-mark"><Icon name="verify" size={19} stroke={2.2} /></span>CiteNalar</a>
+        <a href={localePath(lang)} class="brand" aria-label="CiteNalar"><img src="/favicon.svg" alt="" width="34" height="34" class="brand-logo" />CiteNalar</a>
         <ul class="pills">
           <li class="pi-split">
             <a href={featuresHref} class="pi" aria-current={isCurrent("features") ? "page" : undefined}>{t(lang, "nav.features")}</a>
@@ -123,7 +123,7 @@ const h = {
     <footer class:list={["ftr", { "ftr-gap": !flush }]}>
       <div class="wrap ftr-g">
         <div>
-          <a href={localePath(lang)} class="brand" style="font-size: 17px"><span class="brand-mark" style="width: 28px; height: 28px"><Icon name="verify" size={16} stroke={2.2} /></span>CiteNalar</a>
+          <a href={localePath(lang)} class="brand" style="font-size: 17px"><img src="/favicon.svg" alt="" width="28" height="28" class="brand-logo" />CiteNalar</a>
           <p>{h.tagline} {t(lang, "footer.license")}</p>
           <p><a href={REPO_URL} style="display: inline-flex; gap: 6px; align-items: center; font-weight: 600"><Icon name="github" size={16} />GitHub</a></p>
         </div>
