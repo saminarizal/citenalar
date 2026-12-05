@@ -38,6 +38,7 @@ Mulai dari **[00-phase0-report.md](00-phase0-report.md)** (ringkasan eksekutif, 
 | P5 | [Phase 5 Report](phase5-report.md) |
 | P6a | [Phase 6a Report](phase6a-report.md) |
 | P7 | [Phase 7 Report](phase7-report.md) |
+| P8 | [Phase 8 Report](phase8-report.md) |
 | ADR | [0011](adr/0011-vector-index-abstraction.md) · [0001](adr/0001-desktop-maui-blazor-hybrid.md) · [0002](adr/0002-providers-in-python-engine.md) · [0003](adr/0003-database-ownership.md) · [0004](adr/0004-python-runtime-packaging.md) · [0005](adr/0005-local-api-security.md) · [0006](adr/0006-google-scholar-manual-import.md) · [0007](adr/0007-pdf-parsing-library-license.md) · [0008](adr/0008-macos-intel-scope.md) · [0009](adr/0009-product-name.md) · [0010](adr/0010-deterministic-decision-engine.md) |
 
 Legenda status: ✅ terverifikasi · ⚠ bersyarat · ❌ blocker · ❓ belum terverifikasi.
