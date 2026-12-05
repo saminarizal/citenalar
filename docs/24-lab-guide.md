@@ -47,3 +47,23 @@ python -m app.lab compare runs/<M1-test> runs/<M7-test> ...         # McNemar + 
 CONTRADICT→contradictory, dokumen dikutip tanpa evidence→insufficient_evidence; `claims_train`→val, `claims_dev`→test.
 Workflow `lab-scifact` (manual, GitHub Actions) menjalankan M2/M3/M6/M7 dengan protokol di atas. Ini **adaptasi** untuk
 pembanding eksternal, bukan dataset DS-SUPPORT tesis.
+
+## 6. DS-META (RQ1, RQ5)
+Referensi nyata dari Crossref + perturbasi sintetis terkontrol (`app/lab/ds_meta.py`).
+
+```bash
+python -m app.lab fetch-crossref-sample --n 250 --out seeds.jsonl   # sampel acak; BEKUKAN berkasnya (tak bisa di-seed)
+python -m app.lab build-meta seeds.jsonl --out ds-meta.jsonl --seed 13 --check-doi
+```
+
+- Per karya seed: 1 item `valid` (natural) + 1 perturbasi (bergilir: `incorrect_title`, `incorrect_author`, `incorrect_year`,
+  `incorrect_venue`, `invalid_doi`) + 1 `fabricated` tiap 5 karya. Semua perturbasi/fabrikasi diberi `error_origin=synthetic`.
+- Rincian perturbasi (`perturbation.original/new`) dan `meta_label` disimpan per item. `--check-doi` memastikan DOI rekaan tidak terdaftar di Crossref.
+- Split val/test 50/50 per karya seed (grouped). Fabrikasi mengikuti split karya asal potongan judulnya.
+- `ground_truth` (8 status): valid→supported (pemetaan M1), kesalahan metadata apa pun→invalid_metadata, fabricated→suspected_fabricated.
+- `run` otomatis menambah `metrics.json["meta"]` untuk dataset ini: coverage, FPR pada referensi valid, deteksi field per jenis (strict = `mismatch`, lenient = `mismatch|minor`), deteksi fabrikasi.
+- `tune` untuk M1 memilih kebijakan `invalid_metadata_min_severity` × `fabrication_min_indicators` ∈ {2, 3} (CN-045) di val.
+- Workflow `lab-meta` (manual) menjalankan snapshot per konfigurasi provider (evaluasi provider, docs/16 §4), lalu M1 val → tune → test (default & hasil tuning), serta perbandingan antar konfigurasi. Hanya keluaran Crossref/OpenAlex (CC0) yang diunggah utuh; konfigurasi lain hanya metrik.
+
+## 7. Anotasi DS-SUPPORT
+Lihat [docs/25-annotation-guideline.md](25-annotation-guideline.md): `candidates` → `annotate-export` (buta, per anotator) → `agreement` (κ Cohen + CI, α Krippendorff, matriks kebingungan) → `adjudicate` (label akhir + `agreement_flag`, grouped split per dokumen).

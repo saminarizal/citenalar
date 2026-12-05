@@ -28,6 +28,8 @@ Mulai dari **[00-phase0-report.md](00-phase0-report.md)** (ringkasan eksekutif, 
 | 21 | [Product Backlog](21-product-backlog.md) |
 | 22 | [Risk Assessment](22-risk-assessment.md) |
 | 23 | [Implementation Checklist](23-implementation-checklist.md) |
+| 24 | [Lab Guide](24-lab-guide.md) |
+| 25 | [Annotation Guideline DS-SUPPORT](25-annotation-guideline.md) |
 | P1 | [Phase 1 Report](phase1-report.md) · [Spike Guide](phase1-spike-guide.md) |
 | P2 | [Phase 2 Report](phase2-report.md) |
 | P3 | [Phase 3 Report](phase3-report.md) |

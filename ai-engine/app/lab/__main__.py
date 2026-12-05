@@ -329,6 +329,105 @@ def cmd_meta_metrics(a: argparse.Namespace) -> int:
     return 0
 
 
+def _read_cands(path: Path) -> list[Any]:
+    from app.lab.annotation import Candidate
+
+    return [
+        Candidate.model_validate_json(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()
+    ]
+
+
+def _read_ann_files(paths: list[str]) -> dict[str, Any]:
+    from app.lab.annotation import read_annotations
+
+    out = {}
+    for f in paths:
+        ann, errors = read_annotations(Path(f).read_text(encoding="utf-8-sig"))
+        for e in errors:
+            print(f"  ! {Path(f).name}: {e}", file=sys.stderr)
+        if errors:
+            raise SystemExit(f"Perbaiki {len(errors)} galat di {f} dulu.")
+        out[Path(f).stem] = ann
+    return out
+
+
+def cmd_candidates(a: argparse.Namespace) -> int:
+    from app.lab.annotation import candidates_from_document
+
+    providers = a.providers.split(",") if a.providers else None
+    docs = [(Path(d).name, Path(d).read_bytes()) for d in a.documents]
+
+    async def go() -> list[Any]:
+        reg = registry_from_env()
+        rows: list[Any] = []
+        try:
+            for name, data in docs:
+                cands, rep = await candidates_from_document(
+                    data, name, MetadataVerifier(reg), providers, a.license
+                )
+                print(f"{name}: {rep.kept}/{rep.pairs} pasangan dipakai; dilewati {rep.skipped}")
+                rows += cands
+        finally:
+            await reg.aclose()
+        return rows
+
+    rows = asyncio.run(go())
+    write_jsonl(Path(a.out), rows)
+    print(f"{len(rows)} kandidat ditulis ke {a.out}")
+    return 0
+
+
+def cmd_annotate_export(a: argparse.Namespace) -> int:
+    import random
+
+    from app.lab.annotation import export_csv
+
+    cands = _read_cands(Path(a.candidates))
+    if a.sample and a.sample < len(cands):
+        cands = random.Random(a.seed).sample(cands, a.sample)  # sampel sama untuk semua anotator
+    out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(export_csv(cands, a.annotator, a.seed), encoding="utf-8-sig")  # BOM: Excel membaca UTF-8
+    print(f"{len(cands)} item untuk anotator {a.annotator} ditulis ke {out}")
+    return 0
+
+
+def cmd_agreement(a: argparse.Namespace) -> int:
+    import csv
+
+    from app.lab.annotation import agreement
+
+    rep = agreement(_read_ann_files(a.annotations))
+    _print(rep.model_dump())
+    if a.adjudication_template:
+        with Path(a.adjudication_template).open("w", encoding="utf-8-sig", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["item_id", *(f"label_{n}" for n in rep.annotators), "label", "note"])
+            for d in rep.disagreements:
+                w.writerow([d["item_id"], *(d.get(n, "") for n in rep.annotators), "", ""])
+        print(
+            f"{len(rep.disagreements)} item untuk adjudikasi ditulis ke {a.adjudication_template}",
+            file=sys.stderr,
+        )
+    return 0
+
+
+def cmd_adjudicate(a: argparse.Namespace) -> int:
+    from app.lab.annotation import adjudicate, read_annotations
+
+    ann = _read_ann_files(a.annotations)
+    adj: dict[str, Any] = {}
+    if a.adjudication:
+        adj, errors = read_annotations(Path(a.adjudication).read_text(encoding="utf-8-sig"))
+        if errors:
+            raise SystemExit("Galat di berkas adjudikasi: " + "; ".join(errors))
+    items, stats = adjudicate(_read_cands(Path(a.candidates)), ann, adj, dataset_version=a.version)
+    write_jsonl(Path(a.out), items)
+    rep = validate_items(items)
+    print(f"{len(items)} item berlabel ditulis ke {a.out}; {stats}; per split {rep.by_split}")
+    return 1 if stats.get("needs_adjudication") else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m app.lab")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -387,6 +486,30 @@ def main(argv: list[str] | None = None) -> int:
     mm.add_argument("run")
     mm.add_argument("--dataset", required=True)
     mm.set_defaults(fn=cmd_meta_metrics)
+    cd = sub.add_parser("candidates", help="pasangan klaim–referensi dari dokumen OA untuk dianotasi")
+    cd.add_argument("documents", nargs="+")
+    cd.add_argument("--out", required=True)
+    cd.add_argument("--license", help="lisensi dokumen sumber, mis. 'CC BY 4.0'")
+    cd.add_argument("--providers")
+    cd.set_defaults(fn=cmd_candidates)
+    ae = sub.add_parser("annotate-export")
+    ae.add_argument("candidates")
+    ae.add_argument("--annotator", required=True)
+    ae.add_argument("--out", required=True)
+    ae.add_argument("--sample", type=int, default=0, help="ambil N item acak (pilot: 50)")
+    ae.add_argument("--seed", type=int, default=13)
+    ae.set_defaults(fn=cmd_annotate_export)
+    ag = sub.add_parser("agreement")
+    ag.add_argument("annotations", nargs="+", help="CSV terisi; nama berkas = ID anotator")
+    ag.add_argument("--adjudication-template")
+    ag.set_defaults(fn=cmd_agreement)
+    ad = sub.add_parser("adjudicate")
+    ad.add_argument("candidates")
+    ad.add_argument("--annotations", nargs="+", required=True)
+    ad.add_argument("--adjudication")
+    ad.add_argument("--out", required=True)
+    ad.add_argument("--version", default="ds-support-pilot-0.1.0")
+    ad.set_defaults(fn=cmd_adjudicate)
     a = ap.parse_args(argv)
     return int(a.fn(a))
 
