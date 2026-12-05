@@ -45,12 +45,32 @@ def handshake_line(port: int, token: str) -> str:
     )
 
 
+def add_ml_site(path: Path) -> bool:
+    """Tambahkan ML pack terpisah (torch, transformers, …) ke sys.path. Folder yang tidak ada diabaikan:
+    engine tetap jalan dengan core pack saja dan melaporkan ml_available=false."""
+    import site
+
+    if not path.is_dir():
+        logging.getLogger(__name__).warning("ML pack tidak ditemukan di %s; berjalan tanpa ML.", path)
+        return False
+    site.addsitedir(str(path))  # memproses .pth (mis. dari paket yang memerlukannya)
+    return True
+
+
 def parse_args(argv: list[str] | None = None) -> EngineSettings:
     p = argparse.ArgumentParser(prog="citenalar-engine")
     p.add_argument("--data-dir", type=Path, required=False)
     p.add_argument("--parent-pid", type=int, required=False)
     p.add_argument("--log-level", default="info")
+    p.add_argument(
+        "--ml-site",
+        type=Path,
+        required=False,
+        help="folder site-packages ML pack (ADR-0004); ditambahkan ke sys.path bila ada",
+    )
     a = p.parse_args(argv)
+    if a.ml_site is not None:
+        add_ml_site(a.ml_site)
     kwargs: dict[str, object] = {"log_level": a.log_level}
     if a.data_dir is not None:
         kwargs["data_dir"] = a.data_dir

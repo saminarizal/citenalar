@@ -1,0 +1,113 @@
+name: package-macos
+
+# Phase 7: DMG macOS Apple Silicon (Mac Catalyst arm64, ADR-0008) dengan AI Engine terbundel di
+# CiteNalar.app/Contents/Resources/{engine,engine-ml}. Ditandatangani AD-HOC saja: tanpa Developer ID dan
+# notarisasi (D3/D4), Gatekeeper akan memblokir aplikasi hasil unduhan sampai pengguna mengizinkannya.
+# Lulus di CI ≠ "didukung": wajib diuji di Mac nyata.
+on:
+  workflow_dispatch:
+    inputs:
+      with_ml:
+        description: "Sertakan ML pack (torch/transformers) di dalam .app"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      PY_VERSION: "3.12.13"
+      WITH_ML: ${{ inputs.with_ml }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: astral-sh/setup-uv@v6
+      - name: Build engine pack(s)
+        run: |
+          ML=""; [ "$WITH_ML" = "true" ] && ML="--ml"
+          uv run --no-project python scripts/engine/build_engine.py --out dist --python "$PY_VERSION" $ML
+      - name: Smoke engine (core)
+        run: uv run --no-project python scripts/engine/smoke_engine.py dist/engine
+      - name: Smoke engine (ML pack)
+        if: env.WITH_ML == 'true'
+        run: uv run --no-project python scripts/engine/smoke_engine.py dist/engine --ml-site dist/engine-ml/site-packages --expect-ml
+      - name: .NET → bundled engine test
+        env:
+          CITENALAR_BUNDLE_ROOT: ${{ github.workspace }}/dist
+          CITENALAR_BUNDLE_EXPECT_ML: ${{ inputs.with_ml && '1' || '0' }}
+        run: dotnet test desktop/CiteNalar.Tests/CiteNalar.Tests.csproj -c Release --filter "FullyQualifiedName~BundledEngineTests" --logger "console;verbosity=normal"
+      - name: Install MAUI workload + select Xcode
+        run: |
+          dotnet workload install maui
+          PACK=$(ls -d "$DOTNET_ROOT"/packs/Microsoft.MacCatalyst.Sdk.net10.0_* | sort -V | tail -1)
+          REQ=${PACK##*_}
+          XC=$(ls -d /Applications/Xcode_${REQ}*.app 2>/dev/null | grep -v beta | sort -V | tail -1)
+          [ -n "$XC" ] || { echo "::error::Xcode $REQ not found"; exit 1; }
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+      - name: Build app (Release, maccatalyst-arm64)
+        run: >
+          dotnet build desktop/CiteNalar.Desktop/CiteNalar.Desktop.csproj
+          -f net10.0-maccatalyst -c Release -p:RuntimeIdentifier=maccatalyst-arm64
+      - name: Embed engine, ad-hoc sign, verify
+        run: |
+          set -euo pipefail
+          APP=$(ls -d desktop/CiteNalar.Desktop/bin/Release/net10.0-maccatalyst/maccatalyst-arm64/*.app | head -1)
+          mkdir -p stage
+          ditto "$APP" stage/CiteNalar.app
+          RES=stage/CiteNalar.app/Contents/Resources
+          ditto dist/engine "$RES/engine"
+          if [ "$WITH_ML" = "true" ]; then ditto dist/engine-ml "$RES/engine-ml"; fi
+          # Semua kode bersarang (python, .so, .dylib) lalu bundle utama: tanda tangan ad-hoc
+          find "$RES/engine" "$RES/engine-ml" -type f \( -name '*.so' -o -name '*.dylib' -o -perm -111 \) 2>/dev/null \
+            | while read -r f; do file "$f" | grep -q Mach-O && codesign --force --sign - "$f"; done
+          codesign --force --sign - --timestamp=none stage/CiteNalar.app
+          codesign --verify --strict --verbose=2 stage/CiteNalar.app
+          du -sh stage/CiteNalar.app "$RES/engine" "$RES/engine-ml" 2>/dev/null || true
+      - name: Smoke engine inside .app
+        run: |
+          RES=stage/CiteNalar.app/Contents/Resources
+          if [ "$WITH_ML" = "true" ]; then
+            uv run --no-project python scripts/engine/smoke_engine.py "$RES/engine" --ml-site "$RES/engine-ml/site-packages" --expect-ml
+          else
+            uv run --no-project python scripts/engine/smoke_engine.py "$RES/engine"
+          fi
+      - name: Launch app (best effort) — engine must run from the bundle
+        run: |
+          EXE=$(ls stage/CiteNalar.app/Contents/MacOS/* | head -1)
+          "$EXE" > launch.log 2>&1 &
+          APP_PID=$!
+          sleep 40
+          ALIVE=no; kill -0 $APP_PID 2>/dev/null && ALIVE=yes
+          ENGINE=$(pgrep -fl "CiteNalar.app/Contents/Resources/engine/python" || true)
+          { echo "app hidup setelah 40 s: $ALIVE"; echo "proses engine terbundel: ${ENGINE:-tidak ada}"; } | tee launch-check.txt
+          kill $APP_PID 2>/dev/null || true
+          sleep 5
+          [ "$ALIVE" = yes ] || echo "::warning::Aplikasi keluar sebelum 40 s (lihat launch.log)"
+          [ -n "$ENGINE" ] || echo "::warning::Proses engine terbundel tidak terdeteksi dari aplikasi"
+          tail -n 30 launch.log || true
+      - name: DMG
+        run: |
+          set -euo pipefail
+          mkdir -p out dmgroot
+          ditto stage/CiteNalar.app dmgroot/CiteNalar.app
+          ln -s /Applications dmgroot/Applications
+          hdiutil create -volname CiteNalar -srcfolder dmgroot -ov -format UDZO out/CiteNalar-macos-arm64.dmg
+          MNT=$(hdiutil attach -nobrowse -readonly out/CiteNalar-macos-arm64.dmg | tail -1 | awk -F'\t' '{print $NF}')
+          test -f "$MNT/CiteNalar.app/Contents/Resources/engine/engine-manifest.json"
+          codesign --verify --strict "$MNT/CiteNalar.app"
+          hdiutil detach "$MNT"
+          (cd out && shasum -a 256 *.dmg > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          cp dist/engine/engine-manifest.json launch-check.txt out/
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: citenalar-macos-arm64-dev-adhoc
+          path: out
+          retention-days: 14

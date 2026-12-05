@@ -88,3 +88,23 @@ def test_engine_exits_when_parent_dies(tmp_path: Path, fake_parent: subprocess.P
     finally:
         if proc.poll() is None:
             proc.kill()
+
+
+def test_ml_site_is_added_to_sys_path(tmp_path: Path) -> None:
+    import sys
+
+    from app.main import add_ml_site, parse_args
+
+    site_dir = tmp_path / "ml" / "site-packages"
+    (site_dir / "fake_ml_mod").mkdir(parents=True)
+    (site_dir / "fake_ml_mod" / "__init__.py").write_text("X = 1\n", encoding="utf-8")
+    assert not add_ml_site(tmp_path / "missing")
+    before = list(sys.path)
+    try:
+        parse_args(["--ml-site", str(site_dir), "--data-dir", str(tmp_path / "d")])
+        import importlib
+
+        assert importlib.import_module("fake_ml_mod").X == 1
+    finally:
+        sys.path[:] = before
+        sys.modules.pop("fake_ml_mod", None)

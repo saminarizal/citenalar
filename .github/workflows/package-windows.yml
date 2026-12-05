@@ -1,0 +1,113 @@
+name: package-windows
+
+# Phase 7: installer Windows x64 (Inno Setup, per-pengguna, BELUM ditandatangani — D3).
+# Isi: aplikasi .NET self-contained + AI Engine terbundel (ADR-0004) + ML pack opsional.
+# Diuji di runner: smoke engine (core & ML), tes .NET→runtime terbundel, instal diam, jalankan dari folder
+# instalasi, uninstall. Lulus di CI ≠ "didukung": tetap wajib uji di perangkat nyata (T470).
+on:
+  workflow_dispatch:
+    inputs:
+      with_ml:
+        description: "Sertakan ML pack (torch/transformers) sebagai komponen opsional"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PY_VERSION: "3.12.13"
+      WITH_ML: ${{ inputs.with_ml }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: astral-sh/setup-uv@v6
+      - name: Version
+        run: |
+          $v = (Select-String -Path ai-engine/app/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+          "APP_BASE_VERSION=$v" >> $env:GITHUB_ENV
+          "APP_VERSION=$v-dev.${{ github.run_number }}" >> $env:GITHUB_ENV
+      - name: Build engine pack(s)
+        run: |
+          $ml = if ($env:WITH_ML -eq 'true') { '--ml' } else { '' }
+          uv run --no-project python scripts/engine/build_engine.py --out dist --python $env:PY_VERSION $ml
+      - name: Smoke engine (core)
+        run: uv run --no-project python scripts/engine/smoke_engine.py dist/engine
+      - name: Smoke engine (ML pack)
+        if: env.WITH_ML == 'true'
+        run: uv run --no-project python scripts/engine/smoke_engine.py dist/engine --ml-site dist/engine-ml/site-packages --expect-ml
+      - name: .NET → bundled engine test
+        env:
+          CITENALAR_BUNDLE_ROOT: ${{ github.workspace }}/dist
+          CITENALAR_BUNDLE_EXPECT_ML: ${{ inputs.with_ml && '1' || '0' }}
+        run: dotnet test desktop/CiteNalar.Tests/CiteNalar.Tests.csproj -c Release --filter "FullyQualifiedName~BundledEngineTests" --logger "console;verbosity=normal"
+      - name: Install MAUI workload
+        run: dotnet workload install maui-windows
+      - name: Publish app (self-contained, unpackaged)
+        run: >
+          dotnet publish desktop/CiteNalar.Desktop/CiteNalar.Desktop.csproj
+          -f net10.0-windows10.0.19041.0 -c Release
+          -p:RuntimeIdentifierOverride=win-x64 -p:WindowsPackageType=None
+          -p:SelfContained=true -p:WindowsAppSDKSelfContained=true
+          -p:ApplicationDisplayVersion=${{ env.APP_BASE_VERSION }}
+          -o artifacts/app
+      - name: Inno Setup
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe tidak ditemukan" }
+          $defs = @("/DAppVersion=$env:APP_VERSION", "/DSourceApp=$pwd\artifacts\app", "/DSourceEngine=$pwd\dist\engine", "/DOutputDir=$pwd\out")
+          if ($env:WITH_ML -eq 'true') { $defs += "/DSourceMl=$pwd\dist\engine-ml" }
+          & $iscc @defs installer\windows\CiteNalar.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC gagal" }
+          Get-ChildItem out | Format-Table Name, Length
+      - name: Silent install → smoke from install dir → launch app → uninstall
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "CiteNalarInstall"
+          $comp = if ($env:WITH_ML -eq 'true') { 'main,ml' } else { 'main' }
+          $p = Start-Process out\CiteNalar-win-x64.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/COMPONENTS=$comp","/DIR=$dir","/LOG=$env:RUNNER_TEMP\install.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content $env:RUNNER_TEMP\install.log -Tail 40; throw "install exit $($p.ExitCode)" }
+          foreach ($f in "CiteNalar.Desktop.exe","engine\engine-manifest.json","engine\python\python.exe") {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "tidak terpasang: $f" }
+          }
+          $smoke = @("$dir\engine")
+          if ($env:WITH_ML -eq 'true') { $smoke += @("--ml-site", "$dir\engine-ml\site-packages", "--expect-ml") }
+          uv run --no-project python scripts/engine/smoke_engine.py @smoke
+          if ($LASTEXITCODE -ne 0) { throw "smoke dari folder instalasi gagal" }
+
+          # Jalankan aplikasi: Dashboard memulai engine; engine terbundel harus menjadi proses anak
+          $app = Start-Process (Join-Path $dir "CiteNalar.Desktop.exe") -PassThru
+          Start-Sleep -Seconds 40
+          $py = Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" | Where-Object { $_.ExecutablePath -like "$dir\engine\*" }
+          $alive = -not $app.HasExited
+          "app hidup setelah 40 s: $alive; proses engine terbundel: $(@($py).Count)" | Tee-Object -FilePath out\launch-check.txt
+          if ($py) { "argumen engine: $($py[0].CommandLine)" | Tee-Object -FilePath out\launch-check.txt -Append }
+          if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
+          Start-Sleep -Seconds 5
+          if (-not $alive) { Write-Warning "Aplikasi keluar sebelum 40 s (lihat launch-check.txt)" }
+          if (-not $py) { Write-Warning "Proses engine terbundel tidak terdeteksi dari aplikasi" }
+
+          $u = Start-Process (Join-Path $dir "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          Start-Sleep -Seconds 5
+          if ($u.ExitCode -ne 0) { throw "uninstall exit $($u.ExitCode)" }
+          if (Test-Path (Join-Path $dir "engine")) { throw "uninstall menyisakan folder engine" }
+          "uninstall OK"
+      - name: Checksums
+        run: |
+          Get-ChildItem out -Filter *.exe | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content out\SHA256SUMS.txt
+          Copy-Item dist\engine\engine-manifest.json out\
+          Get-Content out\SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: citenalar-win-x64-dev-unsigned
+          path: out
+          retention-days: 14
