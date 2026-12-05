@@ -19,6 +19,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 - Phase 1: struktur monorepo, lisensi Apache-2.0, skeleton AI Engine (FastAPI, handshake + token loopback), solution .NET 10 (Clean Architecture + MAUI Blazor Hybrid + MudBlazor), skeleton website Astro, design tokens, workflow CI.
 
 ### Changed
+- Website: tampilan baru sesuai desain kanvas (menu dengan panel Fitur, beranda dengan contoh naskah beranotasi, halaman Fitur terstruktur per grup menu termasuk menu baru, halaman Unduh); huruf Plus Jakarta Sans + Source Serif 4 dibundel, Inter dihapus; mode gelap dan EN tetap.
 - Tagline menjadi *Discover. Verify. Reason.*
 - Warna status: *Diduga fabrikasi* ungu, *Sitasi tidak relevan* indigo; dua status abstain tetap abu-abu.
 - Navigasi Desktop dikelompokkan (Temukan, Workspace, Verifikasi, Sistem); warna status di laporan HTML mengikuti design tokens.

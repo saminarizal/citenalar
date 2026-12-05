@@ -1,0 +1,16 @@
+---
+import Icon from "./Icon.astro";
+import { STATUSES, statusLabel } from "../data/statuses";
+import type { Lang } from "../i18n/ui";
+
+type Id = (typeof STATUSES)[number]["id"];
+interface Props { lang: Lang; id: Id; small?: boolean }
+const { lang, id, small = false } = Astro.props;
+const s = STATUSES.find((x) => x.id === id)!;
+const icon = {
+  supported: "check", unsupported: "minus", contradictory: "x", invalid_metadata: "tag",
+  irrelevant_citation: "unlink", suspected_fabricated: "shield", unverified: "help", insufficient_evidence: "hourglass",
+} as const;
+---
+
+<span class:list={["chip", `st-${id}`, { "chip-sm": small }]}><Icon name={icon[id]} size={small ? 13 : 14} stroke={2.2} />{statusLabel(lang, s)}</span>

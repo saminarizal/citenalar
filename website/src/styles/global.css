@@ -1,7 +1,8 @@
 @import "tailwindcss";
 @import "./tokens.css";
-@import "@fontsource-variable/inter";
 @import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/source-serif-4";
+@import "./site.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
@@ -14,7 +15,7 @@
   --color-slate-500: var(--cn-color-slate-500);
   --color-slate-600: var(--cn-color-slate-600);
   --color-soft-white: var(--cn-color-white-50);
-  --font-sans: "Inter Variable", var(--cn-font-body);
+  --font-sans: "Plus Jakarta Sans Variable", var(--cn-font-body);
   --font-display: "Plus Jakarta Sans Variable", var(--cn-font-display);
   --font-mono: var(--cn-font-mono);
 }
@@ -40,10 +41,10 @@ main:focus {
 
 @layer components {
   .btn-primary {
-    @apply inline-flex items-center rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white no-underline hover:bg-navy-900 dark:bg-teal-400 dark:text-navy-900 dark:hover:bg-soft-white;
+    @apply inline-flex min-h-11 items-center rounded-[10px] bg-teal-700 px-5 font-display font-semibold text-white no-underline hover:bg-[#115e59] dark:bg-teal-400 dark:text-navy-900 dark:hover:bg-[#5eead4];
   }
   .btn-secondary {
-    @apply inline-flex items-center rounded-lg border border-teal-700 px-4 py-2 font-semibold no-underline hover:bg-teal-700/10 dark:border-teal-400;
+    @apply inline-flex min-h-11 items-center rounded-[10px] border border-slate-500/40 bg-white px-5 font-display font-semibold no-underline hover:border-navy-900 dark:border-slate-500 dark:bg-transparent dark:hover:border-soft-white;
   }
   .nav-link {
     @apply underline-offset-4 hover:underline;

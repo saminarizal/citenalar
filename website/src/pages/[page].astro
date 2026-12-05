@@ -3,7 +3,7 @@ import { getCollection } from "astro:content";
 import MarkdownPage from "../views/MarkdownPage.astro";
 
 export async function getStaticPaths() {
-  const pages = await getCollection("pages", (e) => e.id.startsWith("id/"));
+  const pages = await getCollection("pages", (e) => e.id.startsWith("id/") && e.id !== "id/features");
   return pages.map((entry) => ({ params: { page: entry.id.slice(3) }, props: { entry } }));
 }
 const { entry } = Astro.props;

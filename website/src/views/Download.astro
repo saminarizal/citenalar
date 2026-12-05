@@ -1,5 +1,6 @@
 ---
 import Base from "../layouts/Base.astro";
+import Icon from "../components/Icon.astro";
 import { type Lang, localePath, RELEASES_URL } from "../i18n/ui";
 import { loadReleases } from "../lib/releases.mjs";
 
@@ -34,6 +35,18 @@ const c = {
     install: "panduan instalasi",
     req: "Kebutuhan sistem",
     checked: "Diperiksa",
+    winTitle: "Windows",
+    macTitle: "macOS",
+    winKv: [["Sistem operasi", "Windows 10 versi 1809 atau lebih baru, 64-bit"], ["Komponen", "Edge WebView2 Runtime (sudah ada di Windows 11)"], ["Prosesor", "x64. Windows on ARM belum didukung."], ["Installer", "±352 MiB, per pengguna, tanpa hak administrator"]],
+    macKv: [["Sistem operasi", "macOS 14 Sonoma atau lebih baru"], ["Prosesor", "Apple Silicon (M1 atau lebih baru). Mac Intel tidak didukung."], ["DMG", "±647 MiB"], ["GPU", "Tidak wajib. Model berjalan di CPU."]],
+    noFile: "Berkas muncul di sini setelah rilis dipublikasikan.",
+    sizeNote: "Ukuran dari build uji 5 Desember 2026.",
+    before: "Sebelum memasang",
+    steps: ["Windows: jalankan perintah di bawah di PowerShell. Bila muncul “Windows protected your PC”, pilih More info, lalu Run anyway.", "macOS: jalankan perintah di bawah di Terminal. Buka aplikasi dengan klik kanan, Open. Bila tetap diblokir: System Settings, Privacy & Security, Open Anyway.", "Bandingkan hasilnya dengan nilai SHA-256 di daftar rilis. Bila berbeda, jangan pasang berkas itu."],
+    disk: "Ruang disk",
+    diskRows: [["AI Engine inti", "±90–110 MiB"], ["Komponen AI (PyTorch, Transformers)", "±1 GiB"], ["Model embedding, diunduh bila diminta", "±91 MB"], ["Model NLI, diunduh bila diminta", "±740 MB"]],
+    diskNote: "Siapkan minimal 3 GB untuk instalasi lengkap dengan kedua model. Linux, Windows on ARM, Mac Intel, dan perangkat seluler belum didukung.",
+    download: "Unduh",
   },
   en: {
     title: "Download CiteNalar",
@@ -59,6 +72,18 @@ const c = {
     install: "installation guide",
     req: "System requirements",
     checked: "Checked",
+    winTitle: "Windows",
+    macTitle: "macOS",
+    winKv: [["Operating system", "Windows 10 version 1809 or later, 64-bit"], ["Component", "Edge WebView2 Runtime (included in Windows 11)"], ["Processor", "x64. Windows on ARM is not supported yet."], ["Installer", "±352 MiB, per user, no administrator rights"]],
+    macKv: [["Operating system", "macOS 14 Sonoma or later"], ["Processor", "Apple Silicon (M1 or later). Intel Macs are not supported."], ["DMG", "±647 MiB"], ["GPU", "Not required. Models run on the CPU."]],
+    noFile: "Files appear here once a release is published.",
+    sizeNote: "Sizes from the 5 December 2026 test build.",
+    before: "Before installing",
+    steps: ["Windows: run the command below in PowerShell. If “Windows protected your PC” appears, choose More info, then Run anyway.", "macOS: run the command below in Terminal. Open the app with right-click, Open. If it is still blocked: System Settings, Privacy & Security, Open Anyway.", "Compare the result with the SHA-256 value in the release list. If it differs, do not install that file."],
+    disk: "Disk space",
+    diskRows: [["Core AI Engine", "±90–110 MiB"], ["AI components (PyTorch, Transformers)", "±1 GiB"], ["Embedding model, downloaded on request", "±91 MB"], ["NLI model, downloaded on request", "±740 MB"]],
+    diskNote: "Allow at least 3 GB for a full installation with both models. Linux, Windows on ARM, Intel Macs and mobile devices are not supported yet.",
+    download: "Download",
   },
 }[lang];
 
@@ -70,67 +95,101 @@ const date = (s: string | null) =>
   s ? new Date(s).toLocaleDateString(lang === "id" ? "id-ID" : "en-GB", { year: "numeric", month: "long", day: "numeric" }) : "";
 ---
 
-<Base lang={lang} title={c.title} description={c.desc}>
-  <section class="mx-auto max-w-6xl px-6 pt-14">
-    <h1 class="font-display text-4xl font-bold tracking-tight">{c.title}</h1>
-    <p class="measure mt-4 text-lg text-slate-600 dark:text-slate-300">{c.desc}</p>
-    <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">{c.checked}: <time datetime={data.fetchedAt}>{date(data.fetchedAt)}</time></p>
+<Base lang={lang} title={c.title} description={c.desc} flush>
+  <section class="page-head">
+    <div class="wrap">
+      <h1 class="h-xl">{c.title}</h1>
+      <p class="lead">{c.desc}</p>
+      <p class="meta">{c.checked}: <time datetime={data.fetchedAt}>{date(data.fetchedAt)}</time></p>
 
-    {data.error && (
-      <div class="measure mt-8 border-l-4 border-[var(--cn-status-unsupported)] pl-4" role="alert">
-        <p>{c.error}</p>
-        <p class="mt-2"><a href={RELEASES_URL} class="link">{c.follow}</a></p>
-      </div>
-    )}
-
-    {!data.error && data.releases.length === 0 && (
-      <div class="measure mt-10 rounded-lg border border-slate-500/30 p-6">
-        <h2 class="font-display text-2xl font-semibold">{c.none}</h2>
-        <p class="mt-3">{c.noneBody}</p>
-        <div class="mt-5 flex flex-wrap gap-3">
-          <a href={RELEASES_URL} class="btn-primary">{c.follow}</a>
-          <a href={localePath(lang, "system-requirements")} class="btn-secondary">{c.req}</a>
+      {data.error && (
+        <div class="alert" role="alert">
+          <p>{c.error}</p>
+          <p style="margin-top: 8px"><a href={RELEASES_URL} class="link">{c.follow}</a></p>
         </div>
-      </div>
-    )}
+      )}
 
-    {[[c.stable, stable], [c.pre, pre]].map(([heading, list]) =>
-      (list as typeof stable).length > 0 && (
-        <section class="mt-12">
-          <h2 class="font-display text-2xl font-semibold">{heading as string}</h2>
-          {heading === c.pre && <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{c.preNote}</p>}
-          {(list as typeof stable).map((r) => (
-            <article class="mt-6 rounded-lg border border-slate-500/30 p-6">
-              <h3 class="font-display text-xl font-semibold">{r.name}</h3>
-              <p class="mt-1 flex flex-wrap gap-x-4 text-sm text-slate-600 dark:text-slate-300"><span>{c.published} {date(r.publishedAt)}</span><a href={r.url} class="link">{c.notes}</a></p>
-              <ul class="mt-4 divide-y divide-slate-500/20">
-                {[...r.assets].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map((a) => (
-                  <li class="py-3">
-                    <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                      <span class="w-48 shrink-0 font-semibold">{kindLabel[a.kind]}</span>
-                      <a href={a.url} class="link break-all">{a.name}</a>
-                      <span class="text-sm text-slate-600 dark:text-slate-300">{mb(a.size)}</span>
-                    </div>
-                    {a.kind !== "checksums" && (
-                      a.sha256
-                        ? <p class="mt-1 text-sm"><span class="mr-2">{c.sha}</span><code class="break-all font-mono text-xs">{a.sha256}</code></p>
-                        : <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{c.noSha}</p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </article>
-          ))}
-        </section>
-      )
-    )}
+      {!data.error && data.releases.length === 0 && (
+        <div class="none" role="status">
+          <span class="badge"><Icon name="hourglass" size={26} stroke={2} /></span>
+          <div>
+            <h2 class="h-md" style="font-size: 24px">{c.none}</h2>
+            <p>{c.noneBody}</p>
+            <div class="ctas" style="margin-top: 20px">
+              <a href={RELEASES_URL} class="btn btn-p"><Icon name="github" size={18} stroke={2} />{c.follow}</a>
+              <a href={localePath(lang, "installation")} class="btn btn-s">{c.install}</a>
+            </div>
+          </div>
+        </div>
+      )}
 
-    <section class="measure mt-14">
-      <h2 class="font-display text-2xl font-semibold">{c.verifyTitle}</h2>
-      <p class="mt-3">{c.verify}</p>
-      <pre class="mt-3 overflow-x-auto rounded-lg bg-navy-900 p-4 text-sm text-soft-white dark:bg-navy-800"><code>Windows (PowerShell):  Get-FileHash .\CiteNalar-win-x64.exe -Algorithm SHA256
-macOS (Terminal):      shasum -a 256 CiteNalar-macos-arm64.dmg</code></pre>
-      <p class="mt-4">{c.unsigned} <a href={localePath(lang, "installation")} class="link">{c.install}</a>.</p>
-    </section>
+      {[[c.stable, stable], [c.pre, pre]].map(([heading, list]) =>
+        (list as typeof stable).length > 0 && (
+          <section style="margin-top: 48px">
+            <h2 class="h-md">{heading as string}</h2>
+            {heading === c.pre && <p class="meta">{c.preNote}</p>}
+            {(list as typeof stable).map((r) => (
+              <article class="rel">
+                <div class="rel-h">
+                  <h3>{r.name}</h3>
+                  {r.prerelease && <span class="tag-warn">{c.pre}</span>}
+                  <span class="meta" style="margin: 0">{c.published} {date(r.publishedAt)}</span>
+                  <a href={r.url} class="link" style="margin-left: auto">{c.notes}</a>
+                </div>
+                <ul class="rel-files">
+                  {[...r.assets].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map((a) => (
+                    <li class="rf">
+                      <div class="rf-n">
+                        {a.kind === "windows" && <Icon name="windows" size={28} stroke={1.6} />}
+                        {a.kind === "macos" && <Icon name="apple" size={28} stroke={1.6} />}
+                        {(a.kind === "other" || a.kind === "checksums") && <Icon name="file" size={26} />}
+                        <div style="min-width: 0">
+                          <b>{kindLabel[a.kind]}: {a.name}</b>
+                          {a.kind !== "checksums" && (
+                            a.sha256
+                              ? <span class="sha">{c.sha} <code>{a.sha256}</code></span>
+                              : <span class="sha">{c.noSha}</span>
+                          )}
+                        </div>
+                      </div>
+                      <a href={a.url} class="btn btn-p btn-sm"><Icon name="download" size={16} stroke={2.2} />{c.download} · {mb(a.size)}</a>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </section>
+        )
+      )}
+    </div>
   </section>
+
+  <div class="wrap">
+    <div class="pcards">
+      {[[c.winTitle, "windows", c.winKv], [c.macTitle, "apple", c.macKv]].map(([title, icon, kv]) => (
+        <section class="pc" aria-labelledby={`pc-${icon}`}>
+          <div class="pc-h"><Icon name={icon as "windows"} size={34} stroke={1.6} /><h2 id={`pc-${icon}`}>{title as string}</h2></div>
+          <dl class="kv">{(kv as string[][]).map(([k, v]) => <><dt>{k}</dt><dd>{v}</dd></>)}</dl>
+        </section>
+      ))}
+    </div>
+    <p class="meta">{c.sizeNote} <a href={localePath(lang, "system-requirements")} class="link">{c.req}</a></p>
+
+    <div class="two">
+      <section aria-labelledby="before-h">
+        <h2 class="h-md" id="before-h">{c.before}</h2>
+        <p class="lead" style="font-size: 16px">{c.unsigned} <a href={localePath(lang, "installation")} class="link">{c.install}</a>.</p>
+        <ol class="ol">
+          <li>{c.steps[0]}<br /><code class="kode">Get-FileHash .\CiteNalar-win-x64.exe -Algorithm SHA256</code></li>
+          <li>{c.steps[1]}<br /><code class="kode">shasum -a 256 CiteNalar-macos-arm64.dmg</code></li>
+          <li>{c.steps[2]}</li>
+        </ol>
+      </section>
+      <section aria-labelledby="disk-h">
+        <h2 class="h-md" id="disk-h">{c.disk}</h2>
+        <table class="disk"><tbody>{c.diskRows.map(([k, v]) => <tr><th scope="row">{k}</th><td>{v}</td></tr>)}</tbody></table>
+        <p class="meta" style="margin-top: 16px">{c.diskNote}</p>
+      </section>
+    </div>
+  </div>
 </Base>

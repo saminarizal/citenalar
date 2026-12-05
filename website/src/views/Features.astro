@@ -1,0 +1,336 @@
+---
+import Base from "../layouts/Base.astro";
+import Icon from "../components/Icon.astro";
+import StatusChip from "../components/StatusChip.astro";
+import type { Lang } from "../i18n/ui";
+import type { IconName } from "../data/icons";
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+
+type F = { name: string; desc: string; flag?: "new" | "soon" };
+type Sec = { id: string; icon: IconName; group: string; title: string; intro: string; items: F[] };
+
+const c = {
+  id: {
+    title: "Fitur",
+    desc: "Apa yang sudah ada di build uji Desember 2026, dan apa yang masih dikerjakan.",
+    leadA: "Apa yang sudah ada di build uji Desember 2026, dan apa yang masih dikerjakan. Fitur bertanda",
+    leadB: "masuk di build ini;",
+    leadC: "berarti tampilannya belum selesai.",
+    newTag: "baru",
+    soonTag: "segera",
+    toc: "Daftar isi",
+    secs: [
+      { id: "temukan", icon: "search", group: "Temukan", title: "Cari literatur dan penulis tanpa berpindah situs.",
+        intro: "Satu kueri boolean dikirim ke beberapa sumber sekaligus. Bila sebuah sumber tidak mendukung operator tertentu, CiteNalar memberi tahu; tidak ada bagian kueri yang dibuang diam-diam.",
+        items: [
+          { name: "Pencarian akademik", desc: "Crossref, OpenAlex, Semantic Scholar, PubMed, dan Scopus (dengan API key Elsevier). AND, OR, NOT, frasa, title:, author:, filter tahun dan jurnal." },
+          { name: "Penggabungan tanpa duplikat", desc: "Urutan pencocokan: DOI, ID penyedia, lalu judul, tahun, dan penulis pertama. Dua DOI berbeda tidak pernah digabung." },
+          { name: "Profil penulis", desc: "Cari lewat nama atau ORCID di OpenAlex dan Semantic Scholar. Kandidat digabung hanya bila ORCID-nya sama. Karya bisa langsung disimpan ke pustaka.", flag: "new" },
+          { name: "Google Scholar", desc: "Dibuka di browser Anda, lalu hasilnya diimpor. Tidak ada scraping atau penembusan CAPTCHA." },
+        ] },
+      { id: "workspace", icon: "folder", group: "Workspace", title: "Pustaka referensi milik proyek Anda.",
+        intro: "Simpan publikasi dari pencarian, profil penulis, atau berkas Zotero dan Mendeley. Duplikat digabung per DOI, dan jumlah sitasi tetap dicatat per sumber.",
+        items: [
+          { name: "Proyek dan dokumen", desc: "Impor naskah PDF, DOCX, TXT, atau Markdown ke proyek. Berkas yang sama tidak disimpan dua kali." },
+          { name: "Pustaka referensi", desc: "Koleksi, tag, catatan, dan daftar pintar: tanpa DOI, bermasalah saat verifikasi, belum dikutip.", flag: "new" },
+          { name: "Impor dan ekspor", desc: "Impor BibTeX, RIS, CSV, CSL-JSON. Ekspor BibTeX, RIS, CSL-JSON, atau salin sitasi APA.", flag: "new" },
+        ] },
+      { id: "integritas", icon: "verify", group: "Integritas riset", title: "Setiap keputusan menunjukkan buktinya.",
+        intro: "CiteNalar memeriksa apakah referensi ada dan benar, lalu apakah kalimat yang mengutipnya didukung abstrak referensi. Bila buktinya tidak cukup, sistem abstain.",
+        items: [
+          { name: "Verifikasi sitasi", desc: "Sitasi numerik dan author-year dikenali; daftar pustaka APA, IEEE, dan Vancouver diurai. Anda meninjau pemetaannya sebelum verifikasi." },
+          { name: "Berjalan di latar belakang", desc: "Pindah ke menu lain selama verifikasi berjalan. Bila gagal, Anda diberi tahu di notifikasi dan status bar.", flag: "new" },
+          { name: "Evidence explorer", desc: "Telusuri semua kalimat bukti dari hasil verifikasi terakhir, saring per status dan dokumen, tanpa koneksi internet.", flag: "new" },
+          { name: "Delapan status", desc: "Termasuk dua status abstain yang sengaja bukan tuduhan. Diduga fabrikasi butuh minimal dua indikator independen." },
+        ] },
+      { id: "analitik", icon: "chart", group: "Analitik", title: "Ringkasan untuk Anda dan pembimbing.",
+        intro: "Angka dihitung dari data di komputer Anda. Bila data belum ada, halaman menampilkan keadaan kosong, bukan angka perkiraan.",
+        items: [
+          { name: "Analitik sitasi", desc: "Sebaran status per dokumen, referensi yang perlu ditinjau, dan masalah metadata yang paling sering.", flag: "new" },
+          { name: "Analitik bibliometrik", desc: "Publikasi per tahun, venue, penulis, cakupan sumber, serta h, g, dan i10 dari satu sumber sitasi pilihan.", flag: "new" },
+          { name: "Laporan riset", desc: "Laporan proyek dalam HTML, CSV, dan DOCX untuk pembimbing atau lampiran.", flag: "new" },
+        ] },
+      { id: "lab", icon: "flask", group: "Lab peneliti", title: "Untuk eksperimen tesis HCV-RAG.",
+        intro: "Menu ini muncul bila mode peneliti dinyalakan di Pengaturan. Mesin eksperimennya sudah ada di AI Engine; tampilannya sedang dikerjakan.",
+        items: [
+          { name: "Dataset", desc: "Datasheet setiap dataset dan antarmuka anotasi dukungan klaim, dengan kesepakatan antar-anotator.", flag: "soon" },
+          { name: "Eksperimen", desc: "Jalankan metode pada split yang dikunci, dengan interval kepercayaan.", flag: "soon" },
+          { name: "Evaluasi dan ablasi", desc: "Tabel ablasi dan uji signifikansi berpasangan.", flag: "soon" },
+        ] },
+    ] as Sec[],
+    privGroup: "Privasi dan kendali",
+    privTitle: "Anda yang memilih apa yang keluar dari komputer.",
+    priv: [
+      { name: "Pemrosesan lokal", desc: "Dokumen dan model AI diproses di komputer Anda. Tidak ada akun, server pusat, atau telemetri." },
+      { name: "Data minimum", desc: "Untuk verifikasi, hanya DOI, judul, penulis, dan tahun referensi yang dikirim ke sumber pilihan Anda." },
+      { name: "Model terkunci", desc: "Model diunduh saat Anda memintanya, pada versi yang dikunci, lalu diperiksa integritasnya." },
+    ] as F[],
+    laterTitle: "Masih dikerjakan",
+    later: [
+      "Teks lengkap open access (PubMed Central, tautan OA resmi) sebagai bukti tambahan.",
+      "Model yang andal untuk klaim berbahasa Indonesia, dan kalibrasi skor keyakinan.",
+      "Antarmuka aplikasi dalam bahasa Inggris. Laporan dan penjelasan sudah dwibahasa.",
+      "Tampilan Lab peneliti: Dataset, Eksperimen, Evaluasi dan ablasi.",
+    ],
+    ill: {
+      searchLabel: "Contoh pencarian dan profil penulis",
+      warn: "Crossref tidak mendukung frasa eksak; kata-kata frasa dicari tanpa urutan.",
+      srcs: [["Crossref", "dengan peringatan", "st-unsupported"], ["OpenAlex", "selesai", "st-supported"], ["Semantic Scholar", "selesai", "st-supported"], ["PubMed", "selesai", "st-supported"], ["Scopus", "perlu API key", "st-unverified"]],
+      authorH: "Profil penulis: indikator per sumber",
+      ind: ["Indikator", "Karya", "h-index", "i10-index"],
+      cap1: "Contoh tampilan. Angka diisi dari sumber saat Anda mencari; “—” berarti sumber tidak menyediakannya.",
+      libLabel: "Contoh pustaka referensi",
+      coll: "Koleksi", all: "Semua", ch2: "Bab 2", meth: "Metodologi", smart: "Daftar pintar", nodoi: "Tanpa DOI", prob: "Bermasalah", unc: "Belum dikutip",
+      perSrc: "Sitasi per sumber, tidak dijumlahkan", taken: "diambil",
+      cap2: "Contoh tampilan dengan judul rekaan.",
+      evLabel: "Contoh panel bukti",
+      evH: "Sitasi [3] pada hlm. 14",
+      claimL: "Klaim di naskah",
+      claim: "Pengambilan sampel adaptif menurunkan galat model sekitar 30% [3].",
+      evL: "Kalimat bukti dari abstrak",
+      ev1: "…", evMark: "pengambilan sampel adaptif menurunkan galat prediksi 28–33%", ev2: " dibanding grid tetap…",
+      sup: "Dukungan (NLI)", con: "Bertentangan", supV: "0,91", conV: "0,03",
+      rule: "Aturan: dukungan di atas ambang dan tidak ada bukti bertentangan yang kuat. Skor belum dikalibrasi.",
+      cap3: "Ilustrasi dengan data rekaan.",
+      anLabel: "Contoh analitik",
+      anH1: "Integritas sitasi per dokumen", anH2: "Publikasi per tahun di pustaka", anSrc: "Sitasi dari: OpenAlex",
+      rep: "Laporan:", pdf: "PDF lewat Cetak dari HTML",
+      cap4: "Bentuk grafik saja; isi dan proporsinya contoh.",
+      labLabel: "Metode di lab peneliti",
+      mcols: ["Metode", "Isi"],
+      methods: [["M1", "Metadata saja"], ["M2", "Metadata + kemiripan TF-IDF klaim dan abstrak"], ["M3", "Metadata + kemiripan embedding (Sentence-BERT)"], ["M6", "Metadata + similarity semantik + NLI pada abstrak utuh"], ["M7", "HCV-RAG: retrieval hibrida, NLI, dan decision engine dengan abstensi"]],
+      labNote: "Split uji dikunci sebelum tuning. Hasil dilaporkan dengan interval kepercayaan dan dibandingkan dengan uji McNemar serta koreksi Holm.",
+      cap5: "Dataset tesis (DS-SUPPORT) belum selesai dianotasi, jadi belum ada angka akurasi untuk dipublikasikan.",
+    },
+  },
+  en: {
+    title: "Features",
+    desc: "What is in the December 2026 test build, and what is still in progress.",
+    leadA: "What is in the December 2026 test build, and what is still in progress. Features marked",
+    leadB: "arrived in this build;",
+    leadC: "means the screen is not finished yet.",
+    newTag: "new",
+    soonTag: "soon",
+    toc: "Contents",
+    secs: [
+      { id: "temukan", icon: "search", group: "Discover", title: "Find literature and authors without switching sites.",
+        intro: "One boolean query goes to several sources at once. When a source cannot express an operator, CiteNalar tells you; no part of the query is silently dropped.",
+        items: [
+          { name: "Academic search", desc: "Crossref, OpenAlex, Semantic Scholar, PubMed and Scopus (with an Elsevier API key). AND, OR, NOT, phrases, title:, author:, year and journal filters." },
+          { name: "Merging without duplicates", desc: "Matching order: DOI, provider ID, then title, year and first author. Two different DOIs are never merged." },
+          { name: "Author profiles", desc: "Look up by name or ORCID in OpenAlex and Semantic Scholar. Candidates are merged only when their ORCID matches. Works can be saved straight to the library.", flag: "new" },
+          { name: "Google Scholar", desc: "Opened in your browser, then the results are imported. No scraping and no CAPTCHA bypass." },
+        ] },
+      { id: "workspace", icon: "folder", group: "Workspace", title: "A reference library for each project.",
+        intro: "Save publications from search, author profiles, or Zotero and Mendeley files. Duplicates are merged by DOI, and citation counts stay recorded per source.",
+        items: [
+          { name: "Projects and documents", desc: "Import PDF, DOCX, TXT or Markdown manuscripts into a project. The same file is not stored twice." },
+          { name: "Reference library", desc: "Collections, tags, notes and smart lists: no DOI, flagged during verification, not cited yet.", flag: "new" },
+          { name: "Import and export", desc: "Import BibTeX, RIS, CSV, CSL-JSON. Export BibTeX, RIS, CSL-JSON, or copy an APA citation.", flag: "new" },
+        ] },
+      { id: "integritas", icon: "verify", group: "Research integrity", title: "Every decision shows its evidence.",
+        intro: "CiteNalar checks whether a reference exists and is correct, then whether the sentence citing it is supported by the reference's abstract. When the evidence is not enough, it abstains.",
+        items: [
+          { name: "Citation verification", desc: "Numeric and author-year citations are recognised; APA, IEEE and Vancouver reference lists are parsed. You review the mapping before verification." },
+          { name: "Runs in the background", desc: "Move to another menu while verification runs. If it fails, you are told in notifications and the status bar.", flag: "new" },
+          { name: "Evidence explorer", desc: "Browse every evidence sentence from the latest verification results, filter by status and document, without internet.", flag: "new" },
+          { name: "Eight statuses", desc: "Including two abstaining statuses that are deliberately not accusations. Suspected fabricated needs at least two independent indicators." },
+        ] },
+      { id: "analitik", icon: "chart", group: "Analytics", title: "Summaries for you and your supervisor.",
+        intro: "Figures are computed from data on your computer. When there is no data yet, the page shows an empty state, never an estimate.",
+        items: [
+          { name: "Citation analytics", desc: "Status distribution per document, references to review, and the most common metadata problems.", flag: "new" },
+          { name: "Bibliometrics", desc: "Publications per year, venues, authors, source coverage, and h, g and i10 from one chosen citation source.", flag: "new" },
+          { name: "Research reports", desc: "Project reports in HTML, CSV and DOCX for supervisors or appendices.", flag: "new" },
+        ] },
+      { id: "lab", icon: "flask", group: "Research lab", title: "For the HCV-RAG thesis experiments.",
+        intro: "These menus appear when researcher mode is turned on in Settings. The experiment engine already exists in the AI Engine; the screens are being built.",
+        items: [
+          { name: "Datasets", desc: "A datasheet for each dataset and a claim-support annotation screen with inter-annotator agreement.", flag: "soon" },
+          { name: "Experiments", desc: "Run methods on a locked split, with confidence intervals.", flag: "soon" },
+          { name: "Evaluation and ablation", desc: "Ablation tables and paired significance tests.", flag: "soon" },
+        ] },
+    ] as Sec[],
+    privGroup: "Privacy and control",
+    privTitle: "You choose what leaves your computer.",
+    priv: [
+      { name: "Local processing", desc: "Documents and AI models are processed on your computer. No account, central server or telemetry." },
+      { name: "Minimal data", desc: "For verification, only each reference's DOI, title, authors and year are sent to the sources you choose." },
+      { name: "Pinned models", desc: "Models are downloaded when you ask, at a pinned version, then checked for integrity." },
+    ] as F[],
+    laterTitle: "Still in progress",
+    later: [
+      "Open-access full text (PubMed Central, official OA links) as additional evidence.",
+      "A reliable model for claims in Indonesian, and calibrated confidence scores.",
+      "An English app interface. Reports and explanations are already bilingual.",
+      "The research lab screens: Datasets, Experiments, Evaluation and ablation.",
+    ],
+    ill: {
+      searchLabel: "Example search and author profile",
+      warn: "Crossref does not support exact phrases; the phrase's words are searched without order.",
+      srcs: [["Crossref", "with warning", "st-unsupported"], ["OpenAlex", "done", "st-supported"], ["Semantic Scholar", "done", "st-supported"], ["PubMed", "done", "st-supported"], ["Scopus", "needs API key", "st-unverified"]],
+      authorH: "Author profile: indicators per source",
+      ind: ["Indicator", "Works", "h-index", "i10-index"],
+      cap1: "Example screen. Figures come from the sources when you search; “—” means the source does not provide it.",
+      libLabel: "Example reference library",
+      coll: "Collections", all: "All", ch2: "Chapter 2", meth: "Methods", smart: "Smart lists", nodoi: "No DOI", prob: "Flagged", unc: "Not cited",
+      perSrc: "Citations per source, never summed", taken: "retrieved",
+      cap2: "Example screen with a made-up title.",
+      evLabel: "Example evidence panel",
+      evH: "Citation [3] on p. 14",
+      claimL: "Claim in the manuscript",
+      claim: "Adaptive sampling reduced model error by about 30% [3].",
+      evL: "Evidence sentence from the abstract",
+      ev1: "…", evMark: "adaptive sampling reduced prediction error by 28–33%", ev2: " compared with a fixed grid…",
+      sup: "Support (NLI)", con: "Contradiction", supV: "0.91", conV: "0.03",
+      rule: "Rule: support above the threshold and no strong contradicting evidence. Scores are not calibrated yet.",
+      cap3: "Illustration with made-up data.",
+      anLabel: "Example analytics",
+      anH1: "Citation integrity per document", anH2: "Library publications per year", anSrc: "Citations from: OpenAlex",
+      rep: "Reports:", pdf: "PDF via Print from HTML",
+      cap4: "Chart shapes only; contents and proportions are examples.",
+      labLabel: "Methods in the research lab",
+      mcols: ["Method", "What it uses"],
+      methods: [["M1", "Metadata only"], ["M2", "Metadata + TF-IDF similarity between claim and abstract"], ["M3", "Metadata + embedding similarity (Sentence-BERT)"], ["M6", "Metadata + semantic similarity + NLI on the whole abstract"], ["M7", "HCV-RAG: hybrid retrieval, NLI and a decision engine that can abstain"]],
+      labNote: "The test split is locked before tuning. Results are reported with confidence intervals and compared with McNemar's test and Holm correction.",
+      cap5: "The thesis dataset (DS-SUPPORT) is not fully annotated yet, so there are no accuracy figures to publish.",
+    },
+  },
+}[lang];
+
+const i = c.ill;
+const dist = [["supported", 46], ["unsupported", 12], ["contradictory", 4], ["invalid_metadata", 10], ["irrelevant_citation", 3], ["suspected_fabricated", 2], ["unverified", 8], ["insufficient_evidence", 15]] as const;
+const years = [18, 26, 22, 40, 48, 62, 55, 78, 70, 92, 64];
+---
+
+<Base lang={lang} title={c.title} description={c.desc} flush>
+  <section class="page-head">
+    <div class="wrap">
+      <h1 class="h-xl">{c.title}</h1>
+      <p class="lead">{c.leadA} <span class="tag-new" style="margin: 0">{c.newTag}</span> {c.leadB} <span class="tag-soon" style="margin: 0">{c.soonTag}</span> {c.leadC}</p>
+      <nav aria-label={c.toc}>
+        <ul class="toc">
+          {c.secs.map((s) => <li><a href={`#${s.id}`}><Icon name={s.icon} size={16} />{s.group}</a></li>)}
+          <li><a href="#privasi"><Icon name="lock" size={16} />{c.privGroup}</a></li>
+        </ul>
+      </nav>
+    </div>
+  </section>
+
+  <div class="wrap">
+    {c.secs.map((s) => (
+      <section class="fsec" id={s.id} aria-labelledby={`${s.id}-h`}>
+        <div>
+          <p class="glabel"><Icon name={s.icon} size={18} stroke={2} />{s.group}</p>
+          <h2 id={`${s.id}-h`}>{s.title}</h2>
+          <p class="intro">{s.intro}</p>
+          <ul class="flist">
+            {s.items.map((f) => (
+              <li><h3>{f.name}{f.flag === "new" && <span class="tag-new">{c.newTag}</span>}{f.flag === "soon" && <span class="tag-soon">{c.soonTag}</span>}</h3><p>{f.desc}</p></li>
+            ))}
+          </ul>
+        </div>
+
+        {s.id === "temukan" && (
+          <figure class="ill" aria-label={i.searchLabel}>
+            <div class="q"><Icon name="search" size={16} />"adaptive sampling" AND (coastal OR sediment) -review</div>
+            <div class="warn"><Icon name="warn" size={16} /><span>{i.warn}</span></div>
+            <div class="srcs">{i.srcs.map(([n, st, cls]) => <div class:list={["sc", cls]}><b>{n}</b><span>{st}</span></div>)}</div>
+            <div class="ill-sep">
+              <span class="ill-h">{i.authorH}</span>
+              <table class="it">
+                <thead><tr><th scope="col">{i.ind[0]}</th><th scope="col">OpenAlex</th><th scope="col">Semantic Scholar</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">{i.ind[1]}</th><td>[n]</td><td>[n]</td></tr>
+                  <tr><th scope="row">{i.ind[2]}</th><td>[n]</td><td>[n]</td></tr>
+                  <tr><th scope="row">{i.ind[3]}</th><td>[n]</td><td>—</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <figcaption class="cap" style="margin: 0">{i.cap1}</figcaption>
+          </figure>
+        )}
+
+        {s.id === "workspace" && (
+          <figure class="ill" aria-label={i.libLabel}>
+            <div class="lib">
+              <div style="display: flex; flex-direction: column; gap: 2px">
+                <span class="ill-l" style="padding: 0 10px 6px">{i.coll}</span>
+                <div class="colr on"><span>{i.all}</span><span>[n]</span></div>
+                <div class="colr"><span>{i.ch2}</span><span>[n]</span></div>
+                <div class="colr"><span>{i.meth}</span><span>[n]</span></div>
+                <span class="ill-l" style="padding: 12px 10px 6px">{i.smart}</span>
+                <div class="colr"><span>{i.nodoi}</span></div>
+                <div class="colr"><span>{i.prob}</span></div>
+                <div class="colr"><span>{i.unc}</span></div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 12px; min-width: 0">
+                <b style="font: 700 15px/1.4 var(--font-display); color: var(--w-ink)">Adaptive sampling for coastal sediment transport models</b>
+                <span style="color: var(--w-text-2)">Santos, A.; Wibowo, B. · Journal of Coastal Processes, 2019</span>
+                <span class="mono" style="font-size: 12px">10.5555/coast.2019.014</span>
+                <div style="display: flex; flex-direction: column; gap: 4px"><span class="ill-l">{i.perSrc}</span><span>OpenAlex [n], {i.taken} [tanggal]</span><span>Semantic Scholar [n], {i.taken} [tanggal]</span></div>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap"><span class="fmt">BibTeX</span><span class="fmt">RIS</span><span class="fmt">CSL-JSON</span><span class="fmt">APA</span></div>
+              </div>
+            </div>
+            <figcaption class="cap" style="margin: 0">{i.cap2}</figcaption>
+          </figure>
+        )}
+
+        {s.id === "integritas" && (
+          <figure class="ill" aria-label={i.evLabel}>
+            <div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center"><span class="ill-h">{i.evH}</span><StatusChip lang={lang} id="supported" small /></div>
+            <div><span class="ill-l">{i.claimL}</span><p class="ev">{i.claim}</p></div>
+            <div><span class="ill-l">{i.evL}</span><p class="ev">{i.ev1}<mark>{i.evMark}</mark>{i.ev2}</p></div>
+            <div class="meter">
+              <span>{i.sup}</span><span class="tr st-supported"><span style="width: 91%"></span></span><span class="mono">{i.supV}</span>
+              <span>{i.con}</span><span class="tr st-contradictory"><span style="width: 3%"></span></span><span class="mono">{i.conV}</span>
+            </div>
+            <p class="ill-box">{i.rule}</p>
+            <figcaption class="cap" style="margin: 0">{i.cap3}</figcaption>
+          </figure>
+        )}
+
+        {s.id === "analitik" && (
+          <figure class="ill" aria-label={i.anLabel}>
+            <div>
+              <span class="ill-h">{i.anH1}</span>
+              <div class="dist" aria-hidden="true">{dist.map(([st, w]) => <span class={`st-${st}`} style={`flex-grow: ${w}`}></span>)}</div>
+              <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px"><StatusChip lang={lang} id="supported" small /><StatusChip lang={lang} id="invalid_metadata" small /><StatusChip lang={lang} id="insufficient_evidence" small /></div>
+            </div>
+            <div class="ill-sep">
+              <div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap"><span class="ill-h">{i.anH2}</span><span>{i.anSrc}</span></div>
+              <div class="vb" aria-hidden="true">{years.map((h) => <span style={`height: ${h}%`}></span>)}</div>
+            </div>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center"><span>{i.rep}</span><span class="fmt">HTML</span><span class="fmt">CSV</span><span class="fmt">DOCX</span><span style="color: var(--w-text-2)">{i.pdf}</span></div>
+            <figcaption class="cap" style="margin: 0">{i.cap4}</figcaption>
+          </figure>
+        )}
+
+        {s.id === "lab" && (
+          <figure class="ill" aria-label={i.labLabel}>
+            <table class="methods">
+              <thead><tr><th scope="col">{i.mcols[0]}</th><th scope="col">{i.mcols[1]}</th></tr></thead>
+              <tbody>{i.methods.map(([m, d]) => <tr><th scope="row" class="mono">{m}</th><td>{d}</td></tr>)}</tbody>
+            </table>
+            <p class="ill-box">{i.labNote}</p>
+            <figcaption class="cap" style="margin: 0">{i.cap5}</figcaption>
+          </figure>
+        )}
+      </section>
+    ))}
+
+    <section class="fsec" id="privasi" aria-labelledby="privasi-h">
+      <div>
+        <p class="glabel"><Icon name="lock" size={18} stroke={2} />{c.privGroup}</p>
+        <h2 id="privasi-h">{c.privTitle}</h2>
+        <ul class="flist">{c.priv.map((f) => <li><h3>{f.name}</h3><p>{f.desc}</p></li>)}</ul>
+      </div>
+      <div>
+        <h2 class="h-md">{c.laterTitle}</h2>
+        <ul class="later">{c.later.map((l) => <li>{l}</li>)}</ul>
+      </div>
+    </section>
+  </div>
+</Base>
