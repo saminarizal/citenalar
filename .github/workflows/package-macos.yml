@@ -24,7 +24,7 @@ jobs:
       WITH_ML: ${{ inputs.with_ml }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - uses: astral-sh/setup-uv@v6
