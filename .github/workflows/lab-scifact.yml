@@ -16,7 +16,7 @@ permissions:
 jobs:
   scifact:
     runs-on: xcode-27
-    timeout-minutes: 150
+    timeout-minutes: 240
     defaults:
       run:
         working-directory: ai-engine

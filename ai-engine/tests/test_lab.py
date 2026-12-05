@@ -165,7 +165,7 @@ def test_scifact_adapter(tmp_path: Path) -> None:
                 "id": 1,
                 "claim": "C one",
                 "evidence": {"11": [{"sentences": [0], "label": "SUPPORT"}]},
-                "cited_doc_ids": [11, 22],
+                "cited_doc_ids": [11, 22, 11],  # duplikat di data asli → satu item saja
             }
         ),
         encoding="utf-8",

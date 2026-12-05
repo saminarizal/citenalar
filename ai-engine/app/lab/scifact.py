@@ -29,6 +29,7 @@ def _read(path: Path) -> list[dict[str, Any]]:
 def convert(data_dir: Path, version: str = "scifact-release-latest") -> list[LabItem]:
     corpus = {int(d["doc_id"]): d for d in _read(data_dir / "corpus.jsonl")}
     out: list[LabItem] = []
+    seen: set[str] = set()
     files: list[tuple[str, Literal["val", "test"]]] = [
         ("claims_train.jsonl", "val"),
         ("claims_dev.jsonl", "test"),
@@ -41,8 +42,10 @@ def convert(data_dir: Path, version: str = "scifact-release-latest") -> list[Lab
             evidence = c.get("evidence") or {}
             for doc_id in c.get("cited_doc_ids") or []:
                 doc = corpus.get(int(doc_id))
-                if doc is None:
-                    continue
+                cid = f"scifact-{c['id']}-{doc_id}"
+                if doc is None or cid in seen:
+                    continue  # dokumen tak ada di korpus, atau doc_id tercantum ganda untuk klaim yang sama
+                seen.add(cid)
                 anns = evidence.get(str(doc_id)) or []
                 labels = {LABELS.get(str(a.get("label")), "") for a in anns}
                 labels.discard("")
@@ -52,7 +55,7 @@ def convert(data_dir: Path, version: str = "scifact-release-latest") -> list[Lab
                 abstract = " ".join(str(s) for s in doc.get("abstract") or [])
                 out.append(
                     LabItem(
-                        citation_id=f"scifact-{c['id']}-{doc_id}",
+                        citation_id=cid,
                         document_id=f"scifact-claim-{c['id']}",
                         claim_text=str(c["claim"]),
                         reference_title=str(doc.get("title") or ""),
