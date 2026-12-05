@@ -54,7 +54,7 @@ jobs:
       - name: Build app (Release, maccatalyst-arm64)
         run: >
           dotnet build desktop/CiteNalar.Desktop/CiteNalar.Desktop.csproj
-          -f net10.0-maccatalyst -c Release -p:RuntimeIdentifier=maccatalyst-arm64
+          -f net10.0-maccatalyst -c Release
       - name: Embed engine, ad-hoc sign, verify
         run: |
           set -euo pipefail
