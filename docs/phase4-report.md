@@ -59,7 +59,7 @@ Uji berpasangan vs M2 (n=339, Holm untuk 3 perbandingan): M3 Δ=0,000 (identik);
 **Masalah yang ditemukan dari run ini:**
 - Satu pasangan (klaim, dokumen) muncul dua kali di `claims_dev` sehingga metrik memakai n=340 sementara uji berpasangan memakai 339 ID unik. Importer kini membuang duplikat (commit setelah run ini); run berikutnya akan konsisten.
 - Abstrak korpus yang sama dapat dikutip klaim di val dan test (klaim tetap terpisah sesuai split resmi). Karena tuning hanya memilih 1–2 ambang, dampaknya kecil, tetapi dicatat sebagai keterbatasan.
-- Durasi ≈108 menit dari batas 150 menit (M6 val ≈31 menit, M7 val ≈46 menit di CPU). Run penuh berikutnya sebaiknya menaikkan batas waktu atau memakai `limit`.
+- Durasi ≈108 menit dari batas 150 menit (M6 val ≈31 menit, M7 val ≈46 menit di CPU). Batas waktu workflow kini dinaikkan ke 240 menit.
 
 ## 4. Files Created / Modified (ringkas)
 Engine: `document_processing`, `citation_extraction`, `metadata_verification`, `decision_engine`, `explainability`, `model_management`, `semantic_verification`, `evidence_retrieval`, `hybrid_retrieval`, `nli`, `pipeline`, `lab` (+ `scifact.py`, `__main__.py`), `api/v1/verification.py`, `cli.py`; test `test_document_processing`, `test_citation_extraction`, `test_verification`, `test_verification_api`, `test_pipeline`, `test_lab`, `ml/test_models`, live baru. CI: job `ml-tests`, workflow `lab-scifact`. Docs: 08, 13, 22, 23, 24 (baru), README, CHANGELOG. Dependensi: rapidfuzz (MIT); pypdfium2 & python-docx jadi inti; dev: reportlab, numpy.
