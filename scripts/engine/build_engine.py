@@ -36,6 +36,8 @@ ROOT = Path(__file__).resolve().parents[2]
 ENGINE_SRC = ROOT / "ai-engine"
 # Modul yang tidak dibutuhkan produk (alat riset/spike) — tidak ikut dibundel.
 APP_EXCLUDE = {"lab", "spike.py"}
+# Ada di extra `ml` hanya untuk spike Phase 1; produk memakai ExactVectorIndex (ADR-0011), bukan FAISS.
+ML_EXCLUDE = {"faiss-cpu"}
 STDLIB_STRIP = {"test", "idlelib", "turtledemo", "tkinter", "ensurepip", "lib2to3"}
 WINDOWS = sys.platform == "win32"
 
@@ -203,7 +205,11 @@ def main() -> int:
         all_req = work / "ml-all.txt"
         export_requirements("ml", all_req)
         core = requirement_entries(core_req.read_text(encoding="utf-8"))
-        ml_only = {k: v for k, v in requirement_entries(all_req.read_text(encoding="utf-8")).items() if k not in core}
+        ml_only = {
+            k: v
+            for k, v in requirement_entries(all_req.read_text(encoding="utf-8")).items()
+            if k not in core and k not in ML_EXCLUDE
+        }
         ml_req = work / "ml.txt"
         ml_req.write_text("\n".join(ml_only.values()) + "\n", encoding="utf-8")
         site = out / "engine-ml" / "site-packages"
@@ -233,6 +239,7 @@ def main() -> int:
         "core": {"bytes": core_size[0], "files": core_size[1], "packages": installed_packages(py)},
         "ml": {"bytes": ml_size[0], "files": ml_size[1], "packages": ml_packages} if a.ml else None,
         "excluded_from_app": sorted(APP_EXCLUDE),
+        "excluded_from_ml": sorted(ML_EXCLUDE),
     }
     (engine / "engine-manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
     write_file_hashes(engine, engine / "files.sha256")
