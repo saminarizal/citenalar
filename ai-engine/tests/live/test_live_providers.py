@@ -178,3 +178,53 @@ async def test_unified_search_live_merges_crossref_and_pubmed(tmp_path) -> None:
     finally:
         await orch.aclose()
         await reg.aclose()
+
+
+async def test_openalex_phase3_translation_live() -> None:
+    """Asumsi Phase 3 yang hanya bisa dibuktikan dengan API asli: boolean di `search`,
+    filter `pmid:`, `title.search`, dan `primary_location.source.issn`."""
+    p = await _make(OpenAlexProvider, "OPENALEX_API_KEY", required=True)
+    try:
+        res = await p.search(
+            SearchQuery(keywords='"deep learning" NOT survey', year_from=2015, year_to=2015, max_results=5)
+        )
+        assert res.translated_query["search"] == '"deep learning" NOT survey'
+        assert res.items and res.total
+        assert all(p.year == 2015 for p in res.items)
+
+        by_pmid = await p.search(SearchQuery(pmid="26017442"))
+        assert [x.identifiers.doi for x in by_pmid.items] == [DOI]
+
+        by_title_issn = await p.search(
+            SearchQuery(title="Deep learning", issn="0028-0836", year_from=2015, year_to=2015, max_results=25)
+        )
+        assert any(x.identifiers.doi == DOI for x in by_title_issn.items)
+        assert all("0028-0836" in x.issn for x in by_title_issn.items if x.issn)
+    finally:
+        await p.aclose()
+
+
+async def test_scopus_phase3_translation_live() -> None:
+    p = await _make(ScopusProvider, "ELSEVIER_API_KEY", required=True, inst_env="ELSEVIER_INSTTOKEN")
+    try:
+        try:
+            res = await p.search(
+                SearchQuery(
+                    keywords='"deep learning" AND nature NOT survey',
+                    year_from=2015,
+                    year_to=2015,
+                    max_results=5,
+                )
+            )
+        except ProviderError as err:
+            assert err.status in {
+                ProviderStatus.SUBSCRIPTION_REQUIRED,
+                ProviderStatus.AUTHENTICATION_REQUIRED,
+            }
+            pytest.skip(f"Scopus: {err.status.value} dari runner CI — {err.message[:120]}")
+        assert res.translated_query["query"].endswith("AND NOT TITLE-ABS-KEY(survey)")
+        assert res.items
+        by_pmid = await p.search(SearchQuery(pmid="26017442"))
+        assert any(x.identifiers.doi == DOI for x in by_pmid.items)
+    finally:
+        await p.aclose()
