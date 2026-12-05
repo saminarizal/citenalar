@@ -5,6 +5,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 ## [Unreleased]
 
 ### Added
+- Menu tambahan Desktop (docs/28 §7): Evidence explorer, Analitik sitasi, Laporan riset (HTML/CSV/DOCX), Pustaka referensi per proyek (dedup DOI, koleksi/tag/catatan, impor BibTeX/RIS/CSV, ekspor BibTeX/RIS/CSL-JSON), Analitik bibliometrik dari pustaka, Profil penulis (OpenAlex + Semantic Scholar, digabung hanya lewat ORCID); verifikasi berjalan di latar belakang; endpoint engine `GET /v1/authors/search` dan `GET /v1/authors/{provider}/{id}/works`; migrasi app.db v4 (`library_items`).
 - Redesign UI/UX desktop (docs/27, docs/28): design tokens terang/gelap dengan cek kontras WCAG otomatis, font dibundel (OFL), shell baru (sidebar ringkas yang diingat, header dengan breadcrumb/pemilih workspace/status internet dan engine/notifikasi lokal/tema, status bar, command palette Ctrl/⌘ K), Dashboard berbasis data nyata (distribusi integritas sitasi per hasil terakhir tiap dokumen, ringkasan, proyek terbaru, timeline aktivitas, status sumber akademik), pencarian dan verifikasi tiga panel yang lebarnya bisa diatur, halaman Pengaturan dan Log aktivitas; endpoint engine `GET /v1/system/process`.
 
 - Phase 8: website Astro dwibahasa (beranda, fitur, cara kerja, unduh, instalasi, kebutuhan sistem, dokumentasi, sumber akademik, riset, FAQ, privasi, lisensi, tentang, kontak, changelog); download center membaca GitHub Releases saat build; cek tautan + Lighthouse di CI. Belum dipublikasikan.

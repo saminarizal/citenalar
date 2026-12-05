@@ -119,3 +119,23 @@ Pratinjau statis hanya memeriksa CSS layout dengan markup tiruan, **bukan** tang
 - Status internet dari MAUI `Connectivity` menunjukkan akses jaringan menurut OS, bukan keberhasilan menghubungi API akademik.
 - CPU engine adalah persen satu inti sejak pemeriksaan sebelumnya. Nilainya kosong sampai pemeriksaan kedua (±15 detik).
 - Notifikasi hanya bertahan selama sesi aplikasi.
+
+## 7. Menu tambahan (gelombang 1–2)
+
+Permintaan lanjutan: sembilan menu yang sebelumnya ada di daftar "Direncanakan". Dikerjakan bertahap; daftar "Direncanakan" kini tinggal Dataset, Eksperimen, dan Evaluasi model & ablasi (gelombang 3, mode peneliti).
+
+| Menu | Rute | Sumber data | Catatan |
+|---|---|---|---|
+| Evidence explorer | `/evidence` | Bukti di `result_json` hasil verifikasi terakhir tiap dokumen | Tidak memanggil jaringan; penyorotan istilah hanya visual |
+| Analitik sitasi | `/analytics/citations` | Status hasil verifikasi terakhir per dokumen | Abstain tetap abu-abu |
+| Laporan riset | `/reports` | Proyek aktif | HTML, CSV, DOCX. PDF lewat Cetak → Simpan sebagai PDF dari HTML |
+| Pustaka referensi | `/library` | `library_items` (docs/07, migrasi v4) | Ditambah dari Pencarian, Profil penulis, atau impor berkas |
+| Analitik bibliometrik | `/analytics/bibliometrics` | Pustaka proyek aktif | Sitasi dan h/g/i10 dari satu sumber pilihan; publikasi tanpa data di sumber itu dilaporkan, tidak diperkirakan |
+| Profil penulis | `/authors` | OpenAlex, Semantic Scholar (lewat engine) | Kandidat digabung hanya bila ORCID sama; nama sama tidak digabung. Indikator per sumber, tidak dijumlahkan |
+
+Keterbatasan:
+- Scopus Author API butuh akses institusi dan belum dipakai; Google Scholar hanya tautan pencarian profil di browser.
+- Pemakaian publikasi di dokumen dicocokkan dari hasil verifikasi terakhir lewat DOI, lalu judul ternormalisasi. Referensi tanpa DOI dengan judul berbeda ejaan tidak terhubung.
+- Karya penulis dibatasi 200 per sumber (diurutkan sitasi). Bila terpotong, halaman menyebutkannya.
+- Belum ada uji komponen UI otomatis untuk halaman baru; logika inti (dedup, ekspor, bibliometrik, pengelompokan ORCID) diuji di `LibraryTests` dan `AnalyticsTests`.
+
