@@ -85,6 +85,7 @@ ignore = ["S101", "RUF001", "RUF002", "RUF003"]
 "tests/**" = ["S", "ASYNC", "E501", "PLC0415"]
 # Template kalimat dwibahasa: dipertahankan utuh per baris agar mudah ditinjau.
 "app/explainability/**" = ["E501"]
+"app/reporting/**" = ["E501"]
 # Bootstrap/resampling statistik memakai PRNG ber-seed (bukan kriptografi).
 "app/lab/**" = ["S311"]
 

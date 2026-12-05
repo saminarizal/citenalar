@@ -8,8 +8,8 @@ import binascii
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Query, Request
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, model_validator
 
 from app.citation_extraction import ExtractionResult, extract
@@ -21,6 +21,8 @@ from app.explainability import Explanation, explain
 from app.metadata_verification import MetadataVerification, MetadataVerifier, ReferenceInput
 from app.model_management import REGISTRY, ModelManager, ModelUnavailable, ml_available
 from app.pipeline import CitationInput, CitationResult, PipelineConfig, verify_citation
+from app.pipeline.jobs import ItemResult, VerificationManager, VerifyJobStatus, VerifyRequest
+from app.reporting import to_csv, to_html, to_json
 
 router = APIRouter(prefix="/v1", tags=["verification"])
 
@@ -210,3 +212,92 @@ async def verify_citation_endpoint(body: VerifyCitationIn, request: Request) -> 
         )
     except ModelUnavailable as exc:
         return error_response(409, ErrorCode.MODEL_NOT_INSTALLED, str(exc))
+
+
+@router.delete("/models/{model_id}", response_model=None)
+async def delete_model(model_id: str, request: Request) -> JSONResponse | dict[str, Any]:
+    if model_id not in REGISTRY:
+        return error_response(404, ErrorCode.NOT_FOUND, f"Model '{model_id}' tidak ada di registry")
+    try:
+        removed = await asyncio.to_thread(_models(request).delete, model_id)
+    except RuntimeError as exc:
+        return error_response(409, ErrorCode.VALIDATION_ERROR, str(exc))
+    return {"model_id": model_id, "removed": removed}
+
+
+# ------------------------------------------------------- document verification jobs
+def _vm(request: Request) -> VerificationManager:
+    v: VerificationManager = request.app.state.verify
+    return v
+
+
+def _vjob_404(job_id: str) -> JSONResponse:
+    return error_response(
+        404, ErrorCode.NOT_FOUND, f"Job verifikasi '{job_id}' tidak ditemukan (mungkin kedaluwarsa)"
+    )
+
+
+@router.post("/verify", status_code=202, response_model=None)
+async def start_verify(body: VerifyRequest, request: Request) -> JSONResponse | VerifyJobStatus:
+    try:
+        job = _vm(request).start(body)
+    except ModelUnavailable as exc:
+        return error_response(409, ErrorCode.MODEL_NOT_INSTALLED, str(exc))
+    except ValueError as exc:
+        return error_response(400, ErrorCode.VALIDATION_ERROR, str(exc))
+    return job.status()
+
+
+@router.get("/verify/{job_id}", response_model=None)
+async def verify_status(job_id: str, request: Request) -> JSONResponse | VerifyJobStatus:
+    job = _vm(request).get(job_id)
+    return _vjob_404(job_id) if job is None else job.status()
+
+
+class VerifyResultsPage(BaseModel):
+    status: VerifyJobStatus
+    offset: int
+    limit: int
+    items: list[ItemResult]
+
+
+@router.get("/verify/{job_id}/results", response_model=None)
+async def verify_results(
+    job_id: str, request: Request, offset: int = Query(0, ge=0), limit: int = Query(200, ge=1, le=2000)
+) -> JSONResponse | VerifyResultsPage:
+    job = _vm(request).get(job_id)
+    if job is None:
+        return _vjob_404(job_id)
+    items = job.ordered_results()
+    return VerifyResultsPage(
+        status=job.status(), offset=offset, limit=limit, items=items[offset : offset + limit]
+    )
+
+
+@router.get("/verify/{job_id}/report", response_model=None)
+async def verify_report(
+    job_id: str,
+    request: Request,
+    format: Literal["json", "csv", "html"] = Query("html"),
+    lang: Literal["id", "en"] = Query("id"),
+) -> Response:
+    job = _vm(request).get(job_id)
+    if job is None:
+        return _vjob_404(job_id)
+    if format == "csv":
+        body, media, ext = to_csv(job).encode("utf-8-sig"), "text/csv; charset=utf-8", "csv"
+    elif format == "json":
+        import json
+
+        body, media, ext = (
+            json.dumps(to_json(job), ensure_ascii=False, indent=2).encode(),
+            "application/json",
+            "json",
+        )
+    else:
+        body, media, ext = to_html(job, lang).encode(), "text/html; charset=utf-8", "html"
+    return Response(
+        content=body,
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="citenalar-{job.id[:8]}.{ext}"'},
+    )

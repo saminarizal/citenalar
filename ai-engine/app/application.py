@@ -14,7 +14,9 @@ from app.academic_retrieval.registry import ProviderRegistry
 from app.api.v1 import providers, search, system, verification
 from app.config.settings import EngineSettings
 from app.core.security import LocalAuthMiddleware
+from app.metadata_verification import MetadataVerifier
 from app.model_management import ModelManager
+from app.pipeline.jobs import VerificationManager
 
 
 def create_app(
@@ -32,6 +34,7 @@ def create_app(
             on_ready()
         yield
         await app.state.search.aclose()
+        await app.state.verify.aclose()
         await app.state.providers.aclose()
         if app.state.cache is not None:
             app.state.cache.close()
@@ -51,6 +54,7 @@ def create_app(
     app.state.cache = SearchCache(settings.data_dir / "engine.db", settings.cache_ttl_hours)
     app.state.search = SearchOrchestrator(app.state.providers, app.state.cache)
     app.state.models = ModelManager(settings.data_dir)
+    app.state.verify = VerificationManager(lambda: MetadataVerifier(app.state.providers), app.state.models)
     app.state.background = set()
     app.add_middleware(LocalAuthMiddleware, token=token, allowed_hosts=allowed_hosts)
     app.include_router(system.router)

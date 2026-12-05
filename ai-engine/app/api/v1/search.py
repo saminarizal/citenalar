@@ -128,7 +128,12 @@ async def job_results(
 @router.delete("/jobs/{job_id}", response_model=None)
 async def cancel_job(job_id: str, request: Request) -> JSONResponse | JobStatus:
     job = await _orch(request).cancel(job_id)
-    return _job_404(job_id) if job is None else job.status()
+    if job is not None:
+        return job.status()
+    vjob = await request.app.state.verify.cancel(job_id)
+    if vjob is not None:
+        return JSONResponse(vjob.status().model_dump())
+    return _job_404(job_id)
 
 
 class BiblioIn(BaseModel):

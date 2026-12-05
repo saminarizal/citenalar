@@ -96,7 +96,12 @@ Item hasil:
 |---|---|---|
 | POST | `/v1/verify` | Job verifikasi dokumen/daftar referensi |
 | POST | `/v1/verify/citation` | Verifikasi tunggal sinkron (klaim + referensi) untuk UI interaktif. **Phase 4b:** body `{claim, context?, reference, evidence_texts?[{text, label?, source_type}], config{method M1/M2/M3/M6/M7, providers?, top_k, retrieval, thresholds, similarity_threshold?, lang}}` → `metadata`, `evidence[]` (skor bm25/dense/rrf + asal), `support`, `nli` (per potongan + agregat), `decision`, `explanation`, `models` (`repo@commit`), `timings_ms`. Model belum terpasang → 409 `MODEL_NOT_INSTALLED`. |
-| GET | `/v1/verify/{job_id}/results` | Hasil per sitasi |
+| GET | `/v1/verify/{job_id}` | Status job: `phase` (metadata → support → finished), `done/total`, referensi unik terverifikasi, hitungan per status, error per item, model `repo@commit` |
+| GET | `/v1/verify/{job_id}/results` | Hasil per sitasi (paging `offset/limit`; urutan sesuai permintaan) |
+| GET | `/v1/verify/{job_id}/report` | `format=html|csv|json`, `lang=id|en`; HTML mandiri siap cetak ke PDF; CSV aman dari formula injection |
+| DELETE | `/v1/models/{id}` | Hapus model terpasang |
+
+**Implementasi Phase 5a:** `POST /v1/verify` menerima `{claims:[{citation_id, claim, context?, marker?, reference_id, reference{raw?,doi?,title?,authors[],year?,venue?}, evidence_texts?}], config (PipelineConfig), reference_concurrency, document_name}` — daftar klaim final dari Desktop setelah pengguna meninjau pemetaan. Metadata diverifikasi sekali per `reference_id`. Model yang dibutuhkan metode diperiksa sebelum job dimulai (409 `MODEL_NOT_INSTALLED`). Cancel lewat `DELETE /v1/jobs/{job_id}` (hasil yang sudah selesai dipertahankan). Isi dokumen tidak dikirim ke provider; hanya DOI/judul/penulis referensi.
 
 Request `POST /v1/verify`:
 ```json

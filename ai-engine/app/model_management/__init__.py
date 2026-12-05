@@ -197,6 +197,21 @@ class ModelManager:
                 bad.append(f.path)
         return bad
 
+    def delete(self, model_id: str) -> bool:
+        if model_id not in REGISTRY:
+            raise KeyError(model_id)
+        if model_id in self._downloading:
+            raise RuntimeError("Model sedang diunduh.")
+        for key in [k for k in self._loaded if k.endswith(f":{model_id}")]:
+            del self._loaded[key]
+        target = self.dir(model_id)
+        if not target.exists():
+            return False
+        import shutil
+
+        shutil.rmtree(target)
+        return True
+
     def require(self, model_id: str) -> tuple[Path, Manifest]:
         m = self.manifest(model_id)
         if m is None:
