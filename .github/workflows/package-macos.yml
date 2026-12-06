@@ -115,7 +115,7 @@ jobs:
           (cd out && shasum -a 256 *.dmg > SHA256SUMS.txt && cat SHA256SUMS.txt)
           cp dist/engine/engine-manifest.json launch-check.txt out/
           ls -la out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.release && 'citenalar-macos-arm64-release' || 'citenalar-macos-arm64-dev-adhoc' }}
           path: out
