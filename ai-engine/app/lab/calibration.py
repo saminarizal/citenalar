@@ -134,18 +134,35 @@ class Calibrator(BaseModel):
     def apply(self, s: float) -> float:
         if self.kind == "platt":
             assert self.a is not None and self.b is not None
-            return _sigmoid(self.a * _logit(s) + self.b)
+            return _sigmoid(self.a * _logit(min(max(s, PLATT_EPS), 1 - PLATT_EPS)) + self.b)
         if not self.xs:
             return s
         i = bisect_right(self.xs, s) - 1
         return self.ys[max(i, 0)]
 
 
-def fit_platt(scores: Sequence[float], labels: Sequence[bool], target: str, l2: float = 1e-3) -> Calibrator:
-    """Regresi logistik 1-D pada logit(skor), Newton–Raphson dengan regularisasi L2 kecil."""
-    xs = [_logit(s) for s in scores]
+PLATT_EPS = 1e-4  # skor NLI sering jenuh (0,9999999); logit dibatasi ±9,2 agar fit tidak meledak
+
+
+def _platt_loss(xs: Sequence[float], ys: Sequence[float], a: float, b: float, l2: float) -> float:
+    loss = 0.0
+    for x, y in zip(xs, ys, strict=True):
+        z = a * x + b
+        # log(1 + e^z) - y*z, stabil secara numerik
+        loss += (z if z > 0 else 0.0) + math.log1p(math.exp(-abs(z))) - y * z
+    return loss + 0.5 * l2 * (a * a + b * b)
+
+
+def fit_platt(scores: Sequence[float], labels: Sequence[bool], target: str, l2: float = 1e-2) -> Calibrator:
+    """Regresi logistik 1-D pada logit(skor): Newton–Raphson teredam (backtracking) dengan regularisasi L2.
+
+    Skor dipotong ke [PLATT_EPS, 1 − PLATT_EPS] sebelum logit. Tanpa itu, data yang hampir terpisah sempurna
+    pada skor jenuh membuat Newton divergen dan kalibrator hanya mengeluarkan 0 atau 1.
+    """
+    xs = [_logit(min(max(s, PLATT_EPS), 1 - PLATT_EPS)) for s in scores]
     ys = [1.0 if y else 0.0 for y in labels]
     a, b = 1.0, 0.0
+    loss = _platt_loss(xs, ys, a, b, l2)
     for _ in range(100):
         ga = gb = haa = hab = hbb = 0.0
         for x, y in zip(xs, ys, strict=True):
@@ -158,6 +175,7 @@ def fit_platt(scores: Sequence[float], labels: Sequence[bool], target: str, l2: 
             hab += w * x
             hbb += w
         ga += l2 * a
+        gb += l2 * b
         haa += l2
         hbb += l2
         det = haa * hbb - hab * hab
@@ -165,8 +183,18 @@ def fit_platt(scores: Sequence[float], labels: Sequence[bool], target: str, l2: 
             break
         da = (hbb * ga - hab * gb) / det
         db = (haa * gb - hab * ga) / det
-        a, b = a - da, b - db
-        if abs(da) < 1e-9 and abs(db) < 1e-9:
+        step = 1.0
+        while step > 1e-6:
+            na, nb = a - step * da, b - step * db
+            nl = _platt_loss(xs, ys, na, nb, l2)
+            if nl <= loss:
+                break
+            step /= 2
+        else:
+            break
+        converged = abs(loss - nl) < 1e-10
+        a, b, loss = na, nb, nl
+        if converged:
             break
     return Calibrator(kind="platt", target=target, n=len(xs), a=round(a, 6), b=round(b, 6))
 
