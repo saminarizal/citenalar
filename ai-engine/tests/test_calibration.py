@@ -113,3 +113,23 @@ def test_metrics_and_fit_from_lab_predictions(tmp_path: Path):
 def test_calibrators_refuse_non_val_split():
     with pytest.raises(ValueError, match="val"):
         fit_calibrators([_pred(0.9, "supported", "supported", split="test")])
+
+
+def test_platt_does_not_diverge_on_saturated_scores():
+    # Skor NLI khas: banyak 0,9999999 dan 0,0000001. Versi lama divergen (a ≈ 7,9 juta) dan hanya
+    # mengeluarkan 0 atau 1 sehingga ECE = Brier = proporsi salah.
+    rng = random.Random(1)
+    xs: list[float] = []
+    ys: list[bool] = []
+    for _ in range(900):
+        y = rng.random() < 0.4
+        s = (1 - 1e-7) if (y and rng.random() < 0.7) else (1e-7 if rng.random() < 0.6 else rng.random())
+        xs.append(s)
+        ys.append(y)
+    p = fit_platt(xs, ys, "t")
+    assert p.a is not None and abs(p.a) < 50
+    pred = [p.apply(x) for x in xs]
+    assert 0.0 < min(pred) and max(pred) < 1.0
+    cal = binary_calibration(pred, ys, "t")
+    assert cal.ece < binary_calibration(xs, ys, "t").ece
+    assert cal.ece != cal.brier
