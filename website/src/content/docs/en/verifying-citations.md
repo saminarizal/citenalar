@@ -49,7 +49,8 @@ Finished results can be reopened any time under **Riwayat verifikasi** (verifica
 ## 6. Retractions, recommendations and commented manuscripts
 
 - **Ditarik** (retracted): if a cited publication has been retracted (publisher and Retraction Watch data via Crossref), the result gets a red mark and a link to the notice. The status does not change, but the work should not be cited as support. Expressions of concern and corrections are marked too.
-- **Cari sitasi pengganti** (find a replacement citation): for citations that need review, this button opens Citation recommendations with the same claim.
+- **Cari sitasi pengganti** (find a replacement citation): for citations that need review, this button opens Citation recommendations with the same claim. The search and candidate assessment run in the background: you can open other menus, progress shows in the status bar, and a notification appears when it finishes. Results are kept only while the app is open.
+- **Buat paragraf** (draft a paragraph, experiment): in Citation recommendations, tick up to five assessed candidates and press *Buat paragraf*. A local LLM (Ollama on your computer) writes a paragraph only from their evidence sentences, with citations from metadata. Each sentence is traced to its sources; unsupported ones are left out, and combined conclusions no single source supports are flagged *Sintesis: periksa* (synthesis: check). Requires Ollama and the `qwen2.5:3b` model; treat the result as a draft.
 - **Commented manuscript**: in Research reports, choose the *Naskah + komentar* (manuscript + comments) format to get a copy of your Word manuscript with a comment at each citation that needs review. The original is not changed; .docx files only.
 
 ## Tips

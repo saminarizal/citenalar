@@ -4,9 +4,16 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-06 (pra-rilis)
+
+Catatan rilis: `docs/release-notes/v0.1.6.md`.
+
 ### Added
 - Rekomendasi sitasi: **Buat paragraf** (eksperimen). Centang hingga 5 kandidat yang sudah dinilai dan tidak ditarik; LLM lokal (Ollama) menulis paragraf hanya dari kalimat bukti kandidat itu, dengan sitasi pendek dari metadata (mis. "Dai & Wang, 2023"; sitasi kembar diberi akhiran a/b). Hasil berupa paragraf berlabel draf AI dan jejak sumber per kalimat, dengan tombol Salin paragraf.
 - Parafrase berjejak: status baru **Sintesis: periksa** untuk kalimat yang menyebut beberapa sumber ketika tidak ada satu kalimat sumber pun yang mendukungnya sendirian, padahal gabungannya mendukung (kesimpulan atau gabungan buatan LLM, mis. "Therefore … more effective than …" pada uji T470). Kalimat ini tidak masuk paragraf kecuali penulis mencentang "Sertakan".
+
+### Changed
+- Rekomendasi sitasi berjalan di latar belakang: pencarian, penilaian kandidat, dan pembuatan paragraf tidak lagi berhenti ketika pengguna pindah menu. Saat halaman dibuka lagi, isian, progres, hasil, kandidat terpilih, dan paragraf dipulihkan. Bilah status menampilkan progres (mis. "menilai 5/15 · 1:20") dengan tautan kembali, dan notifikasi muncul saat selesai, dibatalkan, atau gagal. Hasil hanya disimpan selama aplikasi terbuka.
 
 ## [0.1.5] - 2026-12-06 (pra-rilis)
 
