@@ -150,6 +150,10 @@ def cmd_run(a: argparse.Namespace) -> int:
         metrics[origin] = compute_metrics(
             [p.gold for p in sub], [p.pred for p in sub], seed=a.seed
         ).model_dump()
+    if a.method in ("M6", "M7"):
+        from app.lab.calibration import calibration_metrics
+
+        metrics["calibration"] = calibration_metrics(preds)
     if any((i.model_extra or {}).get("meta_label") for i in items):
         from app.lab.ds_meta import meta_metrics
 
@@ -224,6 +228,36 @@ def cmd_tune(a: argparse.Namespace) -> int:
 def cmd_metrics(a: argparse.Namespace) -> int:
     preds = _load_preds(Path(a.predictions))
     _print(compute_metrics([p.gold for p in preds], [p.pred for p in preds]).model_dump())
+    return 0
+
+
+def cmd_calibrate(a: argparse.Namespace) -> int:
+    """Fit kalibrator (Platt + isotonik) dari run split val."""
+    from app.lab.calibration import fit_calibrators
+
+    cals = fit_calibrators(_load_preds(Path(a.run) / "predictions.jsonl"))
+    if not cals:
+        raise SystemExit("Tidak cukup skor NLI berlabel campuran di run ini untuk fit kalibrator.")
+    Path(a.out).write_text(
+        json.dumps([c.model_dump() for c in cals], indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    print(f"{len(cals)} kalibrator ditulis ke {a.out}")
+    return 0
+
+
+def cmd_calibration_eval(a: argparse.Namespace) -> int:
+    """Kalibrasi skor mentah vs hasil kalibrator pada run lain (biasanya test)."""
+    from app.lab.calibration import Calibrator, evaluate_calibrators
+
+    cals = [Calibrator(**c) for c in json.loads(Path(a.calibrators).read_text(encoding="utf-8"))]
+    res = evaluate_calibrators(_load_preds(Path(a.run) / "predictions.jsonl"), cals)
+    _print(res)
+    for t, row in res.items():
+        assert isinstance(row, dict)
+        print(
+            f"{t}: " + " ".join(f"{k} ECE={v['ece']} Brier={v['brier']}" for k, v in row.items()),
+            file=sys.stderr,
+        )
     return 0
 
 
@@ -473,6 +507,14 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("baseline")
     c.add_argument("others", nargs="+")
     c.set_defaults(fn=cmd_compare)
+    ca = sub.add_parser("calibrate", help="fit kalibrator skor NLI dari run split val")
+    ca.add_argument("run")
+    ca.add_argument("--out", required=True)
+    ca.set_defaults(fn=cmd_calibrate)
+    ce = sub.add_parser("calibration-eval", help="ECE/Brier mentah vs terkalibrasi pada run lain")
+    ce.add_argument("run")
+    ce.add_argument("--calibrators", required=True)
+    ce.set_defaults(fn=cmd_calibration_eval)
     i = sub.add_parser("import-scifact")
     i.add_argument("data_dir")
     i.add_argument("--out", required=True)

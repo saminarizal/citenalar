@@ -28,6 +28,22 @@ python -m app.lab compare runs/<M1-test> runs/<M7-test> ...         # McNemar + 
 - Model diambil dari `--models-dir` (struktur `models/<id>/` + `manifest.json`); commit model dicatat di `config.json`.
 - Kredensial provider untuk `snapshot` dibaca dari environment (lihat `app/cli.py`), tidak dari file.
 
+### Kalibrasi skor NLI (M6/M7)
+
+```bash
+python -m app.lab calibrate runs/<run-val-M7> --out calibrators-M7.json          # Platt + isotonik, hanya split val
+python -m app.lab calibration-eval runs/<run-test-M7> --calibrators calibrators-M7.json
+```
+
+- `metrics.json["calibration"]` (otomatis untuk M6/M7): kalibrasi skor mentah sebagai peluang biner, yaitu
+  `entail_supported` (skor entail → gold *supported*) dan `contradict_contradictory`, berisi ECE, MCE, Brier, dan
+  10 bin reliabilitas; serta `selective` (kurva risiko–cakupan menurut confidence keputusan, AURC, risiko pada
+  cakupan 25/50/75/100%).
+- `calibration-eval` membandingkan skor mentah dengan skor hasil kalibrator di split lain. Kalibrator tidak boleh
+  di-fit di split test.
+- Kalibrator belum dipakai oleh aplikasi; skor di aplikasi tetap ditandai "belum dikalibrasi" sampai kalibrator
+  dari DS-SUPPORT (bukan SciFact) tersedia dan disetujui.
+
 ## 3. Isi setiap run (`runs/<waktu>-<metode>/`)
 
 | File | Isi |
