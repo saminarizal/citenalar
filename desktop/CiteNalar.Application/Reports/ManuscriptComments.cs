@@ -93,7 +93,7 @@ public static class ManuscriptComments
         return string.Join('\n', first, second, third);
     }
 
-    private static IReadOnlyList<FindingDto> NoticeFindings(VerificationResultRecord r) =>
+    private static List<FindingDto> NoticeFindings(VerificationResultRecord r) =>
         VerificationService.ParseResult(r)?.Result?.Decision.Findings
             .Where(f => f.Type.StartsWith("notice_", StringComparison.Ordinal)).ToList() ?? [];
 }
