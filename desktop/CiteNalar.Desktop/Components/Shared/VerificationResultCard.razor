@@ -70,13 +70,18 @@
         <div><dt>Diverifikasi</dt><dd class="cn-num">@Result.Metadata.VerifiedAt</dd></div>
     </dl>
 
-    @{ var mt = Result.Metadata.Matched; }
-    @if (mt is not null)
+    @{ var mt = Result.Metadata.Matched; var needs = StatusChip.NeedsReview.Contains(d.FinalStatus) || d.FinalStatus == "insufficient_evidence"; }
+    @if (mt is not null || needs)
     {
         <div class="cn-detail__actions">
-            @if (mt.Identifiers.Doi is { } doi) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.OpenInNew" OnClick="@(() => Open($"https://doi.org/{doi}"))">Buka DOI</MudButton> }
-            @if (mt.OaUrl is { } oa) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.LockOpen" OnClick="@(() => Open(oa))">Open access</MudButton> }
-            @if (mt.SourceUrl is { } su) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Open(su))">Halaman sumber</MudButton> }
+            @if (needs)
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.TipsAndUpdates"
+                           Href="@($"recommend?claim={Uri.EscapeDataString(Result.Claim)}")">Cari sitasi pengganti</MudButton>
+            }
+            @if (mt?.Identifiers.Doi is { } doi) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.OpenInNew" OnClick="@(() => Open($"https://doi.org/{doi}"))">Buka DOI</MudButton> }
+            @if (mt?.OaUrl is { } oa) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.LockOpen" OnClick="@(() => Open(oa))">Open access</MudButton> }
+            @if (mt?.SourceUrl is { } su) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Open(su))">Halaman sumber</MudButton> }
         </div>
     }
 </article>

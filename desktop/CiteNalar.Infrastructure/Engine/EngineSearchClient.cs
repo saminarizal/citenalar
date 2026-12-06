@@ -13,6 +13,7 @@ public sealed class EngineSearchClient(IEngineHost host) : ISearchClient, IDispo
 {
     private static readonly SearchJsonContext Json = SearchJsonContext.Default;
     private HttpClient? _http;
+    private HttpClient? _slow;
     private EngineHandshake? _boundTo;
 
     public Task<TranslatePreviewDto> TranslateAsync(TranslateRequestDto request, CancellationToken ct = default) =>
@@ -48,6 +49,21 @@ public sealed class EngineSearchClient(IEngineHost host) : ISearchClient, IDispo
         using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(path, UriKind.Relative));
         using var response = await Client().SendAsync(request, ct).ConfigureAwait(false);
         await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
+    }
+
+    public async Task<RecommendResultDto> RecommendAsync(RecommendRequestDto request, CancellationToken ct = default)
+    {
+        // Pencarian beberapa sumber + NLI tiap kandidat di CPU bisa lebih dari 60 detik: klien tersendiri, batas 5 menit.
+        Client();
+        _slow ??= EngineProcessManager.CreateHttpClient(_boundTo!, TimeSpan.FromMinutes(5));
+        using var msg = new HttpRequestMessage(HttpMethod.Post, new Uri("v1/recommend", UriKind.Relative))
+        {
+            Content = JsonContent.Create(request, Json.RecommendRequestDto),
+        };
+        using var response = await _slow.SendAsync(msg, ct).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
+        return await response.Content.ReadFromJsonAsync(Json.RecommendResultDto, ct).ConfigureAwait(false)
+            ?? throw new EngineApiException((int)response.StatusCode, "EMPTY_BODY", "Engine returned an empty body.");
     }
 
     private async Task<T> SendAsync<T>(HttpMethod method, string path, HttpContent? content, JsonTypeInfo<T> typeInfo,
@@ -89,11 +105,17 @@ public sealed class EngineSearchClient(IEngineHost host) : ISearchClient, IDispo
         if (_http is null || !ReferenceEquals(_boundTo, connection))
         {
             _http?.Dispose();
+            _slow?.Dispose();
+            _slow = null;
             _http = EngineProcessManager.CreateHttpClient(connection, TimeSpan.FromSeconds(60));
             _boundTo = connection;
         }
         return _http;
     }
 
-    public void Dispose() => _http?.Dispose();
+    public void Dispose()
+    {
+        _http?.Dispose();
+        _slow?.Dispose();
+    }
 }

@@ -156,6 +156,52 @@ public sealed record CacheProviderStatsDto(string Provider, int Entries, string?
 
 public sealed record CacheStatsDto(bool Enabled, int? TtlHours, IReadOnlyList<CacheProviderStatsDto>? Providers);
 
+// ---------------------------------------------------------------- rekomendasi sitasi (POST /v1/recommend)
+public sealed record RecommendRequestDto(
+    string Claim,
+    string? Query,
+    IReadOnlyList<string> Providers,
+    int? YearFrom,
+    int? YearTo,
+    int PerProvider = 15,
+    int MaxCandidates = 15,
+    bool RequireAbstract = true,
+    int TopK = 3);
+
+public sealed record EvidenceSentenceDto(string ChunkId, string Text, double? Entail, double? Contradict);
+
+/// <summary>Status: delapan status verifikasi atau "not_assessed" (model belum terpasang / tanpa abstrak).</summary>
+public sealed record RecommendCandidateDto(
+    UnifiedRecordDto Record,
+    int SearchRank,
+    string Status,
+    bool Assessed,
+    double? Entail,
+    double? Contradict,
+    double? Neutral,
+    double? Relevance,
+    double? LexicalSimilarity,
+    IReadOnlyList<EvidenceSentenceDto> Evidence,
+    IReadOnlyList<string> RulesFired);
+
+public sealed record RecommendIssueDto(string Provider, string Code, string Message);
+
+public sealed record RecommendResultDto(
+    string Claim,
+    string Query,
+    bool QueryGenerated,
+    IReadOnlyList<string> ProvidersSearched,
+    int TotalFound,
+    int Assessed,
+    int WithoutAbstract,
+    string ModelStatus,
+    string? ModelMessage,
+    IReadOnlyDictionary<string, string> Models,
+    IReadOnlyList<RecommendCandidateDto> Candidates,
+    IReadOnlyList<RecommendIssueDto> Errors,
+    IReadOnlyList<string> Notes,
+    IReadOnlyDictionary<string, int> TimingsMs);
+
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -168,6 +214,8 @@ public sealed record CacheStatsDto(bool Enabled, int? TtlHours, IReadOnlyList<Ca
 [JsonSerializable(typeof(BiblioMetricsDto))]
 [JsonSerializable(typeof(CacheStatsDto))]
 [JsonSerializable(typeof(ProviderErrorEnvelope))]
+[JsonSerializable(typeof(RecommendRequestDto))]
+[JsonSerializable(typeof(RecommendResultDto))]
 public sealed partial class SearchJsonContext : JsonSerializerContext
 {
 }

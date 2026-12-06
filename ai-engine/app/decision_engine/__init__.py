@@ -155,6 +155,21 @@ def decide(
     )
 
 
+def decide_support(support: SupportSignals | None, th: DecisionThresholds | None = None) -> Decision:
+    """Hanya tahap dukungan (R4–R8), tanpa metadata. Dipakai rekomendasi sitasi: kandidat berasal dari
+    hasil pencarian sumber akademik, jadi keberadaannya tidak perlu diverifikasi ulang."""
+    th = th or DecisionThresholds()
+    status, confidence, assessed, rules = _support(support, th)
+    return Decision(
+        final_status=status,
+        support_status=status,
+        support_assessed=assessed,
+        confidence=confidence,
+        rules_fired=rules,
+        thresholds=th,
+    )
+
+
 def _support(
     s: SupportSignals | None, th: DecisionThresholds
 ) -> tuple[Status, float | None, bool, list[str]]:

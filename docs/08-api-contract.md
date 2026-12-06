@@ -143,6 +143,20 @@ Hasil per sitasi (selaras `verification_results`):
 }
 ```
 
+### Rekomendasi sitasi
+
+| Method | Path | Fungsi |
+|---|---|---|
+| POST | `/v1/recommend` | Cari publikasi yang abstraknya mendukung sebuah klaim |
+
+Request: `claim` (10–2000 karakter, penanda sitasi `[n]` dan `(Penulis, 2019)` dibuang), `query` opsional (kosong → kata kunci dari klaim, tanpa kata umum EN/ID, maks. 8), `providers` (default `openalex, s2, crossref`), `year_from`/`year_to`, `per_provider` (≤ 50), `max_candidates` (≤ 50), `require_abstract` (default `true`), `top_k` (kalimat bukti per kandidat).
+
+Proses: pencarian paralel → deduplikasi (urutan RRF) → untuk tiap kandidat berabstrak: relevansi embedding, retrieval hibrida atas kalimat abstrak, NLI, lalu aturan dukungan R4–R8 (`decide_support`, tanpa tahap metadata karena kandidat berasal dari hasil sumber).
+
+Response: `query`, `query_generated`, `providers_searched`, `total_found`, `assessed`, `without_abstract`, `model_status` (`ready`/`not_installed`), `candidates[]` (`record` = UnifiedRecord, `search_rank`, `status` = salah satu status verifikasi atau `not_assessed`, `entail`, `contradict`, `relevance`, `lexical_similarity`, `evidence[]` dengan skor NLI per kalimat, `rules_fired`), `errors[]` per sumber, `notes[]`, `thresholds` (provisional).
+
+Urutan: `supported` → `contradictory` (tetap ditampilkan) → `insufficient_evidence` → `unsupported` → `irrelevant_citation` → `not_assessed`. Tanpa model NLI tidak ada kandidat yang diberi `supported`. Tidak ada yang ditulis ke naskah.
+
 ### Bibliometrics
 | Method | Path | Deskripsi |
 |---|---|---|

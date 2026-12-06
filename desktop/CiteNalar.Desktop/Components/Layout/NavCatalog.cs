@@ -33,6 +33,7 @@ public static class NavCatalog
         new("Integritas riset",
         [
             new("verify", "Verifikasi sitasi", Icons.Material.Rounded.FactCheck, "Integritas riset", "cek referensi klaim bukti halusinasi fabrikasi", ExactMatch: true),
+            new("recommend", "Rekomendasi sitasi", Icons.Material.Rounded.TipsAndUpdates, "Integritas riset", "cari sitasi pendukung pengganti referensi klaim saran"),
             new("evidence", "Evidence explorer", Icons.Material.Rounded.ManageSearch, "Integritas riset", "bukti potongan abstrak nli"),
             new("verify/history", "Riwayat verifikasi", Icons.Material.Rounded.Rule, "Integritas riset", "hasil job"),
         ]),

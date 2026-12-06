@@ -14,6 +14,9 @@ public interface ISearchClient
     Task<BiblioMetricsDto> BibliometricsAsync(BiblioRequestDto request, CancellationToken ct = default);
     Task<CacheStatsDto> GetCacheStatsAsync(CancellationToken ct = default);
     Task ClearCacheAsync(string? provider = null, CancellationToken ct = default);
+
+    /// <summary>Rekomendasi sitasi untuk sebuah klaim. Bisa memakan waktu (pencarian + NLI tiap kandidat).</summary>
+    Task<RecommendResultDto> RecommendAsync(RecommendRequestDto request, CancellationToken ct = default);
 }
 
 /// <summary>Port: riwayat pencarian di app.db (hanya .NET yang menulis, ADR-0003).</summary>

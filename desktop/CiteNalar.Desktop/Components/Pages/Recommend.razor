@@ -1,0 +1,400 @@
+@page "/recommend"
+@inject WorkspaceService Workspace
+@inject IWorkspaceStore Store
+@inject ISearchClient Search
+@inject EngineCoordinator Coordinator
+@inject LibraryService Library
+@inject ISnackbar Snackbar
+
+<PageTitle>Rekomendasi sitasi — CiteNalar</PageTitle>
+
+<div class="cn-3pane-page">
+<PageHeader Title="Rekomendasi sitasi"
+            Subtitle="Cari publikasi nyata yang abstraknya mendukung sebuah klaim di naskah Anda. Hanya hasil dari sumber akademik yang ditampilkan; tidak ada referensi yang dibuat-buat, dan tidak ada yang disisipkan otomatis ke naskah." />
+
+@if (_error is not null) { <MudAlert Severity="Severity.Warning" Class="mb-2" ShowCloseIcon="true" CloseIconClicked="@(() => _error = null)">@_error</MudAlert> }
+
+<ThreePane Key="recommend" LeftLabel="Klaim" CenterLabel="Kandidat" RightLabel="Detail kandidat" LeftDefault="320" LeftMin="260" RightDefault="400">
+    <Left>
+        <div class="cn-pane-scroll">
+            <div class="cn-pane-sec">
+                <div class="cn-seg" role="group" aria-label="Sumber klaim">
+                    <button type="button" class="@(_mode == "doc" ? "is-on" : "")" aria-pressed="@((_mode == "doc").ToString().ToLowerInvariant())" @onclick="@(() => _mode = "doc")">Dari dokumen</button>
+                    <button type="button" class="@(_mode == "type" ? "is-on" : "")" aria-pressed="@((_mode == "type").ToString().ToLowerInvariant())" @onclick="@(() => _mode = "type")">Ketik klaim</button>
+                </div>
+            </div>
+            @if (_mode == "doc")
+            {
+                <div class="cn-pane-sec">
+                    @if (_claims.Count == 0)
+                    {
+                        <p class="cn-small cn-muted">Belum ada hasil verifikasi di proyek ini. Klaim diambil dari kalimat bersitasi pada hasil verifikasi; Anda juga bisa memilih <b>Ketik klaim</b>.</p>
+                    }
+                    else
+                    {
+                        <MudSelect T="string" @bind-Value="_doc" Label="Dokumen" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                            <MudSelectItem Value="@("")">Semua dokumen</MudSelectItem>
+                            @foreach (var d in _claims.Select(c => c.DocumentName ?? "Tanpa nama").Distinct()) { <MudSelectItem Value="@d">@d</MudSelectItem> }
+                        </MudSelect>
+                        <div class="d-flex gap-1 flex-wrap mt-2">
+                            @(Toggle("Bermasalah", _onlyProblem, () => _onlyProblem = true))
+                            @(Toggle("Semua", !_onlyProblem, () => _onlyProblem = false))
+                        </div>
+                        <div class="cn-stack mt-2" style="gap:6px">
+                            @foreach (var c in VisibleClaims.Take(150))
+                            {
+                                var cc = c;
+                                <button type="button" class="cn-claimbtn @(cc.Key == _claimKey ? "is-on" : "")" aria-pressed="@((cc.Key == _claimKey).ToString().ToLowerInvariant())" @onclick="() => PickClaim(cc)">
+                                    <span>@cc.Claim</span>
+                                    <span class="d-flex justify-space-between align-center gap-2"><StatusChip Status="@cc.Status" /><span class="cn-small cn-muted">@cc.Marker</span></span>
+                                </button>
+                            }
+                            @if (!VisibleClaims.Any()) { <p class="cn-small cn-muted">Tidak ada klaim bermasalah di pilihan ini.</p> }
+                        </div>
+                        <p class="cn-hint">Kalimat tanpa sitasi belum dikenali saat ekstraksi; pakai <b>Ketik klaim</b> untuk kalimat seperti itu.</p>
+                    }
+                </div>
+            }
+            <div class="cn-pane-sec">
+                <MudTextField @bind-Value="_claim" Label="Klaim" Variant="Variant.Outlined" Lines="4" Margin="Margin.Dense" Immediate="true"
+                              HelperText="@($"{(_claim ?? "").Trim().Length}/2000 karakter, minimal 10")" MaxLength="2000" />
+                <MudTextField @bind-Value="_query" Label="Kueri pencarian (opsional)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2"
+                              Placeholder="Kosongkan: dibentuk otomatis dari klaim" HelperText="Istilah bahasa Inggris biasanya memberi hasil lebih baik." />
+            </div>
+            <div class="cn-pane-sec">
+                <div class="cn-field__label">Sumber</div>
+                <div class="d-flex gap-1 flex-wrap">
+                    @foreach (var (id, label) in AllProviders)
+                    {
+                        var pid = id;
+                        @(Toggle(label, _providers.Contains(pid), () => ToggleProvider(pid)))
+                    }
+                </div>
+                <div class="d-flex gap-2 mt-3">
+                    <MudNumericField T="int?" @bind-Value="_yearFrom" Label="Dari tahun" Variant="Variant.Outlined" Margin="Margin.Dense" Min="1900" Max="2100" HideSpinButtons="true" />
+                    <MudNumericField T="int?" @bind-Value="_yearTo" Label="Sampai" Variant="Variant.Outlined" Margin="Margin.Dense" Min="1900" Max="2100" HideSpinButtons="true" />
+                </div>
+                <MudCheckBox T="bool" @bind-Value="_requireAbstract" Label="Hanya yang punya abstrak" Dense="true" Color="Color.Primary" />
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-2" StartIcon="@Icons.Material.Rounded.Search"
+                           Disabled="@(!CanRun)" OnClick="RunAsync">Cari sitasi pendukung</MudButton>
+            </div>
+        </div>
+    </Left>
+
+    <Center>
+        <div class="cn-pane-toolbar">
+            @if (_result is { } tr)
+            {
+                @(Filter("all", "Semua", tr.Candidates.Count))
+                @foreach (var st in StatusOrder.Where(x => tr.Candidates.Any(c => c.Status == x)))
+                {
+                    @(Filter(st, StatusChip.LabelOf(st), tr.Candidates.Count(c => c.Status == st)))
+                }
+            }
+            else
+            {
+                <span class="cn-small cn-muted">Kandidat muncul di sini setelah pencarian.</span>
+            }
+        </div>
+        <div class="cn-pane-scroll">
+            @if (_busy)
+            {
+                <div class="pa-4">
+                    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+                    <p class="cn-small cn-muted mt-2">Mencari di @_providers.Count sumber dan menilai abstrak tiap kandidat. Di CPU bisa memakan 1–2 menit.</p>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="Cancel">Batal</MudButton>
+                </div>
+            }
+            else if (_result is null)
+            {
+                <EmptyState Icon="@Icons.Material.Rounded.TipsAndUpdates" Title="Pilih atau ketik klaim"
+                            Text="CiteNalar mencari publikasi di sumber yang Anda pilih, lalu menilai apakah abstraknya mendukung klaim tersebut." />
+            }
+            else
+            {
+                var res = _result;
+                <div class="pa-3 cn-stack" style="gap:10px">
+                    <p class="cn-small cn-muted mb-0">
+                        Kueri <span class="cn-mono">@res.Query</span>@(res.QueryGenerated ? " (dibentuk dari klaim)" : "").
+                        @res.TotalFound hasil dari @string.Join(", ", res.ProvidersSearched.Select(ProviderName)); @res.Assessed dinilai.
+                    </p>
+                    @foreach (var e in res.Errors) { <MudAlert Severity="Severity.Warning" Dense="true">@ProviderName(e.Provider): @e.Message</MudAlert> }
+                    @if (res.ModelStatus != "ready")
+                    {
+                        <MudAlert Severity="Severity.Info" Dense="true">Model NLI belum terpasang, jadi dukungan tidak dinilai dan tidak ada kandidat yang ditandai Didukung. <a href="settings/models">Buka Model AI</a></MudAlert>
+                    }
+                    @if (res.Candidates.Count == 0)
+                    {
+                        <EmptyState Compact="true" Icon="@Icons.Material.Rounded.SearchOff" Title="Tidak ada kandidat"
+                                    Text="Sumber tidak mengembalikan publikasi untuk kueri ini. Ubah kueri, tambah sumber, atau perluas rentang tahun." />
+                    }
+                    else if (res.ModelStatus == "ready" && !res.Candidates.Any(c => c.Status == "supported"))
+                    {
+                        <div class="cn-callout">
+                            <b>Belum ada publikasi yang abstraknya mendukung klaim ini di sumber yang dipilih.</b>
+                            Ini bukan berarti klaim Anda salah: bukti bisa ada di teks lengkap, di sumber lain, atau memakai istilah berbeda.
+                        </div>
+                    }
+                    @foreach (var c in VisibleCandidates)
+                    {
+                        var cc = c;
+                        var ev = BestEvidence(cc);
+                        <article class="cn-cand @(cc == _selected ? "is-on" : "")" @onclick="() => _selected = cc" tabindex="0" @onkeydown="@(e => { if (e.Key == "Enter") { _selected = cc; } })">
+                            <div class="d-flex justify-space-between align-center gap-2">
+                                <StatusChip Status="@cc.Status" />
+                                @if (cc.Assessed) { <span class="cn-small cn-muted cn-num">dukungan @F(cc.Entail) · bertentangan @F(cc.Contradict)</span> }
+                                else if (cc.LexicalSimilarity is { } lx) { <span class="cn-small cn-muted cn-num">kemiripan kata @F(lx)</span> }
+                            </div>
+                            <h3 class="cn-cand__title">@(cc.Record.Title ?? "(tanpa judul)")</h3>
+                            <span class="cn-small cn-muted">@Authors(cc.Record) (@(cc.Record.Year?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "t.t.")). @cc.Record.Venue</span>
+                            <div>@foreach (var s in cc.Record.Sources) { <span class="cn-chip-src">@ProviderName(s)</span> }</div>
+                            @if (ev is not null) { <p class="cn-cand__ev">@ev.Text</p> }
+                            <div class="d-flex gap-2 flex-wrap" @onclick:stopPropagation="true">
+                                @if (InLibrary(cc)) { <span class="cn-small cn-muted">sudah di pustaka</span> }
+                                else
+                                {
+                                    <MudButton Size="Size.Small" Variant="@(cc.Status == "supported" ? Variant.Filled : Variant.Outlined)" Color="Color.Primary"
+                                               StartIcon="@Icons.Material.Rounded.LibraryAdd" Disabled="@_saving" OnClick="@(() => AddToLibrary(cc))">Tambah ke pustaka</MudButton>
+                                }
+                            </div>
+                        </article>
+                    }
+                    @foreach (var n in res.Notes) { <p class="cn-hint">@n</p> }
+                </div>
+            }
+        </div>
+    </Center>
+
+    <Right>
+        @if (_selected is { } s)
+        {
+            var r = s.Record;
+            var ev = BestEvidence(s);
+            <article class="cn-detail">
+                <div class="d-flex align-start gap-2">
+                    <h2 class="cn-detail__title" style="flex:1">@(r.Title ?? "(tanpa judul)")</h2>
+                    <MudIconButton Icon="@Icons.Material.Rounded.Close" Size="Size.Small" OnClick="@(() => _selected = null)" aria-label="Tutup detail" />
+                </div>
+                <p class="cn-detail__by">@string.Join("; ", r.Authors.Select(a => a.Name))</p>
+                <p class="cn-detail__venue">@r.Venue @r.Year</p>
+                @if (r.Identifiers.Doi is { } doi) { <p class="cn-mono cn-small mb-0">@doi</p> }
+                <div class="mt-2"><StatusChip Status="@s.Status" Strong="true" /></div>
+
+                <h3>Penilaian terhadap klaim</h3>
+                @if (s.Assessed)
+                {
+                    <div class="cn-nli" role="list">
+                        @Meter("Dukungan (NLI)", s.Entail ?? 0, "supported")
+                        @Meter("Bertentangan", s.Contradict ?? 0, "contradictory")
+                    </div>
+                    <p class="cn-hint">Relevansi klaim–abstrak @F(s.Relevance). Aturan: @string.Join(", ", s.RulesFired). Skor belum dikalibrasi, bukan probabilitas.</p>
+                }
+                else
+                {
+                    <p class="cn-small cn-muted">Belum dinilai: @(s.RulesFired.Contains("no_abstract") ? "sumber tidak menyediakan abstrak." : "model NLI belum terpasang.")</p>
+                }
+
+                @if (r.Abstract is { } abs)
+                {
+                    <h3>Abstrak@(ev is not null ? ", kalimat bukti ditandai" : "")</h3>
+                    <p class="cn-detail__abstract">
+                        @foreach (var seg in Highlight(abs, ev?.Text))
+                        {
+                            if (seg.Hit) { <mark>@seg.Text</mark> } else { @seg.Text }
+                        }
+                    </p>
+                }
+
+                <h3>Jumlah sitasi per sumber (tidak dijumlahkan)</h3>
+                @if (r.CitationCounts.Count > 0)
+                {
+                    <p class="cn-small mb-0">@string.Join(", ", r.CitationCounts.Select(c => $"{ProviderName(c.Provider)} {c.Count}"))</p>
+                }
+                else { <p class="cn-small cn-muted mb-0">Tidak ada data dari sumber.</p> }
+
+                <h3>Mengapa muncul</h3>
+                <p class="cn-small mb-0">Cocok dengan kueri di @string.Join(", ", r.Sources.Select(ProviderName)). Peringkat pencarian @s.SearchRank dari @(_result?.TotalFound ?? 0).</p>
+
+                <div class="cn-detail__actions">
+                    @if (!InLibrary(s)) { <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.LibraryAdd" Disabled="@_saving" OnClick="@(() => AddToLibrary(s))">Tambah ke pustaka</MudButton> }
+                    @if (r.Identifiers.Doi is { } d2) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.OpenInNew" OnClick="@(() => Open($"https://doi.org/{d2}"))">Buka DOI</MudButton> }
+                    @if (r.OaUrl is { } oa) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.LockOpen" OnClick="@(() => Open(oa))">Akses terbuka</MudButton> }
+                </div>
+                <p class="cn-hint">Rekomendasi membantu menemukan bacaan. Baca sumbernya sebelum mengutip: abstrak belum tentu mewakili isi lengkap.</p>
+            </article>
+        }
+        else
+        {
+            <EmptyState Icon="@Icons.Material.Rounded.MenuBook" Title="Pilih kandidat" Text="Abstrak dengan kalimat bukti ditandai, skor, dan tindakan tampil di sini." />
+        }
+    </Right>
+</ThreePane>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "claim")] public string? ClaimFromQuery { get; set; }
+
+    private static readonly (string Id, string Label)[] AllProviders =
+        [("openalex", "OpenAlex"), ("s2", "Semantic Scholar"), ("crossref", "Crossref"), ("pubmed", "PubMed"), ("scopus", "Scopus")];
+    private static readonly string[] StatusOrder =
+        ["supported", "contradictory", "insufficient_evidence", "unsupported", "irrelevant_citation", "not_assessed"];
+
+    private string _mode = "doc", _doc = "", _filter = "all";
+    private string? _claim, _query, _claimKey, _error;
+    private bool _onlyProblem = true, _requireAbstract = true, _busy, _saving;
+    private int? _yearFrom, _yearTo;
+    private readonly HashSet<string> _providers = ["openalex", "s2", "crossref"];
+    private List<ClaimItem> _claims = [];
+    private RecommendResultDto? _result;
+    private RecommendCandidateDto? _selected;
+    private HashSet<string> _libraryDois = [];
+    private CancellationTokenSource? _cts;
+
+    private bool CanRun => !_busy && _providers.Count > 0 && (_claim ?? "").Trim().Length is >= 10 and <= 2000;
+
+    private IEnumerable<ClaimItem> VisibleClaims => _claims
+        .Where(c => _doc.Length == 0 || (c.DocumentName ?? "Tanpa nama") == _doc)
+        .Where(c => !_onlyProblem || StatusChip.NeedsReview.Contains(c.Status) || c.Status == "insufficient_evidence")
+        .OrderBy(c => ClaimSource.Rank(c.Status));
+
+    private IEnumerable<RecommendCandidateDto> VisibleCandidates =>
+        _result is null ? [] : _result.Candidates.Where(c => _filter == "all" || c.Status == _filter);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (await Workspace.EnsureActiveProjectAsync() is { } pid)
+            {
+                var latest = await Store.ListLatestJobResultsAsync(pid);
+                var names = (await Store.ListAllDocumentsAsync()).ToDictionary(d => d.Id, d => d.FileName);
+                _claims = ClaimSource.Build(latest, names).ToList();
+                await LoadLibraryDois(pid);
+            }
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        if (!string.IsNullOrWhiteSpace(ClaimFromQuery))
+        {
+            _claim = ClaimFromQuery.Trim();
+            _claimKey = _claims.FirstOrDefault(c => string.Equals(c.Claim, _claim, StringComparison.OrdinalIgnoreCase))?.Key;
+            _mode = _claimKey is null ? "type" : "doc";
+            _onlyProblem = false;
+        }
+    }
+
+    private void PickClaim(ClaimItem c)
+    {
+        _claimKey = c.Key;
+        _claim = c.Claim;
+        _query = null;
+    }
+
+    private async Task RunAsync()
+    {
+        _busy = true;
+        _error = null;
+        _selected = null;
+        _filter = "all";
+        _cts = new CancellationTokenSource();
+        try
+        {
+            await Coordinator.EnsureReadyAsync();
+            var req = new RecommendRequestDto((_claim ?? "").Trim(), string.IsNullOrWhiteSpace(_query) ? null : _query.Trim(),
+                AllProviders.Select(p => p.Id).Where(_providers.Contains).ToList(), _yearFrom, _yearTo, RequireAbstract: _requireAbstract);
+            _result = await Search.RecommendAsync(req, _cts.Token);
+            _query = _result.Query;
+            _selected = _result.Candidates.FirstOrDefault();
+        }
+        catch (OperationCanceledException) { _error = "Pencarian dibatalkan."; }
+        catch (Exception ex) { _error = ex.Message; }
+        finally
+        {
+            _busy = false;
+            _cts?.Dispose();
+            _cts = null;
+        }
+    }
+
+    private void Cancel() => _cts?.Cancel();
+
+    private void ToggleProvider(string pid)
+    {
+        if (!_providers.Remove(pid)) { _providers.Add(pid); }
+    }
+
+    private async Task LoadLibraryDois(Guid pid) =>
+        _libraryDois = (await Library.ListAsync(pid)).Select(i => i.Doi).OfType<string>().ToHashSet(StringComparer.Ordinal);
+
+    private bool InLibrary(RecommendCandidateDto c) =>
+        LibraryService.NormalizeDoi(c.Record.Identifiers.Doi) is { } d && _libraryDois.Contains(d);
+
+    private async Task AddToLibrary(RecommendCandidateDto c)
+    {
+        _saving = true;
+        try
+        {
+            if (await Workspace.EnsureActiveProjectAsync() is not { } pid) { throw new InvalidOperationException("Buat atau pilih proyek dulu."); }
+            var r = await Library.AddAsync(pid, [LibraryEntry.From(c.Record)], "recommend");
+            Snackbar.Add(r.Added > 0 ? "Ditambahkan ke pustaka." : "Sudah ada di pustaka; data digabung.", Severity.Success);
+            await LoadLibraryDois(pid);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _saving = false; }
+    }
+
+    private static EvidenceSentenceDto? BestEvidence(RecommendCandidateDto c) =>
+        c.Evidence.Count == 0 ? null
+        : c.Status == "contradictory" ? c.Evidence.MaxBy(e => e.Contradict ?? 0)
+        : c.Evidence.MaxBy(e => e.Entail ?? 0);
+
+    private static IEnumerable<(string Text, bool Hit)> Highlight(string text, string? part)
+    {
+        var i = string.IsNullOrEmpty(part) ? -1 : text.IndexOf(part, StringComparison.Ordinal);
+        if (i < 0) { yield return (text, false); yield break; }
+        if (i > 0) { yield return (text[..i], false); }
+        yield return (part!, true);
+        if (i + part!.Length < text.Length) { yield return (text[(i + part.Length)..], false); }
+    }
+
+    private static string Authors(UnifiedRecordDto r) => r.Authors.Count switch
+    {
+        0 => "Tanpa penulis",
+        1 => r.Authors[0].Name,
+        2 => $"{r.Authors[0].Name}; {r.Authors[1].Name}",
+        _ => $"{r.Authors[0].Name} dkk.",
+    };
+
+    private static string ProviderName(string p) => p switch
+    {
+        "openalex" => "OpenAlex", "s2" => "Semantic Scholar", "crossref" => "Crossref", "pubmed" => "PubMed", "scopus" => "Scopus", _ => p,
+    };
+
+    private static string F(double? v) => v?.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) ?? "—";
+
+    private RenderFragment Toggle(string label, bool on, Action act) => __builder =>
+    {
+        <button type="button" class="cn-togglechip @(on ? "is-on" : "")" aria-pressed="@(on.ToString().ToLowerInvariant())" @onclick="act">@label</button>
+    };
+
+    private RenderFragment Filter(string key, string label, int count) => __builder =>
+    {
+        <button type="button" class="cn-togglechip @(_filter == key ? "is-on" : "")" aria-pressed="@((_filter == key).ToString().ToLowerInvariant())" @onclick="@(() => _filter = key)">@label <span class="cn-num">@count</span></button>
+    };
+
+    private static RenderFragment Meter(string label, double value, string status) => __builder =>
+    {
+        <div class="cn-nli__row" role="listitem">
+            <span class="cn-nli__label">@label</span>
+            <span class="cn-nli__bar" aria-hidden="true"><span style="width:@((value * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%; background:@StatusChip.FillVar(status)"></span></span>
+            <span class="cn-nli__val cn-num">@value.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture)</span>
+        </div>
+    };
+
+    private static async Task Open(string url)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+        {
+            await Launcher.Default.OpenAsync(uri);
+        }
+    }
+}
