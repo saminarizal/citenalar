@@ -9,6 +9,6 @@
   <ItemGroup>
     <!-- Versi efektif dikunci packages.lock.json (Directory.Build.targets, K7). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.*" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.*" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.*" />
   </ItemGroup>
 </Project>
