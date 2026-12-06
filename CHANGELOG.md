@@ -4,6 +4,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-06 (pra-rilis)
+
+Catatan rilis: `docs/release-notes/v0.1.1.md`.
+
 ### Added
 - Rekomendasi sitasi: cari publikasi nyata yang abstraknya mendukung sebuah klaim (pencarian multi-sumber + penilaian retrieval/NLI); halaman Desktop `/recommend`, tombol "Cari sitasi pengganti" di hasil verifikasi, simpan ke pustaka; endpoint engine `POST /v1/recommend`.
 
