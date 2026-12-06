@@ -4,11 +4,19 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-06 (pra-rilis)
+
+Catatan rilis: `docs/release-notes/v0.1.4.md`.
+
 ### Added
 - Eksperimen parafrase berjejak (LLM lokal lewat Ollama di komputer ini, hanya alamat loopback): engine membuat paragraf dari kalimat sumber bernomor, lalu memeriksa ulang setiap kalimat (sumber yang disebut, dukungan NLI, kemiripan kata dengan sumber, sumber yang paling mirip). Sitasi dibuat dari metadata, bukan dari LLM; hanya kalimat yang didukung yang masuk paragraf. Di Model AI ada panel "LLM lokal (Ollama)" untuk menguji kecepatan dan kualitas di perangkat dengan contoh sintetis. Endpoint `GET /v1/llm/status`, `POST /v1/paraphrase`, `POST /v1/llm/benchmark`.
 - Zotero (Web API, API key pribadi): di Pustaka referensi, tombol "Zotero" membuka panel untuk mengimpor seluruh pustaka atau satu koleksi Zotero ke pustaka proyek (duplikat digabung per DOI, koleksi ikut), dan mengirim publikasi yang sedang tampil ke Zotero (yang DOI atau judulnya sudah ada tidak dibuat lagi; item baru diberi tag "CiteNalar"). Key hanya di penyimpanan aman OS. Endpoint engine `/v1/zotero/{key,collections,import,export}`.
 - Naskah berkomentar: di Laporan riset, format "Naskah + komentar" membuat salinan naskah Word (.docx) dengan komentar Word tepat di setiap penanda sitasi yang perlu ditinjau (status, penjelasan, retraksi, dan saran), ditambah satu komentar ringkasan di awal. Naskah asli tidak diubah; klaim yang tidak ditemukan dilaporkan, tidak ditempel di tempat lain. Endpoint engine `POST /v1/documents/annotate`.
 - Cek retraksi: setiap publikasi di Pencarian akademik, Verifikasi sitasi, dan Rekomendasi sitasi dicek ke Crossref (`updated-by`, termasuk data Retraction Watch). Karya yang ditarik diberi tanda "Ditarik" dan penjelasan dengan tautan pemberitahuan; expression of concern dan koreksi juga ditandai. Di rekomendasi, karya yang ditarik selalu diurutkan paling bawah. Status verifikasi tidak berubah; retraksi dilaporkan sebagai temuan tersendiri.
+- Lab: metrik kalibrasi (ECE, Brier, diagram reliabilitas), kalibrator Platt dan isotonik yang di-fit di split val, serta kurva risiko–cakupan dan AURC (`lab calibrate`, `lab calibration-eval`); dijalankan otomatis di workflow `lab-scifact`.
+
+### Changed
+- Website: halaman Fitur, beranda, menu, Privasi, FAQ, Kebutuhan sistem, dan panduan verifikasi memuat fitur baru (termasuk Rekomendasi sitasi yang sebelumnya belum tercantum); jumlah unduhan diberi keterangan "semua versi".
 
 ## [0.1.3] - 2026-12-06 (pra-rilis)
 

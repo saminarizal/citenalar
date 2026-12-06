@@ -15,8 +15,14 @@ description: What data stays on your computer, what is sent to academic sources,
 
 - When searching: your query and filters.
 - When verifying: the reference's DOI, title, author names and year. Manuscript content and claim sentences are not sent.
+- When checking retractions: publication DOIs, to Crossref.
+- When looking for citation recommendations: keywords built from the claim, or the query you type yourself.
 - Your contact email, if you provide one, to Crossref and PubMed/NCBI as their guidelines ask.
 - Your API keys, only to the provider each key belongs to.
+
+**Sent to Zotero, only if you connect it:** your Zotero API key, and the metadata (title, authors, year, venue, DOI, abstract) of publications you choose to send. Importing from Zotero only reads your library.
+
+**Traceable paraphrase (experiment):** uses Ollama, which you install yourself on this computer. CiteNalar only connects to a local address (127.0.0.1/localhost), so source sentences and results are not sent to outside AI services.
 
 Each source's terms and privacy policy apply. Links to their official documentation are on [Academic sources](/en/academic-sources/).
 

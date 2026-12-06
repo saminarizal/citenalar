@@ -1,5 +1,7 @@
 // Ikon garis 24px (stroke), digambar untuk website CiteNalar. Dekoratif kecuali diberi label.
 export const ICONS = {
+  "bulb": "<path d=\"M9 18h6M10 21h4\"/><path d=\"M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z\"/>",
+  "sync": "<path d=\"M20 7h-9a6 6 0 0 0-6 6M4 17h9a6 6 0 0 0 6-6\"/><path d=\"m17 4 3 3-3 3M7 20l-3-3 3-3\"/>",
   "check": "<path d=\"M20 6 9 17l-5-5\"/>",
   "x": "<path d=\"M18 6 6 18M6 6l12 12\"/>",
   "minus": "<path d=\"M5 12h14\"/>",

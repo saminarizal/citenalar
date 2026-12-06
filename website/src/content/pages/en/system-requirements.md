@@ -38,6 +38,10 @@ Allow at least 3 GB of free space for a full installation with both models, plus
 - RAM: 8 GB target. Metadata-only verification (M1) is much lighter than full HCV-RAG (M7).
 - Internet is needed for searching, metadata verification and downloading models. Opening projects and saved verification results works offline.
 
+## Optional: a local LLM for traceable paraphrase
+
+The traceable paraphrase experiment needs [Ollama](https://ollama.com/download) installed on the same computer, plus one model (e.g. `qwen2.5:3b`, ±2 GB of disk). No other feature needs it. Its speed on laptops without a GPU has not been measured yet; the panel in **AI models** measures it on your device.
+
 ## Not supported yet
 
 Linux, Windows on ARM, Intel Macs and mobile devices.

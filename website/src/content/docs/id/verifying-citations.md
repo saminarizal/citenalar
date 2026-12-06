@@ -46,6 +46,12 @@ Ekspor laporan sebagai **HTML** (dapat dicetak ke PDF dari browser), **CSV**, at
 
 Hasil yang sudah selesai dapat dibuka lagi kapan saja di **Riwayat verifikasi**, juga tanpa internet.
 
+## 6. Retraksi, rekomendasi, dan naskah berkomentar
+
+- **Ditarik**: bila publikasi yang dikutip sudah ditarik (data penerbit dan Retraction Watch via Crossref), hasilnya diberi tanda merah beserta tautan pemberitahuannya. Statusnya tidak berubah, tetapi karya itu sebaiknya tidak dikutip sebagai pendukung. Expression of concern dan koreksi juga ditandai.
+- **Cari sitasi pengganti**: untuk sitasi yang perlu ditinjau, tombol ini membuka Rekomendasi sitasi dengan klaim yang sama.
+- **Naskah berkomentar**: di Laporan riset, pilih format *Naskah + komentar* untuk mendapat salinan naskah Word dengan komentar di setiap penanda sitasi yang perlu ditinjau. Naskah asli tidak diubah; hanya untuk berkas .docx.
+
 ## Saran
 
 - Mulai dengan M1 untuk menemukan referensi yang bermasalah, lalu jalankan M7 untuk menilai dukungan klaim.

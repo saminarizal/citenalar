@@ -27,6 +27,8 @@ Not automatically. Google Scholar has no official API and forbids automated acce
 
 No. Support is judged by NLI and embedding models running on your computer. Explanations are built from fixed templates, not from a generative model.
 
+The only generative feature is the optional *traceable paraphrase* experiment, which uses Ollama installed by you on this computer, not an online service. Every sentence it writes is re-checked against its source sentences, and only supported sentences are kept.
+
 ## Why is my claim *Insufficient evidence* when the reference is correct?
 
 CiteNalar currently reads only the reference's abstract. If the claim is supported by full-text content that is not in the abstract, the system cannot confirm it and abstains. Fetching open-access full text as extra evidence is in progress.

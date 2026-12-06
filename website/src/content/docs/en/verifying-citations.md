@@ -46,6 +46,12 @@ Export the report as **HTML** (print to PDF from your browser), **CSV** or **JSO
 
 Finished results can be reopened any time under **Riwayat verifikasi** (verification history), also offline.
 
+## 6. Retractions, recommendations and commented manuscripts
+
+- **Ditarik** (retracted): if a cited publication has been retracted (publisher and Retraction Watch data via Crossref), the result gets a red mark and a link to the notice. The status does not change, but the work should not be cited as support. Expressions of concern and corrections are marked too.
+- **Cari sitasi pengganti** (find a replacement citation): for citations that need review, this button opens Citation recommendations with the same claim.
+- **Commented manuscript**: in Research reports, choose the *Naskah + komentar* (manuscript + comments) format to get a copy of your Word manuscript with a comment at each citation that needs review. The original is not changed; .docx files only.
+
 ## Tips
 
 - Start with M1 to find problematic references, then run M7 to judge claim support.

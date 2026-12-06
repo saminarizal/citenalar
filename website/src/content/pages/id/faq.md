@@ -27,6 +27,8 @@ Tidak secara otomatis. Google Scholar tidak menyediakan API resmi dan melarang a
 
 Tidak. Penilaian dukungan memakai model NLI dan embedding yang berjalan di komputer Anda. Penjelasan disusun dari templat tetap, bukan dari model generatif.
 
+Satu-satunya fitur generatif adalah eksperimen *parafrase berjejak*, dan itu pun opsional: ia memakai Ollama yang Anda pasang sendiri di komputer ini, bukan layanan online. Setiap kalimat hasilnya diperiksa ulang terhadap kalimat sumbernya, dan hanya kalimat yang didukung yang dipakai.
+
 ## Mengapa klaim saya *Bukti tidak cukup* padahal referensinya benar?
 
 CiteNalar saat ini hanya membaca abstrak referensi. Bila klaim didukung oleh isi teks lengkap yang tidak ada di abstrak, sistem tidak bisa memastikannya dan memilih abstain. Pengambilan teks lengkap open access sebagai bukti tambahan sedang dikerjakan.

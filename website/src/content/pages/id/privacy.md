@@ -15,8 +15,14 @@ description: Data apa yang tetap di komputer Anda, apa yang dikirim ke sumber ak
 
 - Saat mencari: kueri dan filter Anda.
 - Saat memverifikasi: DOI, judul, nama penulis, dan tahun referensi. Isi naskah dan kalimat klaim tidak dikirim.
+- Saat mengecek retraksi: DOI publikasi, ke Crossref.
+- Saat mencari rekomendasi sitasi: kata kunci yang dibentuk dari klaim, atau kueri yang Anda tulis sendiri.
 - Email kontak, bila Anda mengisinya, ke Crossref dan PubMed/NCBI sesuai pedoman mereka.
 - API key Anda, hanya ke penyedia pemilik key tersebut.
+
+**Dikirim ke Zotero, hanya bila Anda menghubungkannya:** API key Zotero Anda, dan metadata publikasi (judul, penulis, tahun, venue, DOI, abstrak) yang Anda pilih untuk dikirim. Impor dari Zotero hanya membaca pustaka Anda.
+
+**Parafrase berjejak (eksperimen):** memakai Ollama yang Anda pasang sendiri di komputer ini. CiteNalar hanya mau terhubung ke alamat lokal (127.0.0.1/localhost), jadi kalimat sumber dan hasilnya tidak dikirim ke layanan AI luar.
 
 Ketentuan dan kebijakan privasi setiap sumber berlaku. Tautan ke dokumentasi resminya ada di [Sumber akademik](/academic-sources/).
 

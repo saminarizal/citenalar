@@ -38,6 +38,10 @@ Siapkan minimal 3 GB ruang kosong untuk instalasi lengkap dengan kedua model, di
 - RAM: target 8 GB. Verifikasi metadata saja (M1) jauh lebih ringan daripada HCV-RAG penuh (M7).
 - Internet dibutuhkan untuk pencarian, verifikasi metadata, dan mengunduh model. Membuka proyek dan hasil verifikasi yang tersimpan tidak membutuhkan internet.
 
+## Opsional: LLM lokal untuk parafrase berjejak
+
+Eksperimen parafrase berjejak membutuhkan [Ollama](https://ollama.com/download) yang terpasang di komputer yang sama, ditambah satu model (mis. `qwen2.5:3b`, ±2 GB disk). Fitur lain tidak membutuhkannya. Kecepatannya di laptop tanpa GPU belum diukur; panel di menu **Model AI** mengukurnya di perangkat Anda.
+
 ## Belum didukung
 
 Linux, Windows on ARM, Mac Intel, dan perangkat seluler.
