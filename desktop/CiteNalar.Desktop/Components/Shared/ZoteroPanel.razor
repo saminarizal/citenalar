@@ -1,0 +1,148 @@
+@* Panel Zotero di Pustaka referensi: atur key, impor dari Zotero, kirim publikasi yang tampil ke Zotero.
+   Key hanya disimpan di OS secure storage (ZoteroService). *@
+@using CiteNalar.Application.Zotero
+@using CiteNalar.Domain.Library
+@inject ZoteroService Zotero
+@inject EngineCoordinator Coordinator
+@inject ISnackbar Snackbar
+
+<Panel Title="Zotero">
+    @if (_loading)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (_info is null)
+    {
+        <p class="cn-small">Hubungkan pustaka Zotero online Anda dengan API key pribadi.
+            <MudLink OnClick="@(() => Open("https://www.zotero.org/settings/keys/new"))">Buat key di zotero.org</MudLink>:
+            centang <b>Allow library access</b>, dan <b>Allow write access</b> bila ingin mengirim publikasi dari CiteNalar ke Zotero.</p>
+        <div class="d-flex gap-2 align-end flex-wrap">
+            <MudTextField T="string" @bind-Value="_key" Label="API key Zotero" InputType="InputType.Password" Variant="Variant.Outlined"
+                          Margin="Margin.Dense" Style="min-width:280px" autocomplete="off" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || string.IsNullOrWhiteSpace(_key))" OnClick="SaveKey">Simpan dan hubungkan</MudButton>
+        </div>
+        <p class="cn-hint">Key disimpan di penyimpanan aman sistem operasi, tidak di berkas atau log CiteNalar.</p>
+    }
+    else
+    {
+        <p class="cn-small mb-2">Terhubung sebagai <b>@(_info.Username ?? $"pengguna {_info.UserId}")</b>. Izin: membaca@(_info.CanWrite ? " dan menulis" : " saja").</p>
+        <MudSelect T="string" @bind-Value="_collection" Label="Koleksi Zotero" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width:420px">
+            <MudSelectItem T="string" Value="@AllLibrary">Seluruh pustaka</MudSelectItem>
+            @foreach (var c in _collections)
+            {
+                <MudSelectItem T="string" Value="@c.Key">@c.Name@(c.NumItems is { } n ? $" ({n})" : "")</MudSelectItem>
+            }
+        </MudSelect>
+        <div class="d-flex gap-2 flex-wrap mt-3">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Download" Disabled="@_busy" OnClick="Import">
+                Impor ke pustaka proyek
+            </MudButton>
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.Upload" Disabled="@(_busy || !_info.CanWrite || Items.Count == 0)" OnClick="Export">
+                Kirim @Items.Count publikasi yang tampil ke Zotero
+            </MudButton>
+            <MudButton Variant="Variant.Text" Color="Color.Error" Disabled="@_busy" OnClick="RemoveKey">Hapus key</MudButton>
+        </div>
+        @if (!_info.CanWrite)
+        {
+            <p class="cn-hint">Untuk mengirim ke Zotero, buat ulang key dengan <b>Allow write access</b>.</p>
+        }
+        <p class="cn-hint">Impor: duplikat digabung per DOI, koleksi Zotero menjadi koleksi di CiteNalar. Kirim: publikasi yang DOI atau judulnya sudah ada di Zotero tidak dibuat lagi; yang baru diberi tag "CiteNalar".</p>
+    }
+    @if (_busy && !_loading) { <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-2" /> }
+    @if (_error is not null) { <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@_error</MudAlert> }
+</Panel>
+
+@code {
+    private const string AllLibrary = "";
+
+    [Parameter, EditorRequired] public Guid ProjectId { get; set; }
+    /// <summary>Publikasi yang sedang tampil (sesudah filter) — yang dikirim ke Zotero.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<LibraryItem> Items { get; set; } = [];
+    [Parameter] public EventCallback OnImported { get; set; }
+
+    private ZoteroKeyInfoDto? _info;
+    private IReadOnlyList<ZoteroCollectionDto> _collections = [];
+    private string? _key, _error;
+    private string _collection = AllLibrary;
+    private bool _loading = true, _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (await Zotero.HasKeyAsync()) { await ConnectAsync(); }
+        }
+        catch (Exception ex) { _error = Friendly(ex); }
+        finally { _loading = false; }
+    }
+
+    private async Task ConnectAsync()
+    {
+        await Coordinator.EnsureReadyAsync();
+        _info = await Zotero.KeyInfoAsync();
+        _collections = await Zotero.CollectionsAsync();
+    }
+
+    private async Task SaveKey()
+    {
+        await Run(async () =>
+        {
+            await Coordinator.EnsureReadyAsync();
+            await Zotero.SaveKeyAsync(_key ?? "");
+            _key = null;
+            await ConnectAsync();
+            Snackbar.Add("Zotero terhubung.", Severity.Success);
+        });
+    }
+
+    private async Task Import()
+    {
+        await Run(async () =>
+        {
+            var col = _collections.FirstOrDefault(c => c.Key == _collection);
+            var r = await Zotero.ImportAsync(ProjectId, col);
+            var skipped = r.Added.Skipped + r.Skipped;
+            Snackbar.Add($"Zotero: {r.Added.Added} ditambahkan, {r.Added.Merged} sudah ada" + (skipped > 0 ? $", {skipped} dilewati (catatan atau tanpa judul)" : "") + ".",
+                Severity.Success);
+            await OnImported.InvokeAsync();
+        });
+    }
+
+    private async Task Export()
+    {
+        await Run(async () =>
+        {
+            var col = _collections.FirstOrDefault(c => c.Key == _collection);
+            var r = await Zotero.ExportAsync(Items, col);
+            var failed = r.Outcomes.Where(o => o.Outcome == "failed").Select(o => o.Message).Distinct().ToList();
+            Snackbar.Add($"Zotero: {r.Created} dibuat, {r.Existing} sudah ada" + (r.Failed > 0 ? $", {r.Failed} gagal ({string.Join("; ", failed)})" : "") + ".",
+                r.Failed > 0 ? Severity.Warning : Severity.Success);
+        });
+    }
+
+    private async Task RemoveKey()
+    {
+        Zotero.RemoveKey();
+        _info = null;
+        _collections = [];
+        _collection = AllLibrary;
+        Snackbar.Add("Key Zotero dihapus dari perangkat ini.", Severity.Info);
+        await Task.CompletedTask;
+    }
+
+    private async Task Run(Func<Task> action)
+    {
+        _busy = true;
+        _error = null;
+        try { await action(); }
+        catch (Exception ex) { _error = Friendly(ex); }
+        finally { _busy = false; }
+    }
+
+    private static string Friendly(Exception ex) => ex is CiteNalar.Infrastructure.Engine.EngineApiException api ? api.Message : ex.Message;
+
+    private static async Task Open(string url)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri)) { await Launcher.Default.OpenAsync(uri); }
+    }
+}

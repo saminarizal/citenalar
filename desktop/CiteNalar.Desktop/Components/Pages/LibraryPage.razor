@@ -12,6 +12,8 @@
 <PageHeader Title="Pustaka referensi"
             Subtitle="Publikasi yang Anda simpan dari pencarian, profil penulis, atau berkas impor. Duplikat digabung per DOI; jumlah sitasi tetap per sumber.">
     <Actions>
+        <MudButton Variant="@(_showZotero ? Variant.Filled : Variant.Outlined)" StartIcon="@Icons.Material.Rounded.Sync" Disabled="@(_pid is null)"
+                   OnClick="@(() => _showZotero = !_showZotero)" aria-expanded="@_showZotero.ToString().ToLowerInvariant()">Zotero</MudButton>
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.UploadFile" Disabled="@(_busy || _pid is null)" OnClick="ImportFile">Impor BibTeX/RIS/CSV</MudButton>
         <MudMenu Label="Ekspor" Variant="Variant.Outlined" EndIcon="@Icons.Material.Rounded.ExpandMore" Disabled="@(Visible.Count == 0)" Dense="true">
             <MudMenuItem OnClick="@(() => Export("bib"))">BibTeX (.bib)</MudMenuItem>
@@ -30,6 +32,10 @@
 }
 else
 {
+@if (_showZotero && _pid is { } zpid)
+{
+    <div class="mb-3"><ZoteroPanel ProjectId="@zpid" Items="@Visible" OnImported="ReloadAsync" /></div>
+}
 <ThreePane Key="library" LeftLabel="Koleksi" CenterLabel="Daftar publikasi" RightLabel="Detail publikasi" LeftDefault="230" LeftMin="190" RightDefault="380">
     <Left>
         <div class="cn-pane-sec">
@@ -171,7 +177,7 @@ else
     private IReadOnlyDictionary<Guid, LibraryUsage> _usage = new Dictionary<Guid, LibraryUsage>();
     private string _filter = "all", _sort = "added";
     private string? _text, _error, _editCollection, _editTags, _editNote;
-    private bool _loading = true, _busy;
+    private bool _loading = true, _busy, _showZotero;
     private LibraryItem? _selected;
 
     protected override async Task OnInitializedAsync()
@@ -333,7 +339,7 @@ else
 
     private static string OriginLabel(string o) => o switch
     {
-        "search" => "pencarian", "import" => "impor berkas", "author" => "profil penulis", "recommend" => "rekomendasi sitasi", _ => o,
+        "search" => "pencarian", "import" => "impor berkas", "author" => "profil penulis", "recommend" => "rekomendasi sitasi", "zotero" => "Zotero", _ => o,
     };
 
     private static async Task Open(string url)

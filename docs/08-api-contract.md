@@ -116,6 +116,16 @@ dalam kalimat `claim` (`anchor="marker"`), atau pada seluruh kalimat (`"sentence
 `claim` kosong = komentar ringkasan di paragraf pertama (`"document"`). Klaim yang tidak ditemukan dilaporkan
 (`anchor=null`) dan tidak ditempel di tempat lain. Isi komentar disusun aplikasi dari template.
 
+### Zotero
+
+`POST /v1/zotero/key|collections|import|export`, semua dengan `api_key` di body (bukan URL); engine tidak menyimpan
+atau mencatat key. `key` → `{user_id, username, can_read, can_write}`. `collections` → `{user_id, collections[{key,
+name, parent, num_items}]}`. `import {collection_key?}` → `{items[Publication provider="zotero"], library_version,
+skipped}` (item tingkat atas, tanpa lampiran/catatan). `export {collection_key?, items[{title, authors, year, venue,
+doi, abstract, url, document_type}]}` → `{created, existing, failed, outcomes[{index, outcome, key, message}]}`;
+item yang DOI (atau judul, bila tanpa DOI) sudah ada di Zotero berstatus `exists` dan tidak dibuat lagi. Galat
+Zotero: 403 → `PROVIDER_AUTH_REQUIRED`, 404 → `NOT_FOUND`, 429 → `PROVIDER_RATE_LIMITED`, lainnya 502.
+
 ### Verification (HCV-RAG)
 | Method | Path | Deskripsi |
 |---|---|---|

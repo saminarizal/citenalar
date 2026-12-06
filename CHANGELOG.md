@@ -5,6 +5,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 ## [Unreleased]
 
 ### Added
+- Zotero (Web API, API key pribadi): di Pustaka referensi, tombol "Zotero" membuka panel untuk mengimpor seluruh pustaka atau satu koleksi Zotero ke pustaka proyek (duplikat digabung per DOI, koleksi ikut), dan mengirim publikasi yang sedang tampil ke Zotero (yang DOI atau judulnya sudah ada tidak dibuat lagi; item baru diberi tag "CiteNalar"). Key hanya di penyimpanan aman OS. Endpoint engine `/v1/zotero/{key,collections,import,export}`.
 - Naskah berkomentar: di Laporan riset, format "Naskah + komentar" membuat salinan naskah Word (.docx) dengan komentar Word tepat di setiap penanda sitasi yang perlu ditinjau (status, penjelasan, retraksi, dan saran), ditambah satu komentar ringkasan di awal. Naskah asli tidak diubah; klaim yang tidak ditemukan dilaporkan, tidak ditempel di tempat lain. Endpoint engine `POST /v1/documents/annotate`.
 - Cek retraksi: setiap publikasi di Pencarian akademik, Verifikasi sitasi, dan Rekomendasi sitasi dicek ke Crossref (`updated-by`, termasuk data Retraction Watch). Karya yang ditarik diberi tanda "Ditarik" dan penjelasan dengan tautan pemberitahuan; expression of concern dan koreksi juga ditandai. Di rekomendasi, karya yang ditarik selalu diurutkan paling bawah. Status verifikasi tidak berubah; retraksi dilaporkan sebagai temuan tersendiri.
 
