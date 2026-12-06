@@ -7,7 +7,7 @@ import re
 import unicodedata
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -92,6 +92,64 @@ class Identifiers(BaseModel):
     arxiv: str | None = None
 
 
+NoticeType = Literal["retraction", "expression_of_concern", "correction", "withdrawal", "other"]
+
+_NOTICE_TYPES: dict[str, NoticeType] = {
+    "retraction": "retraction",
+    "expression_of_concern": "expression_of_concern",
+    "expression-of-concern": "expression_of_concern",
+    "correction": "correction",
+    "erratum": "correction",
+    "corrigendum": "correction",
+    "withdrawal": "withdrawal",
+    "removal": "withdrawal",
+}
+
+
+class EditorialNotice(BaseModel):
+    """Pemberitahuan editorial atas sebuah karya (retraksi, expression of concern, koreksi).
+
+    Diambil dari field `updated-by` Crossref, yang memuat data penerbit dan Retraction Watch.
+    `source` mencatat asal pemberitahuan apa adanya; tidak pernah ditebak.
+    """
+
+    type: NoticeType
+    label: str | None = None
+    notice_doi: str | None = None
+    date: str | None = None  # YYYY-MM-DD
+    source: str | None = None  # "publisher" | "retraction-watch" (Crossref)
+    provider: str = "crossref"
+
+
+def notices_from_crossref(updated_by: Any) -> list[EditorialNotice]:
+    out: list[EditorialNotice] = []
+    seen: set[tuple[str, str | None]] = set()
+    for u in updated_by or []:
+        if not isinstance(u, Mapping):
+            continue
+        raw = str(u.get("type") or "").strip().lower()
+        kind = _NOTICE_TYPES.get(raw, "other")
+        ndoi = normalize_doi(u.get("DOI"))
+        parts = ((u.get("updated") or {}).get("date-parts") or [[None]])[0]
+        date = None
+        if parts and parts[0]:
+            date = "-".join(f"{int(x):02d}" if i else str(int(x)) for i, x in enumerate(parts[:3]))
+        key = (kind, ndoi)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(
+            EditorialNotice(
+                type=kind,
+                label=u.get("label") or (raw or None),
+                notice_doi=ndoi,
+                date=date,
+                source=u.get("source"),
+            )
+        )
+    return out
+
+
 class Publication(BaseModel):
     provider: str
     provider_record_id: str | None = None
@@ -111,6 +169,7 @@ class Publication(BaseModel):
     source_url: str | None = None
     retrieved_at: str = Field(default_factory=utcnow_iso)
     access_note: str | None = None  # mis. "Scopus non-subscriber view"
+    notices: list[EditorialNotice] = Field(default_factory=list)
 
     @property
     def normalized_title(self) -> str:

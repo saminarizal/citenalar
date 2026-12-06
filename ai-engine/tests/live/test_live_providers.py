@@ -68,6 +68,17 @@ async def test_crossref_live(crossref: HttpProvider) -> None:
     assert any(p.identifiers.doi == DOI for p in res.items)
 
 
+async def test_crossref_retraction_notices_live(crossref: HttpProvider) -> None:
+    # 10.1021/am300292v ditarik (Retraction Watch, 2019); 10.1038/nature14539 tanpa pemberitahuan.
+    retracted = "10.1021/am300292v"
+    assert isinstance(crossref, CrossrefProvider)
+    out = await crossref.get_notices([retracted, DOI])
+    assert any(n.type == "retraction" for n in out[retracted])
+    assert out[DOI] == []
+    pub = (await crossref.get_by_doi([retracted]))[retracted]
+    assert pub is not None and any(n.type == "retraction" for n in pub.notices)
+
+
 async def test_openalex_live() -> None:
     p = await _make(OpenAlexProvider, "OPENALEX_API_KEY", required=True)
     try:

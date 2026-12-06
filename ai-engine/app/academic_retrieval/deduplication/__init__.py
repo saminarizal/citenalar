@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 from app.academic_retrieval.metadata_normalizer import (
     Author,
     CitationCount,
+    EditorialNotice,
     Identifiers,
     ProviderSearchResult,
     Publication,
@@ -98,6 +99,13 @@ class UnifiedRecord(BaseModel):
     conflicts: list[FieldConflict] = Field(default_factory=list)
     possible_duplicates: list[str] = Field(default_factory=list)
     access_notes: list[str] = Field(default_factory=list)
+    notices: list[EditorialNotice] = Field(default_factory=list)
+    # True bila status retraksi sudah dicek di Crossref (anggota Crossref atau cek DOI terpisah)
+    notices_checked: bool = False
+
+    @property
+    def retracted(self) -> bool:
+        return any(n.type in ("retraction", "withdrawal") for n in self.notices)
 
     def citation_count(self, provider: str) -> int | None:
         for c in self.citation_counts:
@@ -359,6 +367,13 @@ def _merge(members: list[_Rec]) -> UnifiedRecord:
     if src:
         rec.oa_url = oa_url
         rec.field_provenance["oa_url"] = src
+
+    seen_notice: set[tuple[str, str | None]] = set()
+    for m in sorted(members, key=lambda r: r.rank):
+        for n in m.pub.notices:
+            if (n.type, n.notice_doi) not in seen_notice:
+                seen_notice.add((n.type, n.notice_doi))
+                rec.notices.append(n)
 
     rec.sources = sorted({m.provider for m in members})
     rec.access_notes = sorted({m.pub.access_note for m in members if m.pub.access_note})

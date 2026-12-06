@@ -85,6 +85,21 @@ Item hasil:
 ```
 **Implementasi Phase 3 (2026-12-05):** progres dibaca dengan *polling* `GET /v1/search/{job_id}` (Desktop: tiap 750 ms); SSE ditunda karena polling cukup untuk durasi job pencarian dan lebih sederhana di BlazorWebView. Status per provider: `pending|running|completed|failed|timed_out|skipped|cancelled`, dengan `count`, `total` (menurut sumber), `cached`/`cached_at`, `warnings`, `translated_query` (sintaks asli + filter pasca-ambil), `error`. `query` menerima juga `pmid`, `exact_phrase`, `exclude[]`, `journal`, `issn`; `keywords` menerima sintaks boolean (`AND/OR/NOT` huruf besar, `"frasa"`, `-kata`, `title:`, `author:`, kurung). `authors` di item hasil berupa objek `{name, given, family, orcid}`; `metadata_status` = `single_source|consistent|conflict`, ditambah `conflicts[]`, `possible_duplicates[]`, `members[]` (provider, peringkat, `retrieved_at`). `relevance_score` = Reciprocal Rank Fusion (k=60) atas peringkat provider, dinormalisasi 0–1 — ukuran kesepakatan peringkat, bukan kebenaran. Urutan hasil: `relevance|year_desc|year_asc|title|citations:<provider>` (tidak ada urutan sitasi lintas provider).
 
+#### Pemberitahuan editorial (retraksi)
+
+Setiap rekaman (`UnifiedRecord`) di hasil pencarian, verifikasi (`metadata.matched`), dan rekomendasi membawa:
+
+- `notices[]`: `{type, label, notice_doi, date, source, provider}`. `type` ∈ `retraction`, `withdrawal`,
+  `expression_of_concern`, `correction`, `other`. Sumber: field `updated-by` Crossref, yang memuat data penerbit
+  (`source="publisher"`) dan Retraction Watch (`source="retraction-watch"`).
+- `notices_checked`: `true` bila status sudah dicek di Crossref (rekaman ikut dari Crossref, atau DOI-nya dicek
+  terpisah dengan `filter=doi:a,doi:b`, 20 DOI per permintaan). `false` = tidak diketahui (tanpa DOI, DOI tidak
+  ada di Crossref, atau Crossref gagal dihubungi), bukan "tidak ditarik".
+
+Retraksi tidak mengubah status verifikasi (status menilai klaim dan metadata). Ia muncul sebagai temuan
+`notice_retraction` (severity `error`) di `decision.findings` dan di penjelasan; `expression_of_concern` → `warning`,
+`correction` → `info`. Di rekomendasi, karya yang ditarik selalu diurutkan paling bawah.
+
 ### Import / Documents
 | Method | Path | Deskripsi |
 |---|---|---|

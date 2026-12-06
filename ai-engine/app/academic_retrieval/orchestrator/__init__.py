@@ -22,6 +22,7 @@ from app.academic_retrieval.cache import SearchCache, cache_key
 from app.academic_retrieval.deduplication import DedupStats, UnifiedRecord, deduplicate
 from app.academic_retrieval.errors import ProviderError
 from app.academic_retrieval.metadata_normalizer import ProviderSearchResult, SearchQuery, utcnow_iso
+from app.academic_retrieval.notices import attach_notices
 from app.academic_retrieval.providers.base_provider import BaseAcademicProvider, ProviderStatus
 from app.academic_retrieval.query_translator import build_ast, render_generic, translate, validate
 from app.academic_retrieval.registry import ProviderRegistry
@@ -177,6 +178,8 @@ class SearchOrchestrator:
         finally:
             ordered = [job.results[p] for p in job.options.providers if p in job.results]
             job.records, job.dedup = deduplicate(ordered, enabled=job.options.dedup)
+            if job.state == JobState.COMPLETED:
+                await attach_notices(job.records, self.registry)
             job.finished_at = utcnow_iso()
 
     async def _run_provider(self, job: SearchJob, pid: str) -> None:

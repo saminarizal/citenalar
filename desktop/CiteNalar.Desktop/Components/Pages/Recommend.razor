@@ -173,7 +173,7 @@
                         var ev = BestEvidence(cc);
                         <article class="cn-cand @(cc == _selected ? "is-on" : "")" @onclick="() => _selected = cc" tabindex="0" @onkeydown="@(e => { if (e.Key == "Enter") { _selected = cc; } })">
                             <div class="d-flex justify-space-between align-center gap-2">
-                                <StatusChip Status="@cc.Status" />
+                                <span class="d-flex align-center gap-2"><StatusChip Status="@cc.Status" /><NoticeBadges Record="@cc.Record" /></span>
                                 @if (cc.Assessed) { <span class="cn-small cn-muted cn-num">dukungan @F(cc.Entail) · bertentangan @F(cc.Contradict)</span> }
                                 else if (cc.LexicalSimilarity is { } lx) { <span class="cn-small cn-muted cn-num">kemiripan kata @F(lx)</span> }
                             </div>
@@ -185,7 +185,7 @@
                                 @if (InLibrary(cc)) { <span class="cn-small cn-muted">sudah di pustaka</span> }
                                 else
                                 {
-                                    <MudButton Size="Size.Small" Variant="@(cc.Status == "supported" ? Variant.Filled : Variant.Outlined)" Color="Color.Primary"
+                                    <MudButton Size="Size.Small" Variant="@(cc.Status == "supported" && !cc.Record.IsRetracted ? Variant.Filled : Variant.Outlined)" Color="Color.Primary"
                                                StartIcon="@Icons.Material.Rounded.LibraryAdd" Disabled="@_saving" OnClick="@(() => AddToLibrary(cc))">Tambah ke pustaka</MudButton>
                                 }
                             </div>
@@ -215,6 +215,7 @@
                 <p class="cn-detail__venue">@r.Venue @r.Year</p>
                 @if (r.Identifiers.Doi is { } doi) { <p class="cn-mono cn-small mb-0">@doi</p> }
                 <div class="mt-2"><StatusChip Status="@s.Status" Strong="true" /></div>
+                <NoticeBadges Record="@r" Detailed="true" />
 
                 <h3>Penilaian terhadap klaim</h3>
                 @if (s.Assessed)

@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 from app.academic_retrieval.deduplication import UnifiedRecord, deduplicate
 from app.academic_retrieval.errors import ProviderError
 from app.academic_retrieval.metadata_normalizer import ProviderSearchResult, SearchQuery
+from app.academic_retrieval.notices import attach_notices
 from app.decision_engine import DecisionThresholds, Status, SupportSignals, decide_support
 from app.evidence_retrieval import chunks_from_record, evidence_scope
 from app.hybrid_retrieval import max_retrieval_score, retrieve
@@ -192,11 +193,13 @@ ASSESS_BATCH = 5  # kandidat per batch NLI: hasil bertahap tetap muncul, forward
 
 
 def _sort(cands: list[Candidate]) -> list[Candidate]:
+    # Karya yang ditarik selalu di bawah: tidak layak direkomendasikan sebagai pendukung, apa pun skornya.
     def key(c: Candidate) -> tuple[float, ...]:
+        pulled = 1.0 if c.record.retracted else 0.0
         if c.assessed:
             lead = c.contradict if c.status == "contradictory" else c.entail
-            return (_ORDER[c.status], -(lead or 0.0), c.search_rank)
-        return (_ORDER["not_assessed"], -(c.lexical_similarity or 0.0), c.search_rank)
+            return (pulled, _ORDER[c.status], -(lead or 0.0), c.search_rank)
+        return (pulled, _ORDER["not_assessed"], -(c.lexical_similarity or 0.0), c.search_rank)
 
     return sorted(cands, key=key)
 
@@ -316,6 +319,7 @@ async def recommend(
     no_abs = [(i + 1, r) for i, r in enumerate(records) if not r.abstract]
     pool = with_abs[: req.max_candidates]
     extra = [] if req.require_abstract else no_abs[: max(0, req.max_candidates - len(pool))]
+    await attach_notices([r for _, r in pool + extra], reg)
 
     model_status: Literal["ready", "not_installed"] = "ready"
     model_message: str | None = None

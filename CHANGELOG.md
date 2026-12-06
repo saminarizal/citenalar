@@ -4,6 +4,9 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 
 ## [Unreleased]
 
+### Added
+- Cek retraksi: setiap publikasi di Pencarian akademik, Verifikasi sitasi, dan Rekomendasi sitasi dicek ke Crossref (`updated-by`, termasuk data Retraction Watch). Karya yang ditarik diberi tanda "Ditarik" dan penjelasan dengan tautan pemberitahuan; expression of concern dan koreksi juga ditandai. Di rekomendasi, karya yang ditarik selalu diurutkan paling bawah. Status verifikasi tidak berubah; retraksi dilaporkan sebagai temuan tersendiri.
+
 ## [0.1.3] - 2026-12-06 (pra-rilis)
 
 Catatan rilis: `docs/release-notes/v0.1.3.md`.
