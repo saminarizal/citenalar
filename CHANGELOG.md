@@ -4,6 +4,15 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-06 (pra-rilis)
+
+Catatan rilis: `docs/release-notes/v0.1.5.md`.
+
+### Fixed
+- Parafrase berjejak: model kecil (qwen2.5:3b di ThinkPad T470) menjawab daftar kalimat kosong. Format jawaban kini mewajibkan 2 sampai N kalimat, masing-masing dengan teks dan minimal satu id sumber; instruksi memuat contoh bentuk JSON; bila jawaban tetap kosong, satu percobaan ulang dengan peringatan (jumlah percobaan dilaporkan).
+- Parafrase berjejak: kalimat memakai orang ketiga; kalimat yang masih memakai "we/our/kami" dari penulis sumber diberi catatan.
+- Lab: kalibrator Platt divergen pada skor NLI yang jenuh (keluaran hanya 0 atau 1). Skor kini dipotong sebelum logit, regularisasi L2 untuk kedua parameter, dan langkah Newton diredam.
+
 ## [0.1.4] - 2026-12-06 (pra-rilis)
 
 Catatan rilis: `docs/release-notes/v0.1.4.md`.
