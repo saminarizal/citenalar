@@ -40,7 +40,8 @@ public sealed record ParaphraseResultDto(
     IReadOnlyDictionary<string, string> Checks,
     IReadOnlyDictionary<string, double> Thresholds,
     IReadOnlyDictionary<string, int> TimingsMs,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes,
+    int Attempts = 1);
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,

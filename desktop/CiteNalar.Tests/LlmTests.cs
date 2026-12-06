@@ -18,7 +18,7 @@ public sealed class LlmTests
          "accepted":1,"rejected":1,
          "llm":{"total_ms":42000,"load_ms":3000,"prompt_tokens":300,"prompt_ms":9000,"output_tokens":150,"output_ms":30000},
          "tokens_per_s":5.0,"checks":{"embedding":"e@1","nli":"n@1"},"thresholds":{"entail":0.5,"copy_overlap":0.6},
-         "timings_ms":{"llm":42100,"checks":800,"total":42900},"notes":["Eksperimen."]}
+         "timings_ms":{"llm":42100,"checks":800,"total":42900},"notes":["Eksperimen.","Percobaan pertama tidak menghasilkan kalimat; hasil ini dari percobaan kedua."],"attempts":2}
         """;
 
     [Fact]
@@ -35,6 +35,8 @@ public sealed class LlmTests
         Assert.Contains("LLM 42.1 s (memuat model 3.0 s), pemeriksaan 0.8 s, total 42.9 s", text);
         Assert.Contains("- [supported] Emotionally intense videos held audiences longer. ← S2 entail=0.90 salin=0.10", text);
         Assert.Contains("- [no_source] Recall improved. ← ", text);
+        Assert.Contains("Kalimat: 1 lolos, 1 ditolak; percobaan LLM: 2", text);
+        Assert.Contains("Catatan: Percobaan pertama tidak menghasilkan kalimat", text);
     }
 
     [Fact]
@@ -45,5 +47,7 @@ public sealed class LlmTests
         Assert.False(s.Available);
         Assert.Empty(s.Models);
         Assert.Equal("qwen2.5:3b", s.DefaultModel);
+        var r = JsonSerializer.Deserialize(Json.Replace(",\"attempts\":2", ""), LlmJsonContext.Default.ParaphraseResultDto)!;
+        Assert.Equal(1, r.Attempts); // engine lama tanpa field attempts
     }
 }
