@@ -42,6 +42,9 @@ public sealed class EngineVerificationClient(IEngineHost host) : IVerificationCl
         return await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
     }
 
+    public Task<AnnotateResultDto> AnnotateDocxAsync(AnnotateRequestDto request, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "v1/documents/annotate", JsonContent.Create(request, Json.AnnotateRequestDto), Json.AnnotateResultDto, ct);
+
     public Task<ModelsDto> GetModelsAsync(CancellationToken ct = default) =>
         SendAsync(HttpMethod.Get, "v1/models", null, Json.ModelsDto, ct);
 

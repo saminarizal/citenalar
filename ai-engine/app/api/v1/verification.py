@@ -23,6 +23,7 @@ from app.model_management import REGISTRY, ModelManager, ModelUnavailable, ml_av
 from app.pipeline import CitationInput, CitationResult, PipelineConfig, verify_citation
 from app.pipeline.jobs import ItemResult, VerificationManager, VerifyJobStatus, VerifyRequest
 from app.reporting import to_csv, to_html, to_json
+from app.reporting.docx_annotate import AnnotateReport, DocxAnnotation, annotate_docx, annotated_filename
 
 router = APIRouter(prefix="/v1", tags=["verification"])
 
@@ -117,6 +118,37 @@ async def parse(body: ParseIn, request: Request) -> JSONResponse | ParseOut:
     except DocumentError as exc:
         return error_response(400, ErrorCode.VALIDATION_ERROR, str(exc))
     return ParseOut(document=_view(doc, body.include_sentences), extraction=extract(doc))
+
+
+class AnnotateIn(BaseModel):
+    path: str  # dokumen DOCX di dalam folder data engine; aslinya tidak diubah
+    annotations: list[DocxAnnotation] = Field(min_length=1, max_length=2000)
+    author: str = Field(default="CiteNalar", max_length=60)
+
+
+class AnnotateOut(BaseModel):
+    filename: str
+    content_base64: str
+    report: AnnotateReport
+
+
+@router.post("/documents/annotate", response_model=None)
+async def annotate(body: AnnotateIn, request: Request) -> JSONResponse | AnnotateOut:
+    """Salinan naskah DOCX dengan hasil verifikasi sebagai komentar Word."""
+    settings: EngineSettings = request.app.state.settings
+    try:
+        path = _safe_path(settings, body.path)
+        if path.suffix.lower() != ".docx":
+            raise DocumentError("Komentar hanya bisa ditambahkan ke dokumen Word (.docx).")
+        data = await asyncio.to_thread(path.read_bytes)
+        out, report = await asyncio.to_thread(annotate_docx, data, body.annotations, body.author)
+    except DocumentError as exc:
+        return error_response(400, ErrorCode.VALIDATION_ERROR, str(exc))
+    return AnnotateOut(
+        filename=annotated_filename(path.name),
+        content_base64=base64.b64encode(out).decode("ascii"),
+        report=report,
+    )
 
 
 class VerifyReferenceIn(BaseModel):

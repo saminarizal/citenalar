@@ -15,11 +15,13 @@ from urllib.parse import quote
 from app.academic_retrieval.metadata_normalizer import (
     Author,
     CitationCount,
+    EditorialNotice,
     Identifiers,
     ProviderSearchResult,
     Publication,
     SearchQuery,
     normalize_doi,
+    notices_from_crossref,
     strip_markup,
     utcnow_iso,
     year_from_parts,
@@ -39,9 +41,11 @@ BASE = "https://api.crossref.org"
 # Hanya field yang valid untuk `select` di route /works (diverifikasi live 2026-12-05;
 # `language` TIDAK tersedia sebagai select).
 SELECT = (
-    "DOI,title,author,issued,container-title,publisher,type,is-referenced-by-count,ISSN,abstract,URL,license"
+    "DOI,title,author,issued,container-title,publisher,type,is-referenced-by-count,ISSN,abstract,URL,license,"
+    "updated-by"
 )
 PAGE = 100
+NOTICE_CHUNK = 20
 
 POLITE = {"default": RatePolicy(8, 2), "list": RatePolicy(2.5, 2)}
 PUBLIC = {"default": RatePolicy(4, 1), "list": RatePolicy(0.9, 1)}
@@ -140,6 +144,33 @@ class CrossrefProvider(HttpProvider):
             out[doi] = None if data is None else self.normalize(data.get("message", {}))
         return out
 
+    async def get_notices(self, dois: list[str]) -> dict[str, list[EditorialNotice]]:
+        """Pemberitahuan editorial (retraksi, koreksi, ...) untuk banyak DOI sekaligus.
+
+        Satu permintaan per NOTICE_CHUNK DOI (`filter=doi:a,doi:b`). DOI yang tidak ada di Crossref tidak
+        muncul di hasil; DOI yang ada tanpa pemberitahuan dipetakan ke daftar kosong.
+        """
+        uniq = sorted({d for d in (normalize_doi(x) for x in dois) if d})
+        out: dict[str, list[EditorialNotice]] = {}
+        for i in range(0, len(uniq), NOTICE_CHUNK):
+            chunk = uniq[i : i + NOTICE_CHUNK]
+            flt = ",".join(f"doi:{d}" for d in chunk)
+            params = self._params({"filter": flt, "select": "DOI,updated-by", "rows": len(chunk)})
+
+            async def call(pp: dict[str, Any] = params) -> Any:
+                resp = await self.http.request(
+                    "GET", f"{BASE}/works", params=pp, endpoint_class=self._endpoint("list")
+                )
+                assert resp is not None
+                return resp.json()
+
+            data = await self.guarded(call)
+            for it in (data.get("message") or {}).get("items") or []:
+                d = normalize_doi(it.get("DOI"))
+                if d:
+                    out[d] = notices_from_crossref(it.get("updated-by"))
+        return out
+
     async def test_connection(self) -> ConnectionResult:
         t0 = time.perf_counter()
 
@@ -198,4 +229,5 @@ class CrossrefProvider(HttpProvider):
             else None,
             source_url=m.get("URL") or (f"https://doi.org/{doi}" if doi else None),
             retrieved_at=now,
+            notices=notices_from_crossref(m.get("updated-by")),
         )

@@ -31,6 +31,7 @@ from app.academic_retrieval.metadata_normalizer import (
     SearchQuery,
     normalize_doi,
 )
+from app.academic_retrieval.notices import attach_notices
 from app.academic_retrieval.providers.base_provider import BaseAcademicProvider, ProviderStatus
 from app.academic_retrieval.registry import ProviderRegistry
 from app.citation_extraction import ReferenceEntry, fold
@@ -251,6 +252,7 @@ class MetadataVerifier:
         result.attempts = attempts
         result.indicators = indicators
         if matched is not None:
+            await attach_notices([matched], self.registry, self.th.timeout_s)
             result.existence = "found"
             result.matched, result.match_method = matched, method
             result.fields = _field_checks(ref, matched, self.th)

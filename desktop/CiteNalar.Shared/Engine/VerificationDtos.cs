@@ -206,6 +206,17 @@ public sealed record CitationResultDto(
     IReadOnlyDictionary<string, string> Models,
     IReadOnlyDictionary<string, int> TimingsMs);
 
+/// <summary>POST /v1/documents/annotate: salinan naskah DOCX dengan komentar Word (aslinya tidak diubah).</summary>
+public sealed record DocxAnnotationDto(string? Claim, string? Marker, string Text);
+
+public sealed record AnnotateRequestDto(string Path, IReadOnlyList<DocxAnnotationDto> Annotations, string Author = "CiteNalar");
+
+public sealed record AnnotationPlacementDto(int Index, string? Anchor, int? Paragraph);
+
+public sealed record AnnotateReportDto(int Placed, int NotFound, IReadOnlyList<AnnotationPlacementDto> Placements);
+
+public sealed record AnnotateResultDto(string Filename, string ContentBase64, AnnotateReportDto Report);
+
 public sealed record ItemResultDto(
     string CitationId,
     string ReferenceId,
@@ -251,6 +262,8 @@ public sealed record ModelDeleteDto(string ModelId, bool Removed);
 [JsonSerializable(typeof(ProviderErrorEnvelope))]
 [JsonSerializable(typeof(Dictionary<string, int>))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
+[JsonSerializable(typeof(AnnotateRequestDto))]
+[JsonSerializable(typeof(AnnotateResultDto))]
 public sealed partial class VerificationJsonContext : JsonSerializerContext
 {
 }

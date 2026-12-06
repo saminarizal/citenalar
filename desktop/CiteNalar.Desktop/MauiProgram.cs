@@ -47,6 +47,9 @@ public static class MauiProgram
         builder.Services.AddSingleton<ISearchHistoryStore, SqliteSearchHistoryStore>();
         builder.Services.AddSingleton<SearchHistoryService>();
         builder.Services.AddSingleton<IVerificationClient, EngineVerificationClient>();
+        builder.Services.AddSingleton<CiteNalar.Application.Zotero.IZoteroClient, EngineZoteroClient>();
+        builder.Services.AddSingleton<CiteNalar.Application.Zotero.ZoteroService>();
+        builder.Services.AddSingleton<CiteNalar.Application.Llm.ILlmClient, EngineLlmClient>();
         builder.Services.AddSingleton<IWorkspaceStore, SqliteWorkspaceStore>();
         builder.Services.AddSingleton<CiteNalar.Application.Library.ILibraryStore, SqliteLibraryStore>();
         builder.Services.AddSingleton<CiteNalar.Application.Library.LibraryService>();
@@ -56,6 +59,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<DashboardService>();
         builder.Services.AddSingleton<CiteNalar.Application.Analytics.CitationAnalyticsService>();
         builder.Services.AddSingleton<CiteNalar.Application.Reports.ProjectReportService>();
+        builder.Services.AddSingleton<CiteNalar.Application.Reports.ManuscriptExportService>();
         builder.Services.AddSingleton<UiPreferences>();
         builder.Services.AddSingleton<NotificationCenter>();
         builder.Services.AddSingleton<EngineMonitor>();

@@ -87,6 +87,19 @@ public sealed record ClusterMemberDto(
 
 public sealed record FieldConflictDto(string Field, IReadOnlyDictionary<string, JsonElement> Values);
 
+/// <summary>Pemberitahuan editorial dari Crossref <c>updated-by</c> (penerbit atau Retraction Watch).</summary>
+public sealed record EditorialNoticeDto(
+    string Type,
+    string? Label,
+    string? NoticeDoi,
+    string? Date,
+    string? Source,
+    string Provider = "crossref")
+{
+    /// <summary>Retraksi atau penarikan: karya tidak boleh dikutip sebagai pendukung.</summary>
+    public bool IsRetraction => Type is "retraction" or "withdrawal";
+}
+
 /// <summary>Satu klaster hasil dedup. Jumlah sitasi per provider — tidak pernah dijumlahkan.</summary>
 public sealed record UnifiedRecordDto(
     string ClusterId,
@@ -112,10 +125,17 @@ public sealed record UnifiedRecordDto(
     string MetadataStatus,
     IReadOnlyList<FieldConflictDto> Conflicts,
     IReadOnlyList<string> PossibleDuplicates,
-    IReadOnlyList<string> AccessNotes)
+    IReadOnlyList<string> AccessNotes,
+    // Opsional: rekaman lama (pustaka, riwayat) tidak memuatnya.
+    IReadOnlyList<EditorialNoticeDto>? Notices = null,
+    bool NoticesChecked = false)
 {
     public int? CitationsFrom(string provider) =>
         CitationCounts.FirstOrDefault(c => c.Provider == provider)?.Count;
+
+    public IReadOnlyList<EditorialNoticeDto> NoticeList => Notices ?? [];
+
+    public bool IsRetracted => NoticeList.Any(n => n.IsRetraction);
 }
 
 public sealed record ResultsPageDto(
@@ -223,6 +243,7 @@ public sealed record ModelWarmupDto(string Embedding, string Nli, int LoadMs);
 [JsonSerializable(typeof(TranslatePreviewDto))]
 [JsonSerializable(typeof(JobStatusDto))]
 [JsonSerializable(typeof(ResultsPageDto))]
+[JsonSerializable(typeof(UnifiedRecordDto))]
 [JsonSerializable(typeof(BiblioRequestDto))]
 [JsonSerializable(typeof(BiblioMetricsDto))]
 [JsonSerializable(typeof(CacheStatsDto))]

@@ -240,6 +240,7 @@
                                 <div class="cn-result__title">@(r.Title ?? "(tanpa judul)")</div>
                                 <div class="cn-result__by">@AuthorsShort(r.Authors)@(r.Venue is null ? "" : $" · {r.Venue}")@(r.Year is null ? "" : $" · {r.Year}")</div>
                                 <div class="cn-result__meta">
+                                    <NoticeBadges Record="@r" />
                                     @foreach (var src in r.Sources) { <span class="cn-chip-src">@src</span> }
                                     @if (r.Identifiers.Doi is { } doi) { <span class="cn-mono">@doi</span> }
                                     <span class="cn-num">Sitasi (@_citeProvider): @(r.CitationsFrom(_citeProvider)?.ToString(System.Globalization.CultureInfo.CurrentCulture) ?? "—")</span>
@@ -324,6 +325,7 @@
                 </div>
                 <p class="cn-detail__by">@string.Join("; ", s.Authors.Select(a => a.Name))</p>
                 <p class="cn-detail__venue">@s.Venue @(s.Year) @(s.Publisher is null ? "" : $"· {s.Publisher}") @(s.DocumentType is null ? "" : $"· {s.DocumentType}")</p>
+                <NoticeBadges Record="@s" Detailed="true" />
 
                 <div class="cn-detail__actions">
                     @if (s.Identifiers.Doi is { } d2) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.OpenInNew" OnClick="@(() => Open($"https://doi.org/{d2}"))">Buka DOI</MudButton> }

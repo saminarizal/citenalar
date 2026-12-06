@@ -216,6 +216,33 @@ def _support(
     return status, confidence, True, rules
 
 
+_NOTICE_TEXT: dict[str, tuple[str, Literal["info", "warning", "error"]]] = {
+    "retraction": ("Karya ini telah DITARIK (retraction)", "error"),
+    "withdrawal": ("Karya ini telah DITARIK (withdrawal)", "error"),
+    "expression_of_concern": ("Penerbit menerbitkan expression of concern untuk karya ini", "warning"),
+    "correction": ("Karya ini memiliki koreksi", "info"),
+    "other": ("Karya ini memiliki pemberitahuan editorial", "info"),
+}
+_NOTICE_SOURCE = {"retraction-watch": "Retraction Watch via Crossref", "publisher": "penerbit via Crossref"}
+
+
+def notice_findings(meta: MetadataVerification) -> list[Finding]:
+    """Retraksi dan pemberitahuan editorial lain. Tidak mengubah status: status menilai klaim dan metadata,
+    retraksi dilaporkan di sampingnya agar penulis tidak mengutip karya yang sudah ditarik."""
+    m = meta.matched
+    if m is None:
+        return []
+    out: list[Finding] = []
+    for n in m.notices:
+        text, sev = _NOTICE_TEXT[n.type]
+        bits = [b for b in (n.date, _NOTICE_SOURCE.get(n.source or "", n.source)) if b]
+        detail = text + (f" ({'; '.join(bits)})" if bits else "") + "."
+        if n.notice_doi:
+            detail += f" Pemberitahuan: https://doi.org/{n.notice_doi}"
+        out.append(Finding(type=f"notice_{n.type}", severity=sev, detail=detail))
+    return out
+
+
 def _metadata_findings(meta: MetadataVerification) -> list[Finding]:
     out: list[Finding] = []
     for i in meta.indicators:
@@ -231,6 +258,7 @@ def _metadata_findings(meta: MetadataVerification) -> list[Finding]:
                     + (f" (skor {f.score})" if f.score is not None else ""),
                 )
             )
+    out.extend(notice_findings(meta))
     if meta.coverage == "partial":
         failed = sorted({a.provider for a in meta.attempts if a.outcome == "error"})
         out.append(

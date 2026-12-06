@@ -7,7 +7,9 @@
         {
             <span class="cn-small cn-muted">penilaian dukungan: <StatusChip Status="@sec" Plain="true" /></span>
         }
+        <NoticeBadges Record="@Result.Metadata.Matched" />
     </div>
+    <NoticeBadges Record="@Result.Metadata.Matched" Detailed="true" />
     <p class="cn-verdict__text">@Result.Explanation.Text</p>
     @if (Result.Explanation.Points.Count > 0)
     {

@@ -1,0 +1,94 @@
+@* Pemberitahuan editorial (retraksi, expression of concern, koreksi) dari Crossref updated-by.
+   Compact: tanda kecil di daftar. Detailed: kotak penjelasan dengan tautan pemberitahuan. *@
+@if (Record is { } r && r.NoticeList.Count > 0)
+{
+    @if (Detailed)
+    {
+        foreach (var n in r.NoticeList)
+        {
+            <div class="cn-notice cn-notice--@Tone(n)" role="@(n.IsRetraction ? "alert" : "note")">
+                <MudIcon Icon="@Icon(n)" Size="Size.Small" aria-hidden="true" />
+                <div>
+                    <b>@Title(n)</b>
+                    <span>@Body(n)</span>
+                    <span class="cn-small cn-muted">@Meta(n)</span>
+                    @if (n.NoticeDoi is { } d)
+                    {
+                        <MudLink Class="cn-small" OnClick="@(() => OpenNotice(d))">Buka pemberitahuan</MudLink>
+                    }
+                </div>
+            </div>
+        }
+    }
+    else
+    {
+        foreach (var n in r.NoticeList)
+        {
+            <span class="cn-tag cn-tag--@Tone(n)" title="@($"{Title(n)}. {Meta(n)}")">
+                <MudIcon Icon="@Icon(n)" Size="Size.Small" aria-hidden="true" />@Short(n)
+            </span>
+        }
+    }
+}
+
+@code {
+    [Parameter] public UnifiedRecordDto? Record { get; set; }
+    [Parameter] public bool Detailed { get; set; }
+
+    // Tautan dibuka di browser sistem, bukan di WebView aplikasi.
+    private static async Task OpenNotice(string doi)
+    {
+        if (Uri.TryCreate($"https://doi.org/{doi}", UriKind.Absolute, out var uri)) { await Launcher.Default.OpenAsync(uri); }
+    }
+
+    public static string Short(EditorialNoticeDto n) => n.Type switch
+    {
+        "retraction" or "withdrawal" => "Ditarik",
+        "expression_of_concern" => "Expression of concern",
+        "correction" => "Ada koreksi",
+        _ => "Pemberitahuan editorial",
+    };
+
+    private static string Title(EditorialNoticeDto n) => n.Type switch
+    {
+        "retraction" => "Karya ini telah ditarik (retraction)",
+        "withdrawal" => "Karya ini telah ditarik (withdrawal)",
+        "expression_of_concern" => "Penerbit menerbitkan expression of concern",
+        "correction" => "Karya ini memiliki koreksi",
+        _ => "Karya ini memiliki pemberitahuan editorial",
+    };
+
+    private static string Body(EditorialNoticeDto n) => n.Type switch
+    {
+        "retraction" or "withdrawal" => "Jangan dikutip sebagai pendukung klaim. Bila tetap disebut, nyatakan bahwa karya ini telah ditarik.",
+        "expression_of_concern" => "Penerbit meragukan sebagian isi karya ini. Baca pemberitahuannya sebelum mengutip.",
+        "correction" => "Periksa apakah bagian yang Anda kutip ikut dikoreksi.",
+        _ => "Baca pemberitahuannya sebelum mengutip.",
+    };
+
+    private static string Meta(EditorialNoticeDto n)
+    {
+        var src = n.Source switch
+        {
+            "retraction-watch" => "Retraction Watch via Crossref",
+            "publisher" => "penerbit via Crossref",
+            null => "Crossref",
+            var s => $"{s} via Crossref",
+        };
+        return n.Date is { } d ? $"{d}, {src}" : src;
+    }
+
+    private static string Tone(EditorialNoticeDto n) => n.Type switch
+    {
+        "retraction" or "withdrawal" => "danger",
+        "expression_of_concern" => "warn",
+        _ => "info",
+    };
+
+    private static string Icon(EditorialNoticeDto n) => n.Type switch
+    {
+        "retraction" or "withdrawal" => Icons.Material.Rounded.Block,
+        "expression_of_concern" => Icons.Material.Rounded.ReportProblem,
+        _ => Icons.Material.Rounded.EditNote,
+    };
+}

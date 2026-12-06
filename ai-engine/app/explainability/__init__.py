@@ -75,7 +75,7 @@ def explain(
             else "No source could be reached; existence could not be checked."
         )
     for f in decision.findings:
-        if f.type.startswith(("indicator_", "metadata_")):
+        if f.type.startswith(("indicator_", "metadata_", "notice_")):
             pts.append(f.detail)
     if decision.support_assessed and support is not None:
         scope = {
