@@ -168,7 +168,11 @@
                                 @if (_paraBusy) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="CancelParagraph">Batal</MudButton> }
                                 else { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="ClearParagraph">Kosongkan</MudButton> }
                             </div>
-                            <p class="cn-hint mb-0">LLM lokal (Ollama) menulis paragraf hanya dari kalimat bukti kandidat yang dipilih; setiap kalimat diperiksa ulang. Di laptop tanpa GPU sekitar 45 detik; paragraf pertama setelah aplikasi dibuka bisa 1,5 menit.@(_paraLang == "id" ? " Pemeriksa berbahasa Inggris, jadi pemeriksaan paragraf bahasa Indonesia kurang andal." : "")</p>
+                            <p class="cn-hint mb-0">LLM lokal (Ollama) menulis paragraf hanya dari kalimat bukti kandidat yang dipilih; setiap kalimat diperiksa ulang, dan kalimat yang ditolak ditulis ulang satu kali. Di laptop tanpa GPU sekitar 45–90 detik; paragraf pertama setelah aplikasi dibuka bisa lebih lama.@(_paraLang == "id" ? " Bahasa Indonesia: kalimat ditulis dan diperiksa dalam bahasa Inggris, lalu diterjemahkan." : "")</p>
+                            @if (PickedWeak is > 0 and var weak && !_paraBusy)
+                            {
+                                <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@weak dari @_picked.Count kandidat terpilih tidak berstatus Didukung. Kalimat buktinya tidak menyatakan klaim Anda, jadi kalimat dari sumber ini kemungkinan besar ditolak. Pilih kandidat berstatus Didukung untuk hasil terbaik.</MudAlert>
+                            }
                             @if (_paraBusy)
                             {
                                 <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-2" />
@@ -178,7 +182,7 @@
                             {
                                 <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@_paraError <a href="settings/models">Buka Model AI</a></MudAlert>
                             }
-                            <ParaphraseView Result="@_para" />
+                            <ParaphraseView Result="@_para" Sources="@(Run?.ParagraphSources)" PickedStatuses="@(Run?.ParagraphPickedStatuses)" />
                         </section>
                     }
                     @if (res.ModelStatus != "ready")
@@ -351,6 +355,8 @@
     private bool _paraBusy => Run?.ParagraphBusy ?? false;
     private string? _paraError => Run?.ParagraphError;
     private string _paraLang = "en";
+    private int PickedWeak => _result is null ? 0
+        : CiteNalar.Application.Llm.ParagraphBuilder.WeakPicks(_result.Candidates.Where(c => _picked.Contains(c.Record.ClusterId)));
     private System.Diagnostics.Stopwatch _paraClock => Run?.ParagraphClock ?? Idle;
 
     private bool CanRun => !_busy && !_paraBusy && _providers.Count > 0 && (_claim ?? "").Trim().Length is >= 10 and <= 2000;

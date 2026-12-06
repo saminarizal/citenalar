@@ -59,14 +59,79 @@ public static class ParagraphBuilder
                 .Distinct().Take(MaxSentencesPerSource).ToList())).ToList();
     }
 
-    /// <summary>Paragraf akhir: kalimat yang didukung, ditambah kalimat sintesis yang dipilih penulis.</summary>
+    /// <summary>Paragraf akhir: kalimat yang didukung, ditambah kalimat sintesis yang dipilih penulis. Bila engine
+    /// menerjemahkan (paragraf bahasa Indonesia), terjemahan yang dipakai; yang diperiksa tetap kalimat bahasa Inggrisnya.</summary>
     public static string Compose(ParaphraseResultDto r, IReadOnlySet<int> includedSynthesis)
     {
         ArgumentNullException.ThrowIfNull(r);
         ArgumentNullException.ThrowIfNull(includedSynthesis);
         return string.Join(' ', r.Sentences
             .Where(s => s.Status == "supported" || (s.Status == "synthesis" && includedSynthesis.Contains(s.Index)))
-            .Select(s => s.CitedText));
+            .Select(s => Shown(r, s)));
+    }
+
+    /// <summary>Kalimat yang ditampilkan: terjemahan bila ada, selain itu kalimat yang diperiksa.</summary>
+    public static string Shown(ParaphraseResultDto r, SentenceCheckDto s)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        ArgumentNullException.ThrowIfNull(s);
+        return r.Translated && !string.IsNullOrWhiteSpace(s.CitedTranslation) ? s.CitedTranslation : s.CitedText;
+    }
+
+    /// <summary>Kandidat terpilih yang tidak berstatus Didukung: kalimat buktinya tidak menyatakan klaim, sehingga
+    /// kalimat paragraf dari sumber ini kemungkinan besar ditolak.</summary>
+    public static int WeakPicks(IEnumerable<RecommendCandidateDto> picked)
+    {
+        ArgumentNullException.ThrowIfNull(picked);
+        return picked.Count(c => c.Status != "supported");
+    }
+
+    /// <summary>
+    /// Paragraf kutipan tanpa AI: kalimat bukti terbaik setiap sumber sebagai kutipan langsung dengan sitasinya.
+    /// Selalu sesuai sumber karena isinya kutipan; dipakai bila tidak ada parafrase yang lolos.
+    /// </summary>
+    public static string QuoteParagraph(IEnumerable<ParaSourceDto> sources)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        return string.Join(' ', sources
+            .Where(s => s.Sentences.Count > 0)
+            .Select(s => $"\u201C{s.Sentences[0].Trim().TrimEnd('.')}\u201D ({s.Citation})."));
+    }
+
+    /// <summary>
+    /// Penjelasan dan langkah berikutnya bila tidak ada kalimat yang lolos, berdasarkan hasil engine dan status
+    /// kandidat yang dipilih. Kosong bila ada kalimat yang lolos.
+    /// </summary>
+    public static IReadOnlyList<string> Diagnose(ParaphraseResultDto r, IReadOnlyCollection<string>? pickedStatuses)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        if (r.Accepted > 0) { return []; }
+        var hints = new List<string>();
+        if (r.Sentences.Count == 0)
+        {
+            hints.Add("Model tidak menulis kalimat apa pun. Coba lagi, atau pakai model yang lebih besar (`ollama pull qwen2.5:7b`) lalu pilih di Model AI.");
+            return hints;
+        }
+        var weak = pickedStatuses?.Count(s => s != "supported") ?? 0;
+        if (weak > 0)
+        {
+            hints.Add($"{weak} dari {pickedStatuses!.Count} sumber terpilih tidak berstatus Didukung: kalimat buktinya tidak menyatakan klaim Anda. Pilih kandidat berstatus Didukung, lalu buat ulang.");
+        }
+        if (r.Sentences.Any(s => s.Status == "synthesis"))
+        {
+            hints.Add("Ada kalimat Sintesis: gabungan sumbernya mendukung, tetapi tidak satu sumber pun sendirian. Centang \"Sertakan di paragraf\" bila Anda setuju, atau tulis sebagai argumen Anda sendiri.");
+        }
+        if (r.Sentences.Any(s => s.Status == "too_close"))
+        {
+            hints.Add("Ada kalimat yang terlalu mirip sumber: lebih tepat dijadikan kutipan langsung (lihat paragraf kutipan).");
+        }
+        if (r.Sentences.Any(s => s.Status is "not_supported" or "no_source" or "unknown_source"))
+        {
+            hints.Add(r.RejectedFirstRound > 0
+                ? "Sumber yang dipilih tidak menyatakan isi kalimat buatan LLM, bahkan setelah ditulis ulang satu kali. Pakai paragraf kutipan di bawah, atau tulis sendiri dari kalimat buktinya."
+                : "Sumber yang dipilih tidak menyatakan isi kalimat buatan LLM. Pakai paragraf kutipan di bawah, atau tulis sendiri dari kalimat buktinya.");
+        }
+        return hints;
     }
 
     private static string Family(AuthorDto a)
@@ -95,13 +160,15 @@ public static class LlmBenchmarkText
             $"Model: {r.Model} ({r.Lang}); pemeriksa: {string.Join(", ", r.Checks.Select(kv => $"{kv.Key}={kv.Value}"))}",
             $"Kecepatan: {r.TokensPerS?.ToString("0.0", ci) ?? "?"} token/s; {r.Llm.OutputTokens} token keluaran, {r.Llm.PromptTokens} token prompt",
             $"Waktu: LLM {S(r.TimingsMs.GetValueOrDefault("llm"))} (memuat model {S(r.Llm.LoadMs)}), pemeriksaan {S(r.TimingsMs.GetValueOrDefault("checks"))}, total {S(r.TimingsMs.GetValueOrDefault("total"))}",
-            $"Kalimat: {r.Accepted} lolos, {r.Rejected} ditolak; percobaan LLM: {r.Attempts}",
+            $"Kalimat: {r.Accepted} lolos, {r.Rejected} ditolak; percobaan LLM: {r.Attempts}; ditulis ulang: {r.RejectedFirstRound} (lolos {r.Repaired})",
+            $"Bahasa: {r.Lang}; diperiksa dalam {r.CheckedLang}{(r.Translated ? ", lalu diterjemahkan" : "")}; waktu perbaikan {S(r.TimingsMs.GetValueOrDefault("repair"))}, terjemahan {S(r.TimingsMs.GetValueOrDefault("translate"))}",
         };
         lines.AddRange(r.Notes.Where(n => n.Contains("percobaan", StringComparison.OrdinalIgnoreCase)).Select(n => $"Catatan: {n}"));
         foreach (var s in r.Sentences)
         {
             var scores = s.Entail is { } e ? $" entail={e.ToString("0.00", ci)} salin={s.CopyOverlap?.ToString("0.00", ci)}" : "";
-            lines.Add($"- [{s.Status}] {s.Text} ← {string.Join(",", s.Claimed)}{scores}");
+            lines.Add($"- [{s.Status}{(s.Repaired ? ", ditulis ulang" : "")}] {s.Text} ← {string.Join(",", s.Claimed)}{scores}");
+            if (s.Translation is { } t) { lines.Add($"  ID: {t}"); }
         }
         return string.Join('\n', lines);
     }

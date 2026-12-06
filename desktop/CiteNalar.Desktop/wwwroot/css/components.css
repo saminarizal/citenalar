@@ -551,3 +551,4 @@ a.cn-timeline__title:hover { text-decoration: underline; }
 
 /* Panel paragraf (parafrase berjejak) di atas daftar kandidat rekomendasi. */
 .cn-para-panel { border: 1px solid var(--cn-border); border-radius: 10px; padding: 12px 14px; background: var(--cn-surface); }
+.cn-para-zero { border-left: 3px solid var(--cn-st-unsupported); padding: 8px 0 8px 12px; margin: 8px 0 12px; }

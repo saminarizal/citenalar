@@ -156,10 +156,14 @@ public sealed class RecommendationTracker(
             }
             var picked = result.Candidates.Where(c => run.Picked.Contains(c.Record.ClusterId)).ToList();
             var sources = ParagraphBuilder.Sources(picked);
+            run.ParagraphSources = sources;
+            run.ParagraphPickedStatuses = picked.Where(ParagraphBuilder.CanUse).Take(ParagraphBuilder.MaxSources).Select(c => c.Status).ToList();
             run.Paragraph = await llm.ParaphraseAsync(
                 new ParaphraseRequestDto(sources, result.Claim, lang, model, Math.Clamp(sources.Count + 1, 2, 4)), ct).ConfigureAwait(false);
-            notifications.Add($"Paragraf selesai: {run.Paragraph.Accepted} kalimat lolos", Short(result.Claim), "recommend",
-                NotificationKind.Success);
+            notifications.Add(run.Paragraph.Accepted > 0
+                    ? $"Paragraf selesai: {run.Paragraph.Accepted} kalimat lolos"
+                    : "Paragraf selesai: tidak ada kalimat yang lolos, paragraf kutipan tersedia",
+                Short(result.Claim), "recommend", run.Paragraph.Accepted > 0 ? NotificationKind.Success : NotificationKind.Warning);
         }
         catch (OperationCanceledException) { run.ParagraphError = "Dibatalkan."; }
         catch (Exception ex)
@@ -185,6 +189,8 @@ public sealed class RecommendationTracker(
         run.Picked.Clear();
         run.Paragraph = null;
         run.ParagraphError = null;
+        run.ParagraphSources = [];
+        run.ParagraphPickedStatuses = [];
         Notify();
     }
 

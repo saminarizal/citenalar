@@ -50,4 +50,25 @@ public sealed class LlmTests
         var r = JsonSerializer.Deserialize(Json.Replace(",\"attempts\":2", ""), LlmJsonContext.Default.ParaphraseResultDto)!;
         Assert.Equal(1, r.Attempts); // engine lama tanpa field attempts
     }
+
+    [Fact]
+    public void Repair_and_translation_fields_deserialize_and_appear_in_the_summary()
+    {
+        var json = Json
+            .Replace("\"notes\":[]},", "\"notes\":[],\"translation\":\"Video yang emosional ditonton lebih lama.\",\"cited_translation\":\"Video yang emosional ditonton lebih lama (Contoh A, 2023).\",\"repaired\":true},", StringComparison.Ordinal)
+            .Replace("\"attempts\":2", "\"attempts\":1,\"checked_lang\":\"en\",\"rejected_first_round\":2,\"repaired\":1,\"translated\":true", StringComparison.Ordinal)
+            .Replace("\"lang\":\"en\"", "\"lang\":\"id\"", StringComparison.Ordinal)
+            .Replace("\"total\":42900", "\"repair\":20000,\"translate\":9000,\"total\":42900", StringComparison.Ordinal);
+        var r = JsonSerializer.Deserialize(json, LlmJsonContext.Default.ParaphraseResultDto)!;
+        Assert.True(r.Translated);
+        Assert.Equal((2, 1, "en"), (r.RejectedFirstRound, r.Repaired, r.CheckedLang));
+        Assert.True(r.Sentences[0].Repaired);
+        Assert.Equal("Video yang emosional ditonton lebih lama (Contoh A, 2023).", ParagraphBuilder.Shown(r, r.Sentences[0]));
+
+        var text = LlmBenchmarkText.Summary(r, "T470");
+        Assert.Contains("ditulis ulang: 2 (lolos 1)", text);
+        Assert.Contains("Bahasa: id; diperiksa dalam en, lalu diterjemahkan; waktu perbaikan 20.0 s, terjemahan 9.0 s", text);
+        Assert.Contains("- [supported, ditulis ulang] Emotionally intense videos held audiences longer.", text);
+        Assert.Contains("  ID: Video yang emosional ditonton lebih lama.", text);
+    }
 }
