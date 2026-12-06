@@ -23,8 +23,9 @@ public static class LlmBenchmarkText
             $"Model: {r.Model} ({r.Lang}); pemeriksa: {string.Join(", ", r.Checks.Select(kv => $"{kv.Key}={kv.Value}"))}",
             $"Kecepatan: {r.TokensPerS?.ToString("0.0", ci) ?? "?"} token/s; {r.Llm.OutputTokens} token keluaran, {r.Llm.PromptTokens} token prompt",
             $"Waktu: LLM {S(r.TimingsMs.GetValueOrDefault("llm"))} (memuat model {S(r.Llm.LoadMs)}), pemeriksaan {S(r.TimingsMs.GetValueOrDefault("checks"))}, total {S(r.TimingsMs.GetValueOrDefault("total"))}",
-            $"Kalimat: {r.Accepted} lolos, {r.Rejected} ditolak",
+            $"Kalimat: {r.Accepted} lolos, {r.Rejected} ditolak; percobaan LLM: {r.Attempts}",
         };
+        lines.AddRange(r.Notes.Where(n => n.Contains("percobaan", StringComparison.OrdinalIgnoreCase)).Select(n => $"Catatan: {n}"));
         foreach (var s in r.Sentences)
         {
             var scores = s.Entail is { } e ? $" entail={e.ToString("0.00", ci)} salin={s.CopyOverlap?.ToString("0.00", ci)}" : "";

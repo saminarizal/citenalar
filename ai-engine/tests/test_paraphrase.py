@@ -224,3 +224,71 @@ def test_api_status_benchmark_and_errors(tmp_path: Path) -> None:
     with client as c:
         assert c.get("/v1/llm/status", headers=h).json()["available"] is False
         assert c.post("/v1/llm/benchmark", json={}, headers=h).status_code == 503
+
+
+def sequence_ollama(outputs: list[dict[str, Any]], seen: list[dict[str, Any]]) -> httpx.MockTransport:
+    """Ollama tiruan yang menjawab berurutan; mencatat body permintaan."""
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content)
+        seen.append(body)
+        out = outputs[min(len(seen) - 1, len(outputs) - 1)]
+        return httpx.Response(
+            200,
+            json={
+                "message": {"content": json.dumps(out)},
+                "done": True,
+                "total_duration": 5_000_000_000,
+                "load_duration": 0,
+                "prompt_eval_count": 285,
+                "prompt_eval_duration": 400_000_000,
+                "eval_count": 16,
+                "eval_duration": 4_200_000_000,
+            },
+        )
+
+    return httpx.MockTransport(handler)
+
+
+async def test_empty_answer_is_retried_once_and_schema_requires_sentences() -> None:
+    # Hasil nyata di T470 (6 Des 2026): qwen2.5:3b menjawab {"sentences": []} → 0 kalimat.
+    seen: list[dict[str, Any]] = []
+    good = {"sentences": [LLM_OUT["sentences"][0]]}
+    async with OllamaClient(transport=sequence_ollama([{"sentences": []}, good], seen)) as c:
+        res = await paraphrase(BENCHMARK, Models(), c)
+    assert res.attempts == 2 and res.accepted == 1
+    assert res.llm.output_tokens == 32 and res.llm.prompt_tokens == 570  # dua percobaan dijumlahkan
+    assert any("percobaan kedua" in n for n in res.notes)
+    sch = seen[0]["format"]["properties"]["sentences"]
+    assert sch["minItems"] == 2 and sch["maxItems"] == BENCHMARK.max_sentences
+    assert sch["items"]["properties"]["sources"]["minItems"] == 1
+    assert '{"sentences": [{"text":' in seen[0]["messages"][1]["content"]
+    assert "no usable sentences" in seen[1]["messages"][1]["content"]
+    assert seen[1]["options"]["seed"] == 14
+
+
+async def test_still_empty_after_retry_explains_next_step() -> None:
+    seen: list[dict[str, Any]] = []
+    async with OllamaClient(
+        transport=sequence_ollama([{"sentences": [{"text": "  ", "sources": []}]}], seen)
+    ) as c:
+        res = await paraphrase(BENCHMARK, Models(), c)
+    assert len(seen) == 2 and res.attempts == 2 and res.sentences == []
+    assert any("qwen2.5:7b" in n for n in res.notes)
+
+
+def test_first_person_from_the_source_authors_is_flagged() -> None:
+    # Keluaran nyata qwen2.5:3b di T470 (6 Des 2026) menyalin "we analyzed" dari abstrak.
+    ev = number_sources(BENCHMARK.sources)
+    out = [
+        {
+            "text": "Using regression models of viewing time, we analyzed 1,200 short news videos and found that "
+            "videos with strongly positive or negative emotional tone kept viewers engaged for longer periods "
+            "compared to neutral videos.",
+            "sources": ["S1", "S2"],
+        }
+    ]
+    c = check_sentences(out, ev, FakeEmbedder(), RuleNLI())[0]  # type: ignore[arg-type]
+    assert c.status == "supported" and c.copy_overlap == 0.2903
+    assert any("orang ketiga" in n for n in c.notes)
+    assert "third person" in __import__("app.paraphrase", fromlist=["SYSTEM"]).SYSTEM
