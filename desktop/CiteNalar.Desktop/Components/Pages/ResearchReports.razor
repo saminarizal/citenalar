@@ -2,6 +2,7 @@
 @inject WorkspaceService Workspace
 @inject IWorkspaceStore Store
 @inject ProjectReportService Reports
+@inject ManuscriptExportService Manuscripts
 @inject ISnackbar Snackbar
 
 <PageTitle>Laporan riset — CiteNalar</PageTitle>
@@ -35,21 +36,29 @@ else
                          Label="@($"{dd.Name} · {dd.Citations} sitasi · {Home.Ago(dd.VerifiedAt)}")" />
         }
 
-        <div class="cn-field__label mt-4">Bagian</div>
-        <MudCheckBox T="bool" @bind-Value="_summary" Label="Ringkasan" Dense="true" Size="Size.Small" />
-        <MudCheckBox T="bool" @bind-Value="_distribution" Label="Distribusi status" Dense="true" Size="Size.Small" />
-        <MudCheckBox T="bool" @bind-Value="_review" Label="Sitasi yang perlu ditinjau" Dense="true" Size="Size.Small" />
-        <MudCheckBox T="bool" @bind-Value="_details" Label="Detail per sitasi beserta bukti (laporan jauh lebih panjang)" Dense="true" Size="Size.Small" />
-        <MudCheckBox T="bool" @bind-Value="_method" Label="Metodologi dan versi model" Dense="true" Size="Size.Small" />
-        <MudCheckBox T="bool" @bind-Value="_log" Label="Lampiran: sumber yang ditanya" Dense="true" Size="Size.Small" />
-
         <div class="cn-field__label mt-4" id="fmt">Format</div>
         <MudToggleGroup T="string" @bind-Value="_format" Size="Size.Small" Outlined="true" aria-labelledby="fmt">
             <MudToggleItem Value="@("docx")" Text="DOCX" />
             <MudToggleItem Value="@("html")" Text="HTML" />
             <MudToggleItem Value="@("csv")" Text="CSV" />
+            <MudToggleItem Value="@("annotated")" Text="Naskah + komentar" />
         </MudToggleGroup>
-        <p class="cn-hint">PDF: buat HTML, lalu di browser pilih Cetak → Simpan sebagai PDF. Tata letaknya sudah disiapkan untuk dicetak.</p>
+        @if (Annotated)
+        {
+            <p class="cn-hint">Salinan naskah Word Anda dengan komentar di setiap penanda sitasi, plus satu komentar ringkasan di awal. Naskah asli tidak diubah. Dokumen PDF tidak bisa diberi komentar.</p>
+            <MudCheckBox T="bool" @bind-Value="_onlyReview" Label="Hanya sitasi yang perlu ditinjau" Dense="true" Size="Size.Small" />
+        }
+        else
+        {
+            <p class="cn-hint">PDF: buat HTML, lalu di browser pilih Cetak → Simpan sebagai PDF. Tata letaknya sudah disiapkan untuk dicetak.</p>
+            <div class="cn-field__label mt-4">Bagian</div>
+            <MudCheckBox T="bool" @bind-Value="_summary" Label="Ringkasan" Dense="true" Size="Size.Small" />
+            <MudCheckBox T="bool" @bind-Value="_distribution" Label="Distribusi status" Dense="true" Size="Size.Small" />
+            <MudCheckBox T="bool" @bind-Value="_review" Label="Sitasi yang perlu ditinjau" Dense="true" Size="Size.Small" />
+            <MudCheckBox T="bool" @bind-Value="_details" Label="Detail per sitasi beserta bukti (laporan jauh lebih panjang)" Dense="true" Size="Size.Small" />
+            <MudCheckBox T="bool" @bind-Value="_method" Label="Metodologi dan versi model" Dense="true" Size="Size.Small" />
+            <MudCheckBox T="bool" @bind-Value="_log" Label="Lampiran: sumber yang ditanya" Dense="true" Size="Size.Small" />
+        }
 
         <div class="cn-field__label mt-3" id="lng">Bahasa</div>
         <MudToggleGroup T="string" @bind-Value="_lang" Size="Size.Small" Outlined="true" aria-labelledby="lng">
@@ -58,7 +67,7 @@ else
         </MudToggleGroup>
 
         <MudButton Class="mt-4" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" StartIcon="@Icons.Material.Rounded.Download"
-                   Disabled="@(_busy || _selectedJobs.Count == 0)" OnClick="CreateAsync">Buat laporan</MudButton>
+                   Disabled="@(_busy || _selectedJobs.Count == 0)" OnClick="CreateAsync">@(Annotated ? "Buat naskah berkomentar" : "Buat laporan")</MudButton>
         <p class="cn-hint">Disimpan di folder Ekspor laporan lalu dibuka dengan aplikasi bawaan.</p>
 
         <div class="cn-field__label mt-4">Laporan tersimpan</div>
@@ -124,7 +133,8 @@ else
 
     private List<DocChoice>? _docs;
     private readonly HashSet<Guid> _selectedJobs = [];
-    private bool _summary = true, _distribution = true, _review = true, _details, _method = true, _log, _busy;
+    private bool _summary = true, _distribution = true, _review = true, _details, _method = true, _log, _busy, _onlyReview = true;
+    private bool Annotated => _format == "annotated";
     private string _format = "docx", _lang = "id";
     private string? _error;
     private ReportModel? _preview;
@@ -163,6 +173,7 @@ else
 
     private async Task CreateAsync()
     {
+        if (Annotated) { await CreateAnnotatedAsync(); return; }
         _busy = true;
         _error = null;
         try
@@ -188,12 +199,53 @@ else
         finally { _busy = false; }
     }
 
+    private async Task CreateAnnotatedAsync()
+    {
+        if (Workspace.ActiveProjectId is not { } pid) { return; }
+        _busy = true;
+        _error = null;
+        string? last = null;
+        try
+        {
+            Directory.CreateDirectory(AppPaths.ExportsDirectory);
+            foreach (var job in (_docs ?? []).Where(d => _selectedJobs.Contains(d.JobId)))
+            {
+                try
+                {
+                    var ex = await Manuscripts.ExportAsync(pid, job.JobId, _onlyReview, _lang);
+                    var path = FreePath(ex.FileName);
+                    await File.WriteAllBytesAsync(path, ex.Content);
+                    last = path;
+                    var missing = ex.NotFound > 0 ? $"; {ex.NotFound} klaim tidak ditemukan di naskah" : "";
+                    Snackbar.Add($"{Path.GetFileName(path)}: {ex.Placed} komentar{missing}.", ex.NotFound > 0 ? Severity.Warning : Severity.Success);
+                }
+                catch (NotSupportedException nse) { Snackbar.Add(nse.Message, Severity.Info); }
+            }
+            LoadHistory();
+            if (last is not null) { await OpenFile(last); }
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    // Tidak pernah menimpa berkas yang sudah ada.
+    private static string FreePath(string fileName)
+    {
+        var stem = Path.GetFileNameWithoutExtension(fileName);
+        var path = Path.Combine(AppPaths.ExportsDirectory, fileName);
+        for (var i = 2; File.Exists(path); i++) { path = Path.Combine(AppPaths.ExportsDirectory, $"{stem} {i}.docx"); }
+        return path;
+    }
+
     private void LoadHistory()
     {
         try
         {
             var dir = new DirectoryInfo(AppPaths.ExportsDirectory);
-            _history = dir.Exists ? dir.GetFiles("citenalar-laporan-*").OrderByDescending(f => f.LastWriteTimeUtc).ToList() : [];
+            _history = dir.Exists
+                ? dir.GetFiles("citenalar-laporan-*").Concat(dir.GetFiles("*(CiteNalar)*.docx"))
+                    .OrderByDescending(f => f.LastWriteTimeUtc).ToList()
+                : [];
         }
         catch (IOException) { _history = []; }
     }

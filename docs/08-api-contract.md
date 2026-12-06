@@ -107,6 +107,15 @@ Retraksi tidak mengubah status verifikasi (status menilai klaim dan metadata). I
 | POST | `/v1/documents/parse` | `{path}` (relatif/di dalam data dir engine; selain itu 400) **atau** `{filename, content_base64}`; `include_sentences?` → sinkron: `document` (bagian, peringatan, parser) + `extraction` (gaya sitasi, citations + status pemetaan `mapped/ambiguous/unmatched`, references terparse, claims dengan konteks, statistik). Implementasi Phase 4a. |
 | POST | `/v1/verify/reference` | `{reference: {raw?, doi?, title?, authors[], year?, venue?}, providers?, lang?}` → `metadata` (existence `found/not_found/unknown`, coverage, field checks, severity, indikator I1–I3/I6, attempt per provider) + `decision` (aturan 14 §5, `rules_fired`, `calibrated=false`) + `explanation` (template). Implementasi Phase 4a. |
 
+#### Naskah berkomentar
+
+`POST /v1/documents/annotate` `{path, annotations[{claim?, marker?, text}], author?}` → `{filename, content_base64,
+report{placed, not_found, placements[{index, anchor, paragraph}]}}`. `path` harus berada di folder data engine dan
+berformat `.docx`; file asli tidak ditulis ulang. Setiap anotasi ditempel sebagai komentar Word pada `marker` di
+dalam kalimat `claim` (`anchor="marker"`), atau pada seluruh kalimat (`"sentence"`) bila penanda tidak ditemukan;
+`claim` kosong = komentar ringkasan di paragraf pertama (`"document"`). Klaim yang tidak ditemukan dilaporkan
+(`anchor=null`) dan tidak ditempel di tempat lain. Isi komentar disusun aplikasi dari template.
+
 ### Verification (HCV-RAG)
 | Method | Path | Deskripsi |
 |---|---|---|

@@ -13,6 +13,7 @@ public interface IVerificationClient
     Task<VerifyResultsPageDto> GetResultsAsync(string jobId, int offset, int limit, CancellationToken ct = default);
     Task<VerifyJobStatusDto> CancelAsync(string jobId, CancellationToken ct = default);
     Task<byte[]> GetReportAsync(string jobId, string format, string lang, CancellationToken ct = default);
+    Task<AnnotateResultDto> AnnotateDocxAsync(AnnotateRequestDto request, CancellationToken ct = default);
     Task<ModelsDto> GetModelsAsync(CancellationToken ct = default);
     Task<ModelStateDto> DownloadModelAsync(string modelId, CancellationToken ct = default);
     Task<ModelVerifyDto> VerifyModelAsync(string modelId, CancellationToken ct = default);

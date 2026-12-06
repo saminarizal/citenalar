@@ -56,6 +56,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<DashboardService>();
         builder.Services.AddSingleton<CiteNalar.Application.Analytics.CitationAnalyticsService>();
         builder.Services.AddSingleton<CiteNalar.Application.Reports.ProjectReportService>();
+        builder.Services.AddSingleton<CiteNalar.Application.Reports.ManuscriptExportService>();
         builder.Services.AddSingleton<UiPreferences>();
         builder.Services.AddSingleton<NotificationCenter>();
         builder.Services.AddSingleton<EngineMonitor>();
