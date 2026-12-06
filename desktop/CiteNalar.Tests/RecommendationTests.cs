@@ -60,4 +60,23 @@ public sealed class RecommendationTests
         Assert.DoesNotContain("year_to", req);
         Assert.DoesNotContain("\"query\"", req);
     }
+
+    [Theory]
+    [InlineData(0, 15, 42, "Menilai kandidat 1–5 dari 15, berjalan 0:42.")]
+    [InlineData(5, 15, 7, "Menilai kandidat 6–10 dari 15, berjalan 0:07. 5 sudah dinilai dan tampil di bawah.")]
+    [InlineData(10, 12, 65, "Menilai kandidat 11–12 dari 12, berjalan 1:05. 10 sudah dinilai dan tampil di bawah.")]
+    [InlineData(12, 13, 3, "Menilai kandidat 13 dari 13, berjalan 0:03. 12 sudah dinilai dan tampil di bawah.")]
+    [InlineData(15, 15, 0, "15 dari 15 kandidat dinilai. Menyusun hasil…")]
+    [InlineData(0, 0, 0, "Menyiapkan penilaian…")]
+    public void Assessing_text_names_the_batch_in_progress(int assessed, int toAssess, int seconds, string expected) =>
+        Assert.Equal(expected, RecommendProgress.AssessingText(assessed, toAssess, 5, TimeSpan.FromSeconds(seconds)));
+
+    [Fact]
+    public void Clock_formats_minutes_and_hours()
+    {
+        Assert.Equal("0:00", RecommendProgress.Clock(TimeSpan.Zero));
+        Assert.Equal("2:05", RecommendProgress.Clock(TimeSpan.FromSeconds(125)));
+        Assert.Equal("1:00:09", RecommendProgress.Clock(TimeSpan.FromSeconds(3609)));
+        Assert.Equal("0:00", RecommendProgress.Clock(TimeSpan.FromSeconds(-3)));
+    }
 }

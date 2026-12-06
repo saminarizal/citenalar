@@ -36,6 +36,8 @@ jobs:
           [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Format versi harus X.Y.Z"; exit 1; }
           grep -q "__version__ = \"$V\"" ai-engine/app/__init__.py || { echo "::error::Versi AI Engine bukan $V"; exit 1; }
           grep -q "<ApplicationDisplayVersion>$V</ApplicationDisplayVersion>" desktop/CiteNalar.Desktop/CiteNalar.Desktop.csproj || { echo "::error::Versi Desktop bukan $V"; exit 1; }
+          grep -q "<Version>$V</Version>" desktop/Directory.Build.props || { echo "::error::Versi Directory.Build.props bukan $V"; exit 1; }
+          grep -q "Version=\"$V.0\"" desktop/CiteNalar.Desktop/Platforms/Windows/Package.appxmanifest || { echo "::error::Versi Package.appxmanifest bukan $V.0"; exit 1; }
           test -s "docs/release-notes/v$V.md" || { echo "::error::docs/release-notes/v$V.md belum ada"; exit 1; }
           if gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "::error::Rilis v$V sudah ada"; exit 1; fi
 

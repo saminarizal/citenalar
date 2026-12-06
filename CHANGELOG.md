@@ -4,6 +4,16 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-06 (pra-rilis)
+
+Catatan rilis: `docs/release-notes/v0.1.3.md`.
+
+### Changed
+- Rekomendasi sitasi: progres penilaian menyebut rentang kandidat yang sedang dinilai ("Menilai kandidat 1–5 dari 15, berjalan 0:42"), bilah progres bergerak selama satu kelompok dinilai, jam total berjalan, dan catatan bila satu kelompok lebih dari 20 detik.
+
+### Fixed
+- Status bar menampilkan versi aplikasi dari assembly; sebelumnya build Windows unpackaged menampilkan "0.1.0.0" dari `Package.appxmanifest`. Versi manifest kini ikut dinaikkan dan diperiksa saat rilis.
+
 ## [0.1.2] - 2026-12-06 (pra-rilis)
 
 Catatan rilis: `docs/release-notes/v0.1.2.md`.

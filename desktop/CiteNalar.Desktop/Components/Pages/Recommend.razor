@@ -111,7 +111,10 @@
                 <div class="pa-3 pb-0">
                     @if (_stage == "assessing" && _toAssess > 0)
                     {
-                        <MudProgressLinear Value="@(100.0 * _assessed / _toAssess)" Color="Color.Primary" aria-label="Progres penilaian" />
+                        @* bilah terisi per kelompok selesai; kilau bergerak menandakan kelompok berikutnya sedang dinilai *@
+                        <div class="@(_assessed < _toAssess ? "cn-progress-live" : "")">
+                            <MudProgressLinear Value="@(100.0 * _assessed / _toAssess)" Color="Color.Primary" aria-label="Progres penilaian" />
+                        </div>
                     }
                     else
                     {
@@ -119,8 +122,15 @@
                     }
                     <div class="d-flex align-center gap-2 mt-2">
                         <span class="cn-small cn-muted" role="status">@StageText</span>
-                        <MudButton Size="Size.Small" Variant="Variant.Text" Class="ml-auto" OnClick="Cancel">Batal</MudButton>
+                        <span class="cn-small cn-muted cn-num ml-auto" title="Waktu sejak pencarian dimulai">@RecommendProgress.Clock(_runClock.Elapsed)</span>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="Cancel">Batal</MudButton>
                     </div>
+                    @if (_stage == "assessing" && _assessed < _toAssess && _stageClock.Elapsed.TotalSeconds >= 20)
+                    {
+                        <div class="cn-small cn-muted mt-1">
+                            Masih berjalan. Tanpa GPU, satu kelompok berisi @AssessBatch kandidat bisa memakan 30–90 detik. Hasil kelompok ini tampil begitu selesai.
+                        </div>
+                    }
                 </div>
             }
             @if (_busy && (_result is null || _result.Candidates.Count == 0))
@@ -278,6 +288,9 @@
     private string? _jobId;
     private string _stage = "", _modelState = "";
     private int _assessed, _toAssess;
+    // Ukuran kelompok penilaian; sama dengan ASSESS_BATCH di ai-engine/app/recommendation.
+    private const int AssessBatch = 5;
+    private readonly System.Diagnostics.Stopwatch _runClock = new(), _stageClock = new();
 
     private bool CanRun => !_busy && _providers.Count > 0 && (_claim ?? "").Trim().Length is >= 10 and <= 2000;
 
@@ -342,6 +355,8 @@
         _result = null;
         _stage = "searching";
         _assessed = _toAssess = 0;
+        _runClock.Restart();
+        _stageClock.Restart();
         _cts = new CancellationTokenSource();
         try
         {
@@ -368,6 +383,8 @@
         {
             _busy = false;
             _jobId = null;
+            _runClock.Stop();
+            _stageClock.Stop();
             _cts?.Dispose();
             _cts = null;
         }
@@ -375,6 +392,8 @@
 
     private void Apply(RecommendJobStatusDto st)
     {
+        // jam tahap diulang setiap kali tahap berganti atau satu kelompok selesai dinilai
+        if (st.Stage != _stage || st.Assessed != _assessed) { _stageClock.Restart(); }
         _stage = st.Stage;
         _assessed = st.Assessed;
         _toAssess = st.ToAssess;
@@ -391,9 +410,10 @@
     {
         "searching" => $"Mencari di {_providers.Count} sumber…",
         "loading_models" => "Memuat model AI (hanya pertama kali)…",
-        "assessing" => $"Menilai abstrak: {_assessed} dari {_toAssess} kandidat. Kandidat yang sudah dinilai tampil di bawah.",
+        "assessing" => RecommendProgress.AssessingText(_assessed, _toAssess, AssessBatch, _stageClock.Elapsed),
         _ => "Menyelesaikan…",
     };
+
 
     private static string Timings(RecommendResultDto r)
     {

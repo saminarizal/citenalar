@@ -35,8 +35,15 @@
 
     private static readonly string AppVersion = GetVersion();
 
+    // Versi dibaca dari assembly (Directory.Build.props <Version>), bukan dari AppInfo:
+    // build Windows unpackaged mengambil AppInfo dari Package.appxmanifest, yang dulu tertinggal di 0.1.0.0.
     private static string GetVersion()
     {
+        var info = typeof(AppStatusBar).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>()
+            .FirstOrDefault()?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(info)) { return info.Split('+')[0]; }
         try { return AppInfo.Current.VersionString; }
         catch (Exception) { return typeof(AppStatusBar).Assembly.GetName().Version?.ToString(3) ?? "?"; }
     }
