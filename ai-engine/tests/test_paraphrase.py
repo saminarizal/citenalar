@@ -260,7 +260,7 @@ async def test_empty_answer_is_retried_once_and_schema_requires_sentences() -> N
     assert res.llm.output_tokens == 32 and res.llm.prompt_tokens == 570  # dua percobaan dijumlahkan
     assert any("percobaan kedua" in n for n in res.notes)
     sch = seen[0]["format"]["properties"]["sentences"]
-    assert sch["minItems"] == 1 and sch["maxItems"] == BENCHMARK.max_sentences
+    assert sch["minItems"] == 2 and sch["maxItems"] == BENCHMARK.max_sentences
     assert sch["items"]["properties"]["sources"]["minItems"] == 1
     assert '{"sentences": [{"text":' in seen[0]["messages"][1]["content"]
     assert "no usable sentences" in seen[1]["messages"][1]["content"]
@@ -275,3 +275,20 @@ async def test_still_empty_after_retry_explains_next_step() -> None:
         res = await paraphrase(BENCHMARK, Models(), c)
     assert len(seen) == 2 and res.attempts == 2 and res.sentences == []
     assert any("qwen2.5:7b" in n for n in res.notes)
+
+
+def test_first_person_from_the_source_authors_is_flagged() -> None:
+    # Keluaran nyata qwen2.5:3b di T470 (6 Des 2026) menyalin "we analyzed" dari abstrak.
+    ev = number_sources(BENCHMARK.sources)
+    out = [
+        {
+            "text": "Using regression models of viewing time, we analyzed 1,200 short news videos and found that "
+            "videos with strongly positive or negative emotional tone kept viewers engaged for longer periods "
+            "compared to neutral videos.",
+            "sources": ["S1", "S2"],
+        }
+    ]
+    c = check_sentences(out, ev, FakeEmbedder(), RuleNLI())[0]  # type: ignore[arg-type]
+    assert c.status == "supported" and c.copy_overlap == 0.2903
+    assert any("orang ketiga" in n for n in c.notes)
+    assert "third person" in __import__("app.paraphrase", fromlist=["SYSTEM"]).SYSTEM

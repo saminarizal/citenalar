@@ -33,6 +33,8 @@ DEFAULT_MODEL = "qwen2.5:3b"
 Status = Literal["supported", "too_close", "not_supported", "unknown_source", "no_source"]
 
 _WORD = re.compile(r"\w+", re.UNICODE)
+# "us" tanpa IGNORECASE agar "US" (Amerika Serikat) tidak ikut ditandai
+_FIRST_PERSON = re.compile(r"\b(?:[Ww]e|[Oo]urs?|us|[Kk]ami)\b")
 _LLM_CITES = re.compile(
     r"\s*\[(?:S?\d+(?:\s*[,;–-]\s*S?\d+)*)\]"  # [1], [S2, S3]
     r"|\s*\((?:S\d+(?:\s*[,;]\s*S\d+)*)\)"  # (S1, S2)
@@ -111,7 +113,7 @@ def schema(max_sentences: int) -> dict[str, Any]:
         "properties": {
             "sentences": {
                 "type": "array",
-                "minItems": 1,
+                "minItems": min(2, max_sentences),
                 "maxItems": max_sentences,
                 "items": {
                     "type": "object",
@@ -139,6 +141,8 @@ SYSTEM = " ".join(
         "Write in your own words: do not copy any run of more than three words.",
         "For every sentence you write, list the ids of the source sentences it paraphrases.",
         "Never put citations, author names, years or ids inside the sentence text.",
+        "Write about the studies in the third person (for example 'One study analysed ...');"
+        " never use 'we', 'our' or 'us', because the reader did not do these studies.",
     ]
 )
 
@@ -266,6 +270,11 @@ def check_sentences(
         claimed_best = max(sims[ev.index(by_id[x])] for x in known)
         if ev[best].id not in known and sims[best] - claimed_best > ALIGN_MARGIN:
             c.notes.append(f"Kalimat sumber yang paling mirip adalah {ev[best].id}, bukan yang disebut LLM.")
+        if _FIRST_PERSON.search(text):
+            c.notes.append(
+                "Memakai sudut pandang penulis sumber ('we/our/kami'): ubah ke orang ketiga, "
+                "mis. 'Sebuah studi menganalisis …', agar tidak terbaca sebagai penelitian Anda."
+            )
         if c.entail < TAU_ENTAIL:
             c.status = "not_supported"
             c.notes.append(
