@@ -5,6 +5,8 @@
 @inject EngineCoordinator Coordinator
 @inject LibraryService Library
 @inject ISnackbar Snackbar
+@inject CiteNalar.Application.Llm.ILlmClient Llm
+@implements IDisposable
 
 <PageTitle>Rekomendasi sitasi — CiteNalar</PageTitle>
 
@@ -151,6 +153,34 @@
                         @res.TotalFound hasil dari @string.Join(", ", res.ProvidersSearched.Select(ProviderName)); @res.Assessed dinilai.
                     </p>
                     @foreach (var e in res.Errors) { <MudAlert Severity="Severity.Warning" Dense="true">@ProviderName(e.Provider): @e.Message</MudAlert> }
+                    @if (_picked.Count > 0 || _para is not null || _paraBusy)
+                    {
+                        <section class="cn-para-panel" aria-label="Paragraf dari sumber terpilih">
+                            <div class="d-flex align-center gap-2 flex-wrap">
+                                <b>Paragraf dari @_picked.Count sumber terpilih</b>
+                                <span class="cn-tag cn-tag--info">eksperimen</span>
+                                <MudToggleGroup T="string" @bind-Value="_paraLang" Size="Size.Small" Outlined="true" aria-label="Bahasa paragraf" Class="ml-auto">
+                                    <MudToggleItem Value="@("en")" Text="English" />
+                                    <MudToggleItem Value="@("id")" Text="Indonesia" />
+                                </MudToggleGroup>
+                                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.EditNote"
+                                           Disabled="@(_paraBusy || _picked.Count == 0)" OnClick="MakeParagraph">Buat paragraf</MudButton>
+                                @if (_paraBusy) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="CancelParagraph">Batal</MudButton> }
+                                else { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="ClearParagraph">Kosongkan</MudButton> }
+                            </div>
+                            <p class="cn-hint mb-0">LLM lokal (Ollama) menulis paragraf hanya dari kalimat bukti kandidat yang dipilih; setiap kalimat diperiksa ulang. Di laptop tanpa GPU sekitar 45 detik; paragraf pertama setelah aplikasi dibuka bisa 1,5 menit.@(_paraLang == "id" ? " Pemeriksa berbahasa Inggris, jadi pemeriksaan paragraf bahasa Indonesia kurang andal." : "")</p>
+                            @if (_paraBusy)
+                            {
+                                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-2" />
+                                <span class="cn-small cn-muted" role="status">Menulis dan memeriksa paragraf, berjalan @RecommendProgress.Clock(_paraClock.Elapsed)…</span>
+                            }
+                            @if (_paraError is not null)
+                            {
+                                <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@_paraError <a href="settings/models">Buka Model AI</a></MudAlert>
+                            }
+                            <ParaphraseView Result="@_para" />
+                        </section>
+                    }
                     @if (res.ModelStatus != "ready")
                     {
                         <MudAlert Severity="Severity.Info" Dense="true">Model NLI belum terpasang, jadi dukungan tidak dinilai dan tidak ada kandidat yang ditandai Didukung. <a href="settings/models">Buka Model AI</a></MudAlert>
@@ -181,7 +211,13 @@
                             <span class="cn-small cn-muted">@Authors(cc.Record) (@(cc.Record.Year?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "t.t.")). @cc.Record.Venue</span>
                             <div>@foreach (var s in cc.Record.Sources) { <span class="cn-chip-src">@ProviderName(s)</span> }</div>
                             @if (ev is not null) { <p class="cn-cand__ev">@ev.Text</p> }
-                            <div class="d-flex gap-2 flex-wrap" @onclick:stopPropagation="true">
+                            <div class="d-flex gap-2 flex-wrap align-center" @onclick:stopPropagation="true">
+                                @if (CiteNalar.Application.Llm.ParagraphBuilder.CanUse(cc))
+                                {
+                                    <MudCheckBox T="bool" Value="@_picked.Contains(cc.Record.ClusterId)" ValueChanged="@(v => Pick(cc, v))" Dense="true" Size="Size.Small"
+                                                 Disabled="@(_paraBusy || (!_picked.Contains(cc.Record.ClusterId) && _picked.Count >= CiteNalar.Application.Llm.ParagraphBuilder.MaxSources))"
+                                                 Label="Pilih untuk paragraf" />
+                                }
                                 @if (InLibrary(cc)) { <span class="cn-small cn-muted">sudah di pustaka</span> }
                                 else
                                 {
@@ -293,6 +329,16 @@
     private const int AssessBatch = 5;
     private readonly System.Diagnostics.Stopwatch _runClock = new(), _stageClock = new();
 
+    // Parafrase berjejak (eksperimen)
+    private readonly HashSet<string> _picked = [];
+    private ParaphraseResultDto? _para;
+    private bool _paraBusy;
+    private string? _paraError;
+    private string _paraLang = "en";
+    private readonly System.Diagnostics.Stopwatch _paraClock = new();
+    private System.Threading.Timer? _paraTick;
+    private CancellationTokenSource? _paraCts;
+
     private bool CanRun => !_busy && _providers.Count > 0 && (_claim ?? "").Trim().Length is >= 10 and <= 2000;
 
     private IEnumerable<ClaimItem> VisibleClaims => _claims
@@ -354,6 +400,9 @@
         _selected = null;
         _filter = "all";
         _result = null;
+        _picked.Clear();
+        _para = null;
+        _paraError = null;
         _stage = "searching";
         _assessed = _toAssess = 0;
         _runClock.Restart();
@@ -517,4 +566,67 @@
             await Launcher.Default.OpenAsync(uri);
         }
     }
+
+    private void Pick(RecommendCandidateDto c, bool on)
+    {
+        if (on && _picked.Count < CiteNalar.Application.Llm.ParagraphBuilder.MaxSources) { _picked.Add(c.Record.ClusterId); }
+        else if (!on) { _picked.Remove(c.Record.ClusterId); }
+    }
+
+    private async Task MakeParagraph()
+    {
+        if (_result is null || _picked.Count == 0) { return; }
+        _paraBusy = true;
+        _paraError = null;
+        _para = null;
+        _paraCts = new CancellationTokenSource();
+        _paraClock.Restart();
+        _paraTick = new System.Threading.Timer(_ => InvokeAsync(StateHasChanged), null, 1000, 1000);
+        try
+        {
+            await Coordinator.EnsureReadyAsync();
+            var status = await Llm.StatusAsync(_paraCts.Token);
+            if (!status.Available)
+            {
+                _paraError = (status.Message ?? "Ollama tidak berjalan.") + " Pasang atau buka Ollama, lalu uji di menu Model AI.";
+                return;
+            }
+            var model = status.Models.FirstOrDefault(m => m.Name == status.DefaultModel)?.Name ?? status.Models.FirstOrDefault()?.Name;
+            if (model is null)
+            {
+                _paraError = $"Belum ada model di Ollama. Jalankan `ollama pull {status.DefaultModel}`.";
+                return;
+            }
+            var picked = _result.Candidates.Where(c => _picked.Contains(c.Record.ClusterId)).ToList();
+            var sources = CiteNalar.Application.Llm.ParagraphBuilder.Sources(picked);
+            _para = await Llm.ParaphraseAsync(new ParaphraseRequestDto(sources, _result.Claim, _paraLang, model,
+                Math.Clamp(sources.Count + 1, 2, 4)), _paraCts.Token);
+        }
+        catch (OperationCanceledException) { _paraError = "Dibatalkan."; }
+        catch (Exception ex) { _paraError = ex.Message; }
+        finally
+        {
+            _paraClock.Stop();
+            _paraTick?.Dispose();
+            _paraTick = null;
+            _paraBusy = false;
+        }
+    }
+
+    private void CancelParagraph() => _paraCts?.Cancel();
+
+    private void ClearParagraph()
+    {
+        _picked.Clear();
+        _para = null;
+        _paraError = null;
+    }
+
+    public void Dispose()
+    {
+        _paraTick?.Dispose();
+        _paraCts?.Cancel();
+        _paraCts?.Dispose();
+    }
+
 }

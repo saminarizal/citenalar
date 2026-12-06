@@ -20,6 +20,9 @@ public sealed class EngineLlmClient(IEngineHost host) : ILlmClient, IDisposable
     public Task<ParaphraseResultDto> BenchmarkAsync(LlmBenchmarkRequestDto request, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "v1/llm/benchmark", JsonContent.Create(request, Json.LlmBenchmarkRequestDto), Json.ParaphraseResultDto, ct);
 
+    public Task<ParaphraseResultDto> ParaphraseAsync(ParaphraseRequestDto request, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "v1/paraphrase", JsonContent.Create(request, Json.ParaphraseRequestDto), Json.ParaphraseResultDto, ct);
+
     private async Task<T> SendAsync<T>(HttpMethod method, string path, HttpContent? content, JsonTypeInfo<T> typeInfo, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative)) { Content = content };

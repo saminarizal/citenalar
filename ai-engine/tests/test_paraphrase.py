@@ -292,3 +292,40 @@ def test_first_person_from_the_source_authors_is_flagged() -> None:
     assert c.status == "supported" and c.copy_overlap == 0.2903
     assert any("orang ketiga" in n for n in c.notes)
     assert "third person" in __import__("app.paraphrase", fromlist=["SYSTEM"]).SYSTEM
+
+
+class SynthNLI:
+    """Kalimat 'Therefore …' hanya didukung oleh GABUNGAN S2+S3, tidak oleh salah satunya (kasus nyata T470)."""
+
+    tag = "synth-nli@0"
+
+    def predict(self, premises: list[str], hypothesis: str, batch_size: int = 8) -> list[NLIScores]:
+        out = []
+        for p in premises:
+            joint = "emotional tone" in p and "Sensational" in p
+            ok = joint or not hypothesis.startswith("Therefore")
+            out.append(
+                NLIScores(entail=0.98, neutral=0.01, contradict=0.01)
+                if ok
+                else NLIScores(entail=0.2, neutral=0.7, contradict=0.1)
+            )
+        return out
+
+
+def test_conclusion_drawn_across_sources_is_synthesis_not_supported() -> None:
+    ev = number_sources(BENCHMARK.sources)
+    out = [
+        {
+            "text": "One study found that emotionally intense videos were watched for longer than neutral ones.",
+            "sources": ["S1", "S2"],
+        },
+        {
+            "text": "Therefore, emotional intensity appears to be more effective in maintaining viewer engagement than sensationalism.",
+            "sources": ["S2", "S3"],
+        },
+    ]
+    a, b = check_sentences(out, ev, FakeEmbedder(), SynthNLI())  # type: ignore[arg-type]
+    assert a.status == "supported" and a.single_entail == 0.98
+    assert b.status == "synthesis" and b.entail == 0.98 and b.single_entail == 0.2
+    assert any("argumen Anda sendiri" in n for n in b.notes)
+    assert b.cited_text.endswith("(Contoh A, 2023).")
