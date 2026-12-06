@@ -5,6 +5,8 @@
 @inject EngineCoordinator Coordinator
 @inject LibraryService Library
 @inject ISnackbar Snackbar
+@inject RecommendationTracker Tracker
+@implements IDisposable
 
 <PageTitle>Rekomendasi sitasi — CiteNalar</PageTitle>
 
@@ -151,6 +153,34 @@
                         @res.TotalFound hasil dari @string.Join(", ", res.ProvidersSearched.Select(ProviderName)); @res.Assessed dinilai.
                     </p>
                     @foreach (var e in res.Errors) { <MudAlert Severity="Severity.Warning" Dense="true">@ProviderName(e.Provider): @e.Message</MudAlert> }
+                    @if (_picked.Count > 0 || _para is not null || _paraBusy)
+                    {
+                        <section class="cn-para-panel" aria-label="Paragraf dari sumber terpilih">
+                            <div class="d-flex align-center gap-2 flex-wrap">
+                                <b>Paragraf dari @_picked.Count sumber terpilih</b>
+                                <span class="cn-tag cn-tag--info">eksperimen</span>
+                                <MudToggleGroup T="string" @bind-Value="_paraLang" Size="Size.Small" Outlined="true" aria-label="Bahasa paragraf" Class="ml-auto">
+                                    <MudToggleItem Value="@("en")" Text="English" />
+                                    <MudToggleItem Value="@("id")" Text="Indonesia" />
+                                </MudToggleGroup>
+                                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.EditNote"
+                                           Disabled="@(_paraBusy || _picked.Count == 0)" OnClick="MakeParagraph">Buat paragraf</MudButton>
+                                @if (_paraBusy) { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="CancelParagraph">Batal</MudButton> }
+                                else { <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="ClearParagraph">Kosongkan</MudButton> }
+                            </div>
+                            <p class="cn-hint mb-0">LLM lokal (Ollama) menulis paragraf hanya dari kalimat bukti kandidat yang dipilih; setiap kalimat diperiksa ulang. Di laptop tanpa GPU sekitar 45 detik; paragraf pertama setelah aplikasi dibuka bisa 1,5 menit.@(_paraLang == "id" ? " Pemeriksa berbahasa Inggris, jadi pemeriksaan paragraf bahasa Indonesia kurang andal." : "")</p>
+                            @if (_paraBusy)
+                            {
+                                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-2" />
+                                <span class="cn-small cn-muted" role="status">Menulis dan memeriksa paragraf, berjalan @RecommendProgress.Clock(_paraClock.Elapsed)…</span>
+                            }
+                            @if (_paraError is not null)
+                            {
+                                <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@_paraError <a href="settings/models">Buka Model AI</a></MudAlert>
+                            }
+                            <ParaphraseView Result="@_para" />
+                        </section>
+                    }
                     @if (res.ModelStatus != "ready")
                     {
                         <MudAlert Severity="Severity.Info" Dense="true">Model NLI belum terpasang, jadi dukungan tidak dinilai dan tidak ada kandidat yang ditandai Didukung. <a href="settings/models">Buka Model AI</a></MudAlert>
@@ -181,7 +211,13 @@
                             <span class="cn-small cn-muted">@Authors(cc.Record) (@(cc.Record.Year?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "t.t.")). @cc.Record.Venue</span>
                             <div>@foreach (var s in cc.Record.Sources) { <span class="cn-chip-src">@ProviderName(s)</span> }</div>
                             @if (ev is not null) { <p class="cn-cand__ev">@ev.Text</p> }
-                            <div class="d-flex gap-2 flex-wrap" @onclick:stopPropagation="true">
+                            <div class="d-flex gap-2 flex-wrap align-center" @onclick:stopPropagation="true">
+                                @if (CiteNalar.Application.Llm.ParagraphBuilder.CanUse(cc))
+                                {
+                                    <MudCheckBox T="bool" Value="@_picked.Contains(cc.Record.ClusterId)" ValueChanged="@(v => Pick(cc, v))" Dense="true" Size="Size.Small"
+                                                 Disabled="@(_paraBusy || (!_picked.Contains(cc.Record.ClusterId) && _picked.Count >= CiteNalar.Application.Llm.ParagraphBuilder.MaxSources))"
+                                                 Label="Pilih untuk paragraf" />
+                                }
                                 @if (InLibrary(cc)) { <span class="cn-small cn-muted">sudah di pustaka</span> }
                                 else
                                 {
@@ -276,24 +312,48 @@
     private static readonly string[] StatusOrder =
         ["supported", "contradictory", "insufficient_evidence", "unsupported", "irrelevant_citation", "not_assessed"];
 
-    private string _mode = "doc", _doc = "", _filter = "all";
+    private string _mode = "doc", _doc = "";
     private string? _claim, _query, _claimKey, _error;
-    private bool _onlyProblem = true, _requireAbstract = true, _busy, _saving;
+    private bool _onlyProblem = true, _requireAbstract = true, _saving;
     private int? _yearFrom, _yearTo;
     private readonly HashSet<string> _providers = ["openalex", "s2", "crossref"];
     private List<ClaimItem> _claims = [];
-    private RecommendResultDto? _result;
-    private RecommendCandidateDto? _selected;
+    // Keadaan pencarian ada di RecommendationTracker (latar belakang); halaman hanya menampilkannya.
+    private RecommendRun? Run => Tracker.Current;
+    private bool _busy => Tracker.IsRunning;
+    private RecommendResultDto? _result => Run?.Result;
+    private RecommendCandidateDto? _selected
+    {
+        get => Run?.Result?.Candidates.FirstOrDefault(c => c.Record.ClusterId == Run.SelectedId);
+        set { if (Run is { } r) { r.SelectedId = value?.Record.ClusterId; } }
+    }
+    private string _filter
+    {
+        get => Run?.Filter ?? "all";
+        set { if (Run is { } r) { r.Filter = value; } }
+    }
+    private static readonly System.Diagnostics.Stopwatch Idle = new();
+    private static readonly HashSet<string> NoPicks = [];
+    private System.Threading.Timer? _tick;
     private HashSet<string> _libraryDois = [];
-    private CancellationTokenSource? _cts;
-    private string? _jobId;
-    private string _stage = "", _modelState = "";
-    private int _assessed, _toAssess;
+    private string _modelState = "";
+    private string _stage => Run?.Stage ?? "";
+    private int _assessed => Run?.Assessed ?? 0;
+    private int _toAssess => Run?.ToAssess ?? 0;
     // Ukuran kelompok penilaian; sama dengan ASSESS_BATCH di ai-engine/app/recommendation.
     private const int AssessBatch = 5;
-    private readonly System.Diagnostics.Stopwatch _runClock = new(), _stageClock = new();
+    private System.Diagnostics.Stopwatch _runClock => Run?.RunClock ?? Idle;
+    private System.Diagnostics.Stopwatch _stageClock => Run?.StageClock ?? Idle;
 
-    private bool CanRun => !_busy && _providers.Count > 0 && (_claim ?? "").Trim().Length is >= 10 and <= 2000;
+    // Parafrase berjejak (eksperimen) — juga di latar belakang
+    private HashSet<string> _picked => Run?.Picked ?? NoPicks;
+    private ParaphraseResultDto? _para => Run?.Paragraph;
+    private bool _paraBusy => Run?.ParagraphBusy ?? false;
+    private string? _paraError => Run?.ParagraphError;
+    private string _paraLang = "en";
+    private System.Diagnostics.Stopwatch _paraClock => Run?.ParagraphClock ?? Idle;
+
+    private bool CanRun => !_busy && !_paraBusy && _providers.Count > 0 && (_claim ?? "").Trim().Length is >= 10 and <= 2000;
 
     private IEnumerable<ClaimItem> VisibleClaims => _claims
         .Where(c => _doc.Length == 0 || (c.DocumentName ?? "Tanpa nama") == _doc)
@@ -305,6 +365,16 @@
 
     protected override async Task OnInitializedAsync()
     {
+        Tracker.Changed += OnTrackerChanged;
+        // jam berjalan (pencarian/paragraf) diperbarui tiap detik selama ada proses
+        _tick = new System.Threading.Timer(_ => { if (Tracker.IsRunning || _paraBusy) { InvokeAsync(StateHasChanged); } }, null, 1000, 1000);
+        var fromQuery = !string.IsNullOrWhiteSpace(ClaimFromQuery);
+        if (fromQuery && !Tracker.IsRunning && Run is { } old && old.Form.Claim != ClaimFromQuery!.Trim()) { Tracker.Dismiss(); }
+        if (Run is { } run && (!fromQuery || Tracker.IsRunning || run.Form.Claim == ClaimFromQuery!.Trim()))
+        {
+            RestoreForm(run);
+            fromQuery = false;
+        }
         try
         {
             if (await Workspace.EnsureActiveProjectAsync() is { } pid)
@@ -317,7 +387,7 @@
         }
         catch (Exception ex) { _error = ex.Message; }
         _ = WarmupAsync();
-        if (!string.IsNullOrWhiteSpace(ClaimFromQuery))
+        if (fromQuery)
         {
             _claim = ClaimFromQuery.Trim();
             _claimKey = _claims.FirstOrDefault(c => string.Equals(c.Claim, _claim, StringComparison.OrdinalIgnoreCase))?.Key;
@@ -349,62 +419,46 @@
 
     private async Task RunAsync()
     {
-        _busy = true;
         _error = null;
-        _selected = null;
-        _filter = "all";
-        _result = null;
-        _stage = "searching";
-        _assessed = _toAssess = 0;
-        _runClock.Restart();
-        _stageClock.Restart();
-        _cts = new CancellationTokenSource();
+        Tracker.Dismiss();
         try
         {
             await Coordinator.EnsureReadyAsync();
-            var req = new RecommendRequestDto((_claim ?? "").Trim(), string.IsNullOrWhiteSpace(_query) ? null : _query.Trim(),
+            var claim = (_claim ?? "").Trim();
+            var req = new RecommendRequestDto(claim, string.IsNullOrWhiteSpace(_query) ? null : _query.Trim(),
                 AllProviders.Select(p => p.Id).Where(_providers.Contains).ToList(), _yearFrom, _yearTo, RequireAbstract: _requireAbstract);
-            var st = await Search.StartRecommendAsync(req, _cts.Token);
-            _jobId = st.JobId;
-            while (true)
-            {
-                Apply(st);
-                StateHasChanged();
-                if (st.State != "running") { break; }
-                await Task.Delay(700, _cts.Token);
-                st = await Search.GetRecommendJobAsync(_jobId, _cts.Token);
-            }
-            if (st.State == "failed") { _error = st.Error ?? "Rekomendasi gagal."; }
-            if (st.State == "cancelled") { _error = "Pencarian dibatalkan."; }
-            if (_result is not null) { _query = _result.Query; }
+            await Tracker.StartAsync(req, new RecommendForm(_mode, _doc, _claimKey, claim, _query, _providers.ToList(), _yearFrom, _yearTo,
+                _requireAbstract, _onlyProblem));
         }
-        catch (OperationCanceledException) { _error = "Pencarian dibatalkan."; }
         catch (Exception ex) { _error = ex.Message; }
-        finally
-        {
-            _busy = false;
-            _jobId = null;
-            _runClock.Stop();
-            _stageClock.Stop();
-            _cts?.Dispose();
-            _cts = null;
-        }
     }
 
-    private void Apply(RecommendJobStatusDto st)
+    private void RestoreForm(RecommendRun run)
     {
-        // jam tahap diulang setiap kali tahap berganti atau satu kelompok selesai dinilai
-        if (st.Stage != _stage || st.Assessed != _assessed) { _stageClock.Restart(); }
-        _stage = st.Stage;
-        _assessed = st.Assessed;
-        _toAssess = st.ToAssess;
-        if (st.Result is { } r)
+        var f = run.Form;
+        _mode = f.Mode;
+        _doc = f.Doc;
+        _claimKey = f.ClaimKey;
+        _claim = f.Claim;
+        _query = f.Query ?? run.Result?.Query;
+        _providers.Clear();
+        foreach (var p in f.Providers) { _providers.Add(p); }
+        _yearFrom = f.YearFrom;
+        _yearTo = f.YearTo;
+        _requireAbstract = f.RequireAbstract;
+        _onlyProblem = f.OnlyProblem;
+        _paraLang = run.ParagraphLang;
+    }
+
+    private void OnTrackerChanged()
+    {
+        // kueri yang dibentuk engine ditampilkan setelah selesai, seperti sebelumnya
+        if (Run is { Finished: true, Result: { } r } run && string.IsNullOrWhiteSpace(_query) && run.Form.Claim == (_claim ?? "").Trim())
         {
-            _result = r;
-            _selected = _selected is null ? r.Candidates.FirstOrDefault()
-                : r.Candidates.FirstOrDefault(c => c.Record.ClusterId == _selected.Record.ClusterId) ?? r.Candidates.FirstOrDefault();
-            if (r.ModelStatus == "ready") { _modelState = "ready"; }
+            _query = r.Query;
         }
+        if (Run?.Result?.ModelStatus == "ready") { _modelState = "ready"; }
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private string StageText => _stage switch
@@ -428,14 +482,7 @@
         return string.Join(", ", parts) + ".";
     }
 
-    private async Task Cancel()
-    {
-        if (_jobId is { } id)
-        {
-            try { await Search.CancelRecommendAsync(id); } catch (Exception) { /* job mungkin sudah selesai atau kedaluwarsa */ }
-        }
-        _cts?.Cancel();
-    }
+    private async Task Cancel() => await Tracker.CancelAsync();
 
     private void ToggleProvider(string pid)
     {
@@ -517,4 +564,26 @@
             await Launcher.Default.OpenAsync(uri);
         }
     }
+
+    private void Pick(RecommendCandidateDto c, bool on) => Tracker.Pick(c.Record.ClusterId, on);
+
+    private async Task MakeParagraph()
+    {
+        try { await Coordinator.EnsureReadyAsync(); }
+        catch (Exception ex) { _error = ex.Message; return; }
+        // tidak ditunggu: paragraf dibuat di latar belakang dan tetap berjalan bila halaman ditinggalkan
+        _ = Tracker.StartParagraphAsync(_paraLang);
+    }
+
+    private void CancelParagraph() => Tracker.CancelParagraph();
+
+    private void ClearParagraph() => Tracker.ClearParagraph();
+
+    public void Dispose()
+    {
+        // proses tetap berjalan di RecommendationTracker; halaman hanya berhenti mendengarkan
+        Tracker.Changed -= OnTrackerChanged;
+        _tick?.Dispose();
+    }
+
 }

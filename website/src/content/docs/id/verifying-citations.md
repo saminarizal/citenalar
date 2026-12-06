@@ -49,7 +49,8 @@ Hasil yang sudah selesai dapat dibuka lagi kapan saja di **Riwayat verifikasi**,
 ## 6. Retraksi, rekomendasi, dan naskah berkomentar
 
 - **Ditarik**: bila publikasi yang dikutip sudah ditarik (data penerbit dan Retraction Watch via Crossref), hasilnya diberi tanda merah beserta tautan pemberitahuannya. Statusnya tidak berubah, tetapi karya itu sebaiknya tidak dikutip sebagai pendukung. Expression of concern dan koreksi juga ditandai.
-- **Cari sitasi pengganti**: untuk sitasi yang perlu ditinjau, tombol ini membuka Rekomendasi sitasi dengan klaim yang sama.
+- **Cari sitasi pengganti**: untuk sitasi yang perlu ditinjau, tombol ini membuka Rekomendasi sitasi dengan klaim yang sama. Pencarian dan penilaian kandidat berjalan di latar belakang: Anda boleh membuka menu lain, progresnya tampil di bilah status, dan notifikasi muncul saat selesai. Hasil hanya disimpan selama aplikasi terbuka.
+- **Buat paragraf (eksperimen)**: di Rekomendasi sitasi, centang hingga 5 kandidat yang sudah dinilai, lalu tekan *Buat paragraf*. LLM lokal (Ollama di komputer Anda) menulis paragraf hanya dari kalimat bukti kandidat itu, dengan sitasi dari metadata. Setiap kalimat diberi jejak sumber; yang tidak didukung tidak masuk paragraf, dan kesimpulan gabungan yang tidak didukung satu sumber pun ditandai *Sintesis: periksa*. Butuh Ollama dan model `qwen2.5:3b`; anggap hasilnya sebagai draf.
 - **Naskah berkomentar**: di Laporan riset, pilih format *Naskah + komentar* untuk mendapat salinan naskah Word dengan komentar di setiap penanda sitasi yang perlu ditinjau. Naskah asli tidak diubah; hanya untuk berkas .docx.
 
 ## Saran

@@ -548,3 +548,6 @@ a.cn-timeline__title:hover { text-decoration: underline; }
 /* Uji parafrase berjejak: satu blok per kalimat hasil LLM. */
 .cn-para-check { padding: 10px 0; border-top: 1px solid var(--cn-border); }
 .cn-para-check:first-of-type { border-top: 0; }
+
+/* Panel paragraf (parafrase berjejak) di atas daftar kandidat rekomendasi. */
+.cn-para-panel { border: 1px solid var(--cn-border); border-radius: 10px; padding: 12px 14px; background: var(--cn-surface); }

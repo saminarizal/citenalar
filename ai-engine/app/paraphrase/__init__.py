@@ -4,6 +4,8 @@ kalimat hasil diperiksa ulang tanpa mempercayai LLM.
 Pemeriksaan per kalimat (deterministik, model yang sama dengan verifikasi sitasi):
 1. Sumber: kalimat wajib menyebut id kalimat sumber yang ada (S1, S2, ...).
 2. Dukungan: NLI(kalimat sumber yang disebut → kalimat hasil). Tidak entail → `not_supported`.
+   Bila lebih dari satu sumber disebut dan TIDAK ADA satu kalimat sumber yang mendukung sendirian, padahal
+   gabungannya mendukung → `synthesis`: kesimpulan atau gabungan buatan LLM yang harus diputuskan penulis.
 3. Terlalu mirip: proporsi 4-gram kata kalimat hasil yang sama persis dengan sumber → `too_close` (tulis ulang
    atau kutip langsung).
 4. Keselarasan: kalimat sumber yang paling mirip menurut embedding dicatat; bila bukan yang disebut LLM,
@@ -30,7 +32,7 @@ TAU_COPY = 0.6  # proporsi 4-gram yang disalin
 ALIGN_MARGIN = 0.15
 DEFAULT_MODEL = "qwen2.5:3b"
 
-Status = Literal["supported", "too_close", "not_supported", "unknown_source", "no_source"]
+Status = Literal["supported", "synthesis", "too_close", "not_supported", "unknown_source", "no_source"]
 
 _WORD = re.compile(r"\w+", re.UNICODE)
 # "us" tanpa IGNORECASE agar "US" (Amerika Serikat) tidak ikut ditandai
@@ -78,6 +80,7 @@ class SentenceCheck(BaseModel):
     status: Status
     entail: float | None = None
     contradict: float | None = None
+    single_entail: float | None = None  # dukungan terbaik dari SATU kalimat sumber (hanya bila > 1 disebut)
     copy_overlap: float | None = None
     best_match: str | None = None
     best_match_score: float | None = None
@@ -264,8 +267,13 @@ def check_sentences(
             checks.append(c)
             continue
         premise = " ".join(by_id[x].text for x in known)
-        s = nli.predict([premise], text)[0]
+        # Satu panggilan NLI: gabungan sumber yang disebut, lalu (bila > 1) tiap kalimat sumber sendiri.
+        singles = [by_id[x].text for x in known] if len(known) > 1 else []
+        scores = nli.predict([premise, *singles], text)
+        s = scores[0]
         c.entail, c.contradict = round(float(s.entail), 4), round(float(s.contradict), 4)
+        if singles:
+            c.single_entail = round(max(float(x.entail) for x in scores[1:]), 4)
         c.copy_overlap = copy_overlap(text, [by_id[x].text for x in known])
         claimed_best = max(sims[ev.index(by_id[x])] for x in known)
         if ev[best].id not in known and sims[best] - claimed_best > ALIGN_MARGIN:
@@ -280,6 +288,13 @@ def check_sentences(
             c.notes.append(
                 "Sumber yang disebut tidak mendukung kalimat ini"
                 + (" (cenderung bertentangan)." if c.contradict >= TAU_ENTAIL else ".")
+            )
+        elif c.single_entail is not None and c.single_entail < TAU_ENTAIL:
+            c.status = "synthesis"
+            c.notes.append(
+                "Tidak ada satu kalimat sumber yang menyatakan ini sendirian; kalimat ini menggabungkan atau "
+                "menyimpulkan dari beberapa sumber. Pakai hanya bila Anda setuju; bila ini kesimpulan, tulis "
+                "sebagai argumen Anda sendiri, bukan sebagai temuan sumber."
             )
         elif c.copy_overlap >= TAU_COPY:
             c.status = "too_close"

@@ -10,6 +10,10 @@ public sealed record LlmStatusDto(bool Available, string Url, string? Version, I
 
 public sealed record LlmBenchmarkRequestDto(string Model, string Lang = "en");
 
+public sealed record ParaSourceDto(string SourceId, string Citation, IReadOnlyList<string> Sentences);
+
+public sealed record ParaphraseRequestDto(IReadOnlyList<ParaSourceDto> Sources, string? Topic, string Lang, string Model, int MaxSentences = 4);
+
 public sealed record OllamaStatsDto(int TotalMs, int LoadMs, int PromptTokens, int PromptMs, int OutputTokens, int OutputMs);
 
 public sealed record ParaEvidenceDto(string Id, string SourceId, string Citation, string Text);
@@ -26,7 +30,8 @@ public sealed record SentenceCheckDto(
     string? BestMatch,
     double? BestMatchScore,
     IReadOnlyList<ParaEvidenceDto> Evidence,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes,
+    double? SingleEntail = null);
 
 public sealed record ParaphraseResultDto(
     string Model,
@@ -48,6 +53,7 @@ public sealed record ParaphraseResultDto(
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(LlmStatusDto))]
 [JsonSerializable(typeof(LlmBenchmarkRequestDto))]
+[JsonSerializable(typeof(ParaphraseRequestDto))]
 [JsonSerializable(typeof(ParaphraseResultDto))]
 [JsonSerializable(typeof(ProviderErrorEnvelope))]
 public sealed partial class LlmJsonContext : JsonSerializerContext

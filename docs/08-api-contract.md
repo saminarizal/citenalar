@@ -124,7 +124,8 @@ default_model, message}`. `POST /v1/paraphrase {sources[{source_id, citation, se
 max_sentences}` → `{paragraph, sentences[{text, cited_text, claimed[], status, entail, contradict, copy_overlap,
 best_match, evidence[], notes[]}], accepted, rejected, llm{total_ms, load_ms, prompt_tokens, prompt_ms,
 output_tokens, output_ms}, tokens_per_s, checks, thresholds, timings_ms, notes}`. `status` ∈ `supported`,
-`too_close` (≥ 60% 4-gram sama dengan sumber), `not_supported` (entail < 0,5), `unknown_source`, `no_source`.
+`synthesis` (beberapa sumber disebut; gabungannya entail tetapi tidak ada satu kalimat sumber yang entail sendirian;
+`single_entail` = dukungan satu sumber terbaik), `too_close` (≥ 60% 4-gram sama dengan sumber), `not_supported` (entail < 0,5), `unknown_source`, `no_source`.
 `POST /v1/llm/benchmark {model, lang}` menjalankan contoh sintetis tetap. Galat: Ollama mati → 503
 `PROVIDER_UNAVAILABLE`; model belum diunduh → 404 `MODEL_NOT_INSTALLED`; model pemeriksa belum terpasang → 409.
 

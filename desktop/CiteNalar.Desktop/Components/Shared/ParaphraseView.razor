@@ -1,0 +1,89 @@
+@* Hasil parafrase berjejak: paragraf (didukung + sintesis yang dipilih penulis) dan jejak sumber per kalimat. *@
+@using CiteNalar.Application.Llm
+@inject ISnackbar Snackbar
+
+@if (Result is { } r)
+{
+    var paragraph = ParagraphBuilder.Compose(r, _include);
+    <div class="d-flex align-center gap-2 mt-2">
+        <h3 class="mb-0">Paragraf</h3>
+        <span class="cn-tag cn-tag--warn">Draf buatan AI</span>
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.ContentCopy" Class="ml-auto"
+                   Disabled="@(paragraph.Length == 0)" OnClick="@(() => CopyAsync(paragraph))">Salin paragraf</MudButton>
+    </div>
+    <p class="cn-callout">@(paragraph.Length == 0 ? "Tidak ada kalimat yang lolos pemeriksaan." : paragraph)</p>
+    <p class="cn-hint">Hanya kalimat yang didukung sumbernya yang masuk. Sunting dengan kata Anda sendiri, periksa sumber aslinya, dan ungkapkan penggunaan AI sesuai aturan kampus atau jurnal.</p>
+
+    <h3 class="mt-3">Jejak per kalimat</h3>
+    @foreach (var s in r.Sentences)
+    {
+        var sc = s;
+        <div class="cn-para-check">
+            <div class="d-flex align-center gap-2 flex-wrap">
+                <span class="cn-tag cn-tag--@Tone(sc.Status)"><MudIcon Icon="@Icon(sc.Status)" Size="Size.Small" aria-hidden="true" />@Label(sc.Status)</span>
+                @if (sc.Status == "synthesis")
+                {
+                    <MudCheckBox T="bool" Value="@_include.Contains(sc.Index)" ValueChanged="@(v => Toggle(sc.Index, v))" Dense="true" Size="Size.Small"
+                                 Label="Sertakan di paragraf" />
+                }
+            </div>
+            <p class="mb-1">@sc.CitedText</p>
+            <p class="cn-small cn-muted mb-1 cn-num">
+                @if (sc.Entail is { } e) { <span>dukungan @F(e)</span> }
+                @if (sc.SingleEntail is { } se) { <span> · dukungan satu sumber terbaik @F(se)</span> }
+                @if (sc.CopyOverlap is { } co) { <span> · kemiripan kata @F(co)</span> }
+            </p>
+            @foreach (var ev in sc.Evidence)
+            {
+                <p class="cn-small cn-muted mb-1"><b>@ev.Citation</b>: @ev.Text</p>
+            }
+            @foreach (var n in sc.Notes) { <p class="cn-small mb-1">@n</p> }
+        </div>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public ParaphraseResultDto? Result { get; set; }
+
+    private readonly HashSet<int> _include = [];
+    private ParaphraseResultDto? _seen;
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_seen, Result)) { _include.Clear(); _seen = Result; }
+    }
+
+    private void Toggle(int index, bool on)
+    {
+        if (on) { _include.Add(index); } else { _include.Remove(index); }
+    }
+
+    private async Task CopyAsync(string text)
+    {
+        await Clipboard.Default.SetTextAsync(text);
+        Snackbar.Add("Paragraf disalin. Sunting sebelum dipakai di naskah.", Severity.Success);
+    }
+
+    private static string F(double v) => v.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture);
+
+    public static string Label(string s) => s switch
+    {
+        "supported" => "Didukung sumber",
+        "synthesis" => "Sintesis: periksa",
+        "too_close" => "Terlalu mirip sumber",
+        "not_supported" => "Tidak didukung sumber",
+        "unknown_source" => "Sumber tidak dikenal",
+        "no_source" => "Tanpa sumber",
+        _ => s,
+    };
+
+    public static string Tone(string s) => s switch { "supported" => "ok", "synthesis" or "too_close" => "warn", _ => "danger" };
+
+    public static string Icon(string s) => s switch
+    {
+        "supported" => Icons.Material.Rounded.CheckCircle,
+        "synthesis" => Icons.Material.Rounded.Merge,
+        "too_close" => Icons.Material.Rounded.ContentCopy,
+        _ => Icons.Material.Rounded.Block,
+    };
+}

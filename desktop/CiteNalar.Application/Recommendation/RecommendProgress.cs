@@ -21,6 +21,15 @@ public static class RecommendProgress
         return $"Menilai {range} dari {toAssess}, berjalan {Clock(batchElapsed)}.{done}";
     }
 
+    /// <summary>Ringkasan singkat untuk bilah status, mis. "menilai 5/15 · 1:20" atau "mencari · 0:12".</summary>
+    public static string StatusBarText(string stage, int assessed, int toAssess, TimeSpan elapsed) => stage switch
+    {
+        "assessing" when toAssess > 0 => $"menilai {Math.Clamp(assessed, 0, toAssess)}/{toAssess} · {Clock(elapsed)}",
+        "loading_models" => $"memuat model · {Clock(elapsed)}",
+        "searching" => $"mencari · {Clock(elapsed)}",
+        _ => Clock(elapsed),
+    };
+
     /// <summary>Durasi sebagai m:ss, atau h:mm:ss setelah satu jam.</summary>
     public static string Clock(TimeSpan t)
     {
