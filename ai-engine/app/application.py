@@ -17,6 +17,7 @@ from app.core.security import LocalAuthMiddleware
 from app.metadata_verification import MetadataVerifier
 from app.model_management import ModelManager
 from app.pipeline.jobs import VerificationManager
+from app.recommendation import RecommendationManager
 
 
 def create_app(
@@ -35,6 +36,7 @@ def create_app(
         yield
         await app.state.search.aclose()
         await app.state.verify.aclose()
+        await app.state.recommend.aclose()
         await app.state.providers.aclose()
         if app.state.cache is not None:
             app.state.cache.close()
@@ -55,6 +57,7 @@ def create_app(
     app.state.search = SearchOrchestrator(app.state.providers, app.state.cache)
     app.state.models = ModelManager(settings.data_dir)
     app.state.verify = VerificationManager(lambda: MetadataVerifier(app.state.providers), app.state.models)
+    app.state.recommend = RecommendationManager(app.state.models, lambda: app.state.providers)
     app.state.background = set()
     app.add_middleware(LocalAuthMiddleware, token=token, allowed_hosts=allowed_hosts)
     app.include_router(system.router)

@@ -63,7 +63,7 @@ class FakeNLI:
 
     tag = "fake-nli@0"
 
-    def predict(self, premises: list[str], hypothesis: str) -> list[NLIScores]:
+    def predict(self, premises: list[str], hypothesis: str, batch_size: int = 8) -> list[NLIScores]:
         h = set(tokenize(hypothesis))
         out = []
         for p in premises:

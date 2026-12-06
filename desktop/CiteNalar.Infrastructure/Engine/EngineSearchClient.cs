@@ -66,6 +66,28 @@ public sealed class EngineSearchClient(IEngineHost host) : ISearchClient, IDispo
             ?? throw new EngineApiException((int)response.StatusCode, "EMPTY_BODY", "Engine returned an empty body.");
     }
 
+    public Task<RecommendJobStatusDto> StartRecommendAsync(RecommendRequestDto request, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "v1/recommend/jobs", JsonContent.Create(request, Json.RecommendRequestDto),
+            Json.RecommendJobStatusDto, ct);
+
+    public Task<RecommendJobStatusDto> GetRecommendJobAsync(string jobId, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Get, $"v1/recommend/jobs/{Uri.EscapeDataString(jobId)}", null, Json.RecommendJobStatusDto, ct);
+
+    public Task<RecommendJobStatusDto> CancelRecommendAsync(string jobId, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, $"v1/recommend/jobs/{Uri.EscapeDataString(jobId)}", null, Json.RecommendJobStatusDto, ct);
+
+    public async Task<ModelWarmupDto> WarmupModelsAsync(CancellationToken ct = default)
+    {
+        // Memuat model di CPU bisa lebih dari 60 detik pada laptop lama: pakai klien berbatas 5 menit.
+        Client();
+        _slow ??= EngineProcessManager.CreateHttpClient(_boundTo!, TimeSpan.FromMinutes(5));
+        using var msg = new HttpRequestMessage(HttpMethod.Post, new Uri("v1/models/warmup", UriKind.Relative));
+        using var response = await _slow.SendAsync(msg, ct).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
+        return await response.Content.ReadFromJsonAsync(Json.ModelWarmupDto, ct).ConfigureAwait(false)
+            ?? throw new EngineApiException((int)response.StatusCode, "EMPTY_BODY", "Engine returned an empty body.");
+    }
+
     private async Task<T> SendAsync<T>(HttpMethod method, string path, HttpContent? content, JsonTypeInfo<T> typeInfo,
         CancellationToken ct)
     {

@@ -6,7 +6,7 @@ const REPO = "saminarizal/citenalar";
 
 /** @typedef {"windows" | "macos" | "checksums" | "other"} AssetKind */
 /**
- * @typedef {{ name: string, size: number, url: string, kind: AssetKind, sha256: string | null }} Asset
+ * @typedef {{ name: string, size: number, url: string, kind: AssetKind, sha256: string | null, downloads: number }} Asset
  * @typedef {{ tag: string, name: string, url: string, publishedAt: string | null, prerelease: boolean, assets: Asset[] }} Release
  * @typedef {{ releases: Release[], error: string | null, fetchedAt: string, source: string }} ReleaseData
  */
@@ -53,6 +53,8 @@ export function normalizeReleases(raw, sums = {}) {
           url: String(a.browser_download_url),
           kind: assetKind(String(a.name)),
           sha256: sums[r.tag_name]?.[a.name] ?? (typeof a.digest === "string" && a.digest.startsWith("sha256:") ? a.digest.slice(7) : null),
+          // Jumlah unduhan berkas menurut GitHub (bukan jumlah orang unik); dibaca saat situs dibangun.
+          downloads: Number(a.download_count) || 0,
         })),
     }))
     .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)));
@@ -107,4 +109,15 @@ export function loadReleases() {
     }
   })();
   return cache;
+}
+
+/**
+ * Total unduhan installer (Windows + macOS) di semua rilis yang dipublikasikan. Checksum dan berkas lain
+ * tidak dihitung. @param {Release[]} releases
+ */
+export function installerDownloads(releases) {
+  return releases
+    .flatMap((r) => r.assets)
+    .filter((a) => a.kind === "windows" || a.kind === "macos")
+    .reduce((n, a) => n + a.downloads, 0);
 }

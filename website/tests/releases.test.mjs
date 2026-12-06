@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assetKind, normalizeReleases, parseSha256Sums } from "../src/lib/releases.mjs";
+import { assetKind, installerDownloads, normalizeReleases, parseSha256Sums } from "../src/lib/releases.mjs";
 
 const H = "a".repeat(64);
 
@@ -35,4 +35,25 @@ test("drafts are hidden, hashes come only from SHA256SUMS or GitHub digest", () 
     ["CiteNalar-win-x64.exe", "windows", H],
     ["CiteNalar-macos-arm64.dmg", "macos", "c".repeat(64)],
   ]);
+});
+
+test("download counts: per file, installers only in the total", () => {
+  const raw = [
+    {
+      tag_name: "v0.1.1", html_url: "h", published_at: "2026-12-06T00:00:00Z", prerelease: true,
+      assets: [
+        { name: "CiteNalar-win-x64.exe", size: 1, browser_download_url: "w", download_count: 12 },
+        { name: "CiteNalar-macos-arm64.dmg", size: 1, browser_download_url: "m", download_count: 5 },
+        { name: "SHA256SUMS.txt", size: 1, browser_download_url: "s", download_count: 40 },
+      ],
+    },
+    {
+      tag_name: "v0.1.0", html_url: "h", published_at: "2026-12-05T00:00:00Z", prerelease: true,
+      assets: [{ name: "CiteNalar-win-x64.exe", size: 1, browser_download_url: "w0" }],
+    },
+  ];
+  const r = normalizeReleases(raw);
+  assert.deepEqual(r[0].assets.map((a) => a.downloads), [12, 5, 40]);
+  assert.equal(r[1].assets[0].downloads, 0);
+  assert.equal(installerDownloads(r), 17);
 });

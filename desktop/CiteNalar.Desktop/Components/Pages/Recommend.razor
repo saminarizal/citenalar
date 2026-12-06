@@ -75,6 +75,15 @@
                     <MudNumericField T="int?" @bind-Value="_yearTo" Label="Sampai" Variant="Variant.Outlined" Margin="Margin.Dense" Min="1900" Max="2100" HideSpinButtons="true" />
                 </div>
                 <MudCheckBox T="bool" @bind-Value="_requireAbstract" Label="Hanya yang punya abstrak" Dense="true" Color="Color.Primary" />
+                <p class="cn-small mb-1" role="status">
+                    @switch (_modelState)
+                    {
+                        case "loading": <span class="cn-muted">Model AI sedang dimuat di latar belakang…</span> break;
+                        case "ready": <span class="cn-muted">Model AI siap.</span> break;
+                        case "missing": <span>Model NLI belum terpasang. <a href="settings/models">Buka Model AI</a></span> break;
+                        case "error": <span class="cn-muted">Model AI akan dimuat saat pencarian.</span> break;
+                    }
+                </p>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-2" StartIcon="@Icons.Material.Rounded.Search"
                            Disabled="@(!CanRun)" OnClick="RunAsync">Cari sitasi pendukung</MudButton>
             </div>
@@ -99,11 +108,24 @@
         <div class="cn-pane-scroll">
             @if (_busy)
             {
-                <div class="pa-4">
-                    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
-                    <p class="cn-small cn-muted mt-2">Mencari di @_providers.Count sumber dan menilai abstrak tiap kandidat. Di CPU bisa memakan 1–2 menit.</p>
-                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="Cancel">Batal</MudButton>
+                <div class="pa-3 pb-0">
+                    @if (_stage == "assessing" && _toAssess > 0)
+                    {
+                        <MudProgressLinear Value="@(100.0 * _assessed / _toAssess)" Color="Color.Primary" aria-label="Progres penilaian" />
+                    }
+                    else
+                    {
+                        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+                    }
+                    <div class="d-flex align-center gap-2 mt-2">
+                        <span class="cn-small cn-muted" role="status">@StageText</span>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Class="ml-auto" OnClick="Cancel">Batal</MudButton>
+                    </div>
                 </div>
+            }
+            @if (_busy && (_result is null || _result.Candidates.Count == 0))
+            {
+                @* hanya indikator progres di atas sampai kandidat pertama dinilai *@
             }
             else if (_result is null)
             {
@@ -128,7 +150,7 @@
                         <EmptyState Compact="true" Icon="@Icons.Material.Rounded.SearchOff" Title="Tidak ada kandidat"
                                     Text="Sumber tidak mengembalikan publikasi untuk kueri ini. Ubah kueri, tambah sumber, atau perluas rentang tahun." />
                     }
-                    else if (res.ModelStatus == "ready" && !res.Candidates.Any(c => c.Status == "supported"))
+                    else if (!_busy && res.ModelStatus == "ready" && !res.Candidates.Any(c => c.Status == "supported"))
                     {
                         <div class="cn-callout">
                             <b>Belum ada publikasi yang abstraknya mendukung klaim ini di sumber yang dipilih.</b>
@@ -158,6 +180,10 @@
                                 }
                             </div>
                         </article>
+                    }
+                    @if (!_busy && res.TimingsMs.Count > 0)
+                    {
+                        <p class="cn-hint">Waktu: @Timings(res)</p>
                     }
                     @foreach (var n in res.Notes) { <p class="cn-hint">@n</p> }
                 </div>
@@ -249,6 +275,9 @@
     private RecommendCandidateDto? _selected;
     private HashSet<string> _libraryDois = [];
     private CancellationTokenSource? _cts;
+    private string? _jobId;
+    private string _stage = "", _modelState = "";
+    private int _assessed, _toAssess;
 
     private bool CanRun => !_busy && _providers.Count > 0 && (_claim ?? "").Trim().Length is >= 10 and <= 2000;
 
@@ -273,6 +302,7 @@
             }
         }
         catch (Exception ex) { _error = ex.Message; }
+        _ = WarmupAsync();
         if (!string.IsNullOrWhiteSpace(ClaimFromQuery))
         {
             _claim = ClaimFromQuery.Trim();
@@ -289,33 +319,102 @@
         _query = null;
     }
 
+    private async Task WarmupAsync()
+    {
+        _modelState = "loading";
+        try
+        {
+            await Coordinator.EnsureReadyAsync();
+            await Search.WarmupModelsAsync();
+            _modelState = "ready";
+        }
+        catch (CiteNalar.Infrastructure.Engine.EngineApiException ex) when (ex.Code == "MODEL_NOT_INSTALLED") { _modelState = "missing"; }
+        catch (Exception) { _modelState = "error"; }
+        await InvokeAsync(StateHasChanged);
+    }
+
     private async Task RunAsync()
     {
         _busy = true;
         _error = null;
         _selected = null;
         _filter = "all";
+        _result = null;
+        _stage = "searching";
+        _assessed = _toAssess = 0;
         _cts = new CancellationTokenSource();
         try
         {
             await Coordinator.EnsureReadyAsync();
             var req = new RecommendRequestDto((_claim ?? "").Trim(), string.IsNullOrWhiteSpace(_query) ? null : _query.Trim(),
                 AllProviders.Select(p => p.Id).Where(_providers.Contains).ToList(), _yearFrom, _yearTo, RequireAbstract: _requireAbstract);
-            _result = await Search.RecommendAsync(req, _cts.Token);
-            _query = _result.Query;
-            _selected = _result.Candidates.FirstOrDefault();
+            var st = await Search.StartRecommendAsync(req, _cts.Token);
+            _jobId = st.JobId;
+            while (true)
+            {
+                Apply(st);
+                StateHasChanged();
+                if (st.State != "running") { break; }
+                await Task.Delay(700, _cts.Token);
+                st = await Search.GetRecommendJobAsync(_jobId, _cts.Token);
+            }
+            if (st.State == "failed") { _error = st.Error ?? "Rekomendasi gagal."; }
+            if (st.State == "cancelled") { _error = "Pencarian dibatalkan."; }
+            if (_result is not null) { _query = _result.Query; }
         }
         catch (OperationCanceledException) { _error = "Pencarian dibatalkan."; }
         catch (Exception ex) { _error = ex.Message; }
         finally
         {
             _busy = false;
+            _jobId = null;
             _cts?.Dispose();
             _cts = null;
         }
     }
 
-    private void Cancel() => _cts?.Cancel();
+    private void Apply(RecommendJobStatusDto st)
+    {
+        _stage = st.Stage;
+        _assessed = st.Assessed;
+        _toAssess = st.ToAssess;
+        if (st.Result is { } r)
+        {
+            _result = r;
+            _selected = _selected is null ? r.Candidates.FirstOrDefault()
+                : r.Candidates.FirstOrDefault(c => c.Record.ClusterId == _selected.Record.ClusterId) ?? r.Candidates.FirstOrDefault();
+            if (r.ModelStatus == "ready") { _modelState = "ready"; }
+        }
+    }
+
+    private string StageText => _stage switch
+    {
+        "searching" => $"Mencari di {_providers.Count} sumber…",
+        "loading_models" => "Memuat model AI (hanya pertama kali)…",
+        "assessing" => $"Menilai abstrak: {_assessed} dari {_toAssess} kandidat. Kandidat yang sudah dinilai tampil di bawah.",
+        _ => "Menyelesaikan…",
+    };
+
+    private static string Timings(RecommendResultDto r)
+    {
+        static string S(int ms) => (ms / 1000.0).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) + " dtk";
+        var t = r.TimingsMs;
+        var parts = new List<string>();
+        if (t.TryGetValue("search", out var a)) { parts.Add($"pencarian {S(a)}"); }
+        if (t.TryGetValue("models", out var m) && m > 0) { parts.Add($"memuat model {S(m)}"); }
+        if (t.TryGetValue("assess", out var b) && r.Assessed > 0) { parts.Add($"penilaian {S(b)} ({S(b / r.Assessed)} per kandidat)"); }
+        if (t.TryGetValue("total", out var c)) { parts.Add($"total {S(c)}"); }
+        return string.Join(", ", parts) + ".";
+    }
+
+    private async Task Cancel()
+    {
+        if (_jobId is { } id)
+        {
+            try { await Search.CancelRecommendAsync(id); } catch (Exception) { /* job mungkin sudah selesai atau kedaluwarsa */ }
+        }
+        _cts?.Cancel();
+    }
 
     private void ToggleProvider(string pid)
     {

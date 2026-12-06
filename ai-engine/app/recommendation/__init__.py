@@ -14,6 +14,9 @@ from __future__ import annotations
 import asyncio
 import re
 import time
+import uuid
+from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -183,17 +186,124 @@ async def _search(
     return results, issues, sorted(searched, key=lambda p: order[p])
 
 
+Stage = Literal["searching", "loading_models", "assessing", "done"]
+ProgressFn = Callable[[Stage, int, int, "RecommendResult | None"], None]
+ASSESS_BATCH = 5  # kandidat per batch NLI: hasil bertahap tetap muncul, forward pass tetap penuh
+
+
+def _sort(cands: list[Candidate]) -> list[Candidate]:
+    def key(c: Candidate) -> tuple[float, ...]:
+        if c.assessed:
+            lead = c.contradict if c.status == "contradictory" else c.entail
+            return (_ORDER[c.status], -(lead or 0.0), c.search_rank)
+        return (_ORDER["not_assessed"], -(c.lexical_similarity or 0.0), c.search_rank)
+
+    return sorted(cands, key=key)
+
+
+def _load_models(models: Any) -> tuple[Any, Any]:
+    return models.embedder(), models.nli()
+
+
+def _assess_batch(
+    claim: str,
+    batch: list[tuple[int, UnifiedRecord]],
+    emb: Any,
+    nli: Any,
+    top_k: int,
+    th: DecisionThresholds,
+    used: dict[str, str],
+    lexical: TfidfModel,
+) -> list[Candidate]:
+    """Satu batch kandidat: relevansi dengan satu panggilan encode, NLI semua kalimat bukti dalam satu
+    panggilan. Hipotesis (klaim) sama untuk semua kandidat, jadi premis lintas kandidat bisa digabung
+    tanpa mengubah hasil."""
+    out: list[Candidate] = []
+    texts = [_text(r) for _, r in batch]
+    vecs = emb.encode([claim, *texts])
+    rel = [float((vecs[0] * vecs[i + 1]).sum()) for i in range(len(batch))]
+    plans: list[tuple[int, UnifiedRecord, list[Any], list[Any], float, float | None]] = []
+    premises: list[str] = []
+    for (rank, rec), r in zip(batch, rel, strict=True):
+        lex = round(lexical.similarity(claim, _text(rec)), 6) if _text(rec) else None
+        chunks = chunks_from_record(rec)
+        hits = retrieve(claim, chunks, emb, top_k, "hybrid") if chunks else []
+        plans.append((rank, rec, chunks, hits, r, lex))
+        premises.extend(h.chunk.text for h in hits)
+    scores = nli.predict(premises, claim, batch_size=16) if premises else []
+    pos = 0
+    for rank, rec, chunks, hits, r, lex in plans:
+        if not hits:
+            out.append(
+                Candidate(
+                    record=rec,
+                    search_rank=rank,
+                    status="not_assessed",
+                    assessed=False,
+                    lexical_similarity=lex,
+                    rules_fired=["no_abstract"],
+                )
+            )
+            continue
+        mine = scores[pos : pos + len(hits)]
+        pos += len(hits)
+        agg = aggregate(mine)
+        signals = SupportSignals(
+            evidence_scope=evidence_scope(chunks),
+            evidence_count=len(hits),
+            relevance=round(r, 6),
+            max_retrieval_score=max_retrieval_score(hits),
+            entail=agg.entail,
+            neutral=agg.neutral,
+            contradict=agg.contradict,
+            models=used,
+        )
+        d = decide_support(signals, th)
+        out.append(
+            Candidate(
+                record=rec,
+                search_rank=rank,
+                status=d.final_status,
+                assessed=True,
+                entail=agg.entail,
+                contradict=agg.contradict,
+                neutral=agg.neutral,
+                relevance=round(r, 6),
+                lexical_similarity=lex,
+                evidence=[
+                    EvidenceSentence(
+                        chunk_id=h.chunk.id,
+                        text=h.chunk.text,
+                        entail=round(sc.entail, 6),
+                        contradict=round(sc.contradict, 6),
+                    )
+                    for h, sc in zip(hits, mine, strict=True)
+                ],
+                rules_fired=d.rules_fired,
+            )
+        )
+    return out
+
+
 async def recommend(
-    req: RecommendRequest, reg: Any, models: Any, th: DecisionThresholds | None = None
+    req: RecommendRequest,
+    reg: Any,
+    models: Any,
+    th: DecisionThresholds | None = None,
+    progress: ProgressFn | None = None,
 ) -> RecommendResult:
     th = th or DecisionThresholds()
     t0 = time.perf_counter()
     timings: dict[str, int] = {}
     claim = strip_citations(req.claim)
-    query = (req.query or "").strip() or claim_query(claim)
+    query = (req.query or "").strip() or claim_query(claim) or claim[:300]
     notes: list[str] = []
-    if not query:
-        query = claim[:300]
+
+    def report(stage: Stage, done: int, total: int, partial: RecommendResult | None = None) -> None:
+        if progress is not None:
+            progress(stage, done, total, partial)
+
+    report("searching", 0, 0)
     pids = list(dict.fromkeys(req.providers))
     sq = SearchQuery(
         keywords=query, year_from=req.year_from, year_to=req.year_to, max_results=req.per_provider
@@ -205,86 +315,78 @@ async def recommend(
     with_abs = [(i + 1, r) for i, r in enumerate(records) if r.abstract]
     no_abs = [(i + 1, r) for i, r in enumerate(records) if not r.abstract]
     pool = with_abs[: req.max_candidates]
-    if not req.require_abstract:
-        pool += no_abs[: max(0, req.max_candidates - len(pool))]
+    extra = [] if req.require_abstract else no_abs[: max(0, req.max_candidates - len(pool))]
 
     model_status: Literal["ready", "not_installed"] = "ready"
     model_message: str | None = None
     used: dict[str, str] = {}
     emb = nli = None
-    try:
-        emb = models.embedder()
-        nli = models.nli()
-        used = {"embedding": emb.tag, "nli": nli.tag}
-    except ModelUnavailable as exc:
-        model_status, model_message = "not_installed", str(exc)
-
     t1 = time.perf_counter()
+    if pool:
+        report("loading_models", 0, len(pool))
+        try:
+            emb, nli = await asyncio.to_thread(_load_models, models)
+            used = {"embedding": emb.tag, "nli": nli.tag}
+        except ModelUnavailable as exc:
+            model_status, model_message = "not_installed", str(exc)
+    timings["models"] = int((time.perf_counter() - t1) * 1000)
+
+    lexical = TfidfModel().fit([_text(r) for _, r in pool + extra] or [claim])
+
+    def snapshot(cands: list[Candidate]) -> RecommendResult:
+        return RecommendResult(
+            claim=claim,
+            query=query,
+            query_generated=not (req.query or "").strip(),
+            providers_searched=searched,
+            total_found=total,
+            assessed=sum(c.assessed for c in cands),
+            without_abstract=len(no_abs),
+            model_status=model_status,
+            model_message=model_message,
+            models=used,
+            candidates=_sort(cands),
+            errors=issues,
+            notes=list(notes),
+            thresholds=th,
+            timings_ms=dict(timings),
+        )
+
+    t2 = time.perf_counter()
     cands: list[Candidate] = []
-    lexical = TfidfModel().fit([_text(r) for _, r in pool] or [claim])
-    for rank, rec in pool:
-        lex = round(lexical.similarity(claim, _text(rec)), 6) if _text(rec) else None
-        chunks = chunks_from_record(rec)
-        if emb is None or nli is None or not chunks:
+    if emb is not None and nli is not None:
+        report("assessing", 0, len(pool), snapshot(cands))
+        for start in range(0, len(pool), ASSESS_BATCH):
+            batch = pool[start : start + ASSESS_BATCH]
+            cands += await asyncio.to_thread(
+                _assess_batch, claim, batch, emb, nli, req.top_k, th, used, lexical
+            )
+            timings["assess"] = int((time.perf_counter() - t2) * 1000)
+            report("assessing", len(cands), len(pool), snapshot(cands))
+    else:
+        for rank, rec in pool:
             cands.append(
                 Candidate(
                     record=rec,
                     search_rank=rank,
                     status="not_assessed",
                     assessed=False,
-                    lexical_similarity=lex,
-                    rules_fired=["no_abstract"] if not chunks else ["model_not_installed"],
+                    lexical_similarity=round(lexical.similarity(claim, _text(rec)), 6),
+                    rules_fired=["model_not_installed"],
                 )
             )
-            continue
-        relevance = await asyncio.to_thread(emb.similarity, claim, _text(rec))
-        hits = await asyncio.to_thread(retrieve, claim, chunks, emb, req.top_k, "hybrid")
-        premises = [h.chunk.text for h in hits]
-        scores = await asyncio.to_thread(nli.predict, premises, claim)
-        agg = aggregate(scores)
-        signals = SupportSignals(
-            evidence_scope=evidence_scope(chunks),
-            evidence_count=len(premises),
-            relevance=round(relevance, 6),
-            max_retrieval_score=max_retrieval_score(hits),
-            entail=agg.entail,
-            neutral=agg.neutral,
-            contradict=agg.contradict,
-            models=used,
-        )
-        d = decide_support(signals, th)
+    for rank, rec in extra:
         cands.append(
             Candidate(
                 record=rec,
                 search_rank=rank,
-                status=d.final_status,
-                assessed=True,
-                entail=agg.entail,
-                contradict=agg.contradict,
-                neutral=agg.neutral,
-                relevance=round(relevance, 6),
-                lexical_similarity=lex,
-                evidence=[
-                    EvidenceSentence(
-                        chunk_id=h.chunk.id,
-                        text=h.chunk.text,
-                        entail=round(s.entail, 6),
-                        contradict=round(s.contradict, 6),
-                    )
-                    for h, s in zip(hits, scores, strict=True)
-                ],
-                rules_fired=d.rules_fired,
+                status="not_assessed",
+                assessed=False,
+                lexical_similarity=round(lexical.similarity(claim, _text(rec)), 6) if _text(rec) else None,
+                rules_fired=["no_abstract"],
             )
         )
-    timings["assess"] = int((time.perf_counter() - t1) * 1000)
-
-    def key(c: Candidate) -> tuple[float, ...]:
-        if c.assessed:
-            lead = c.contradict if c.status == "contradictory" else c.entail
-            return (_ORDER[c.status], -(lead or 0.0), c.search_rank)
-        return (_ORDER["not_assessed"], -(c.lexical_similarity or 0.0), c.search_rank)
-
-    cands.sort(key=key)
+    timings["assess"] = int((time.perf_counter() - t2) * 1000)
 
     if looks_indonesian(claim):
         notes.append(
@@ -303,20 +405,93 @@ async def recommend(
         "Skor belum dikalibrasi. Baca sumbernya sebelum mengutip: abstrak belum tentu mewakili isi lengkap."
     )
     timings["total"] = int((time.perf_counter() - t0) * 1000)
-    return RecommendResult(
-        claim=claim,
-        query=query,
-        query_generated=not (req.query or "").strip(),
-        providers_searched=searched,
-        total_found=total,
-        assessed=sum(c.assessed for c in cands),
-        without_abstract=len(no_abs),
-        model_status=model_status,
-        model_message=model_message,
-        models=used,
-        candidates=cands,
-        errors=issues,
-        notes=notes,
-        thresholds=th,
-        timings_ms=timings,
-    )
+    final = snapshot(cands)
+    report("done", final.assessed, len(pool), final)
+    return final
+
+
+# --------------------------------------------------------------------------- jobs
+JobState = Literal["running", "completed", "failed", "cancelled"]
+
+
+class RecommendJobStatus(BaseModel):
+    job_id: str
+    state: JobState
+    stage: Stage
+    assessed: int = 0
+    to_assess: int = 0
+    started_at: str
+    error: str | None = None
+    result: RecommendResult | None = None
+
+
+class _Job:
+    def __init__(self, job_id: str) -> None:
+        self.status = RecommendJobStatus(
+            job_id=job_id,
+            state="running",
+            stage="searching",
+            started_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        )
+        self.task: asyncio.Task[None] | None = None
+
+
+class RecommendationManager:
+    """Job rekomendasi di memori: hasil bertahap bisa diambil selama penilaian berjalan. Maks. `keep` job."""
+
+    def __init__(self, models: Any, registry: Callable[[], Any], keep: int = 20) -> None:
+        self._models = models
+        self._registry = registry
+        self._jobs: dict[str, _Job] = {}
+        self._keep = keep
+
+    def start(self, req: RecommendRequest) -> RecommendJobStatus:
+        job = _Job(uuid.uuid4().hex)
+        self._jobs[job.status.job_id] = job
+        while len(self._jobs) > self._keep:
+            oldest = next(iter(self._jobs))
+            old = self._jobs.pop(oldest)
+            if old.task is not None and not old.task.done():
+                old.task.cancel()
+
+        def progress(stage: Stage, done: int, total: int, partial: RecommendResult | None) -> None:
+            job.status.stage = stage
+            job.status.assessed = done
+            job.status.to_assess = total
+            if partial is not None:
+                job.status.result = partial
+
+        async def run() -> None:
+            try:
+                await recommend(req, self._registry(), self._models, progress=progress)
+                job.status.state = "completed"
+            except asyncio.CancelledError:
+                job.status.state = "cancelled"
+            except Exception as exc:
+                job.status.state = "failed"
+                job.status.error = f"{exc.__class__.__name__}: {exc}"
+
+        job.task = asyncio.create_task(run())
+        return job.status
+
+    def get(self, job_id: str) -> RecommendJobStatus | None:
+        job = self._jobs.get(job_id)
+        return job.status if job else None
+
+    async def cancel(self, job_id: str) -> RecommendJobStatus | None:
+        job = self._jobs.get(job_id)
+        if job is None:
+            return None
+        if job.task is not None and not job.task.done():
+            job.task.cancel()
+            try:
+                await job.task
+            except asyncio.CancelledError:
+                job.status.state = "cancelled"
+        return job.status
+
+    async def aclose(self) -> None:
+        for job in self._jobs.values():
+            if job.task is not None and not job.task.done():
+                job.task.cancel()
+        await asyncio.gather(*(j.task for j in self._jobs.values() if j.task), return_exceptions=True)

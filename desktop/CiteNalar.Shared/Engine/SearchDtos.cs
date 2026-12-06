@@ -202,6 +202,19 @@ public sealed record RecommendResultDto(
     IReadOnlyList<string> Notes,
     IReadOnlyDictionary<string, int> TimingsMs);
 
+/// <summary>State: running | completed | failed | cancelled. Stage: searching | loading_models | assessing | done.</summary>
+public sealed record RecommendJobStatusDto(
+    string JobId,
+    string State,
+    string Stage,
+    int Assessed,
+    int ToAssess,
+    string StartedAt,
+    string? Error,
+    RecommendResultDto? Result);
+
+public sealed record ModelWarmupDto(string Embedding, string Nli, int LoadMs);
+
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -216,6 +229,8 @@ public sealed record RecommendResultDto(
 [JsonSerializable(typeof(ProviderErrorEnvelope))]
 [JsonSerializable(typeof(RecommendRequestDto))]
 [JsonSerializable(typeof(RecommendResultDto))]
+[JsonSerializable(typeof(RecommendJobStatusDto))]
+[JsonSerializable(typeof(ModelWarmupDto))]
 public sealed partial class SearchJsonContext : JsonSerializerContext
 {
 }

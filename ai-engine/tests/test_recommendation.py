@@ -168,3 +168,80 @@ def test_requires_session_token(tmp_path: Path) -> None:
 def test_claim_length_limits(claim: str) -> None:
     with pytest.raises(ValueError):
         RecommendRequest(claim=claim)
+
+
+# ------------------------------------------------------------------ bertahap, batch, job, warm-up
+class CountingModels(FakeModels):
+    def __init__(self) -> None:
+        self.calls: list[int] = []
+        base = super().nli()
+
+        class N:
+            tag = base.tag
+
+            def predict(_self, premises: list[str], hypothesis: str, batch_size: int = 8) -> Any:
+                self.calls.append(len(premises))
+                return base.predict(premises, hypothesis)
+
+        self._n = N()
+
+    def nli(self, _: str | None = None) -> Any:
+        return self._n
+
+
+async def test_nli_is_batched_across_candidates_and_progress_is_reported() -> None:
+    models = CountingModels()
+    seen: list[tuple[str, int, int, int]] = []
+    res = await recommend(
+        RecommendRequest(claim=CLAIM, providers=["openalex"]),
+        registry(),
+        models,
+        progress=lambda st, done, total, part: seen.append(
+            (st, done, total, len(part.candidates) if part else -1)
+        ),
+    )
+    assert len(models.calls) == 1 and models.calls[0] >= 3  # 3 kandidat, satu panggilan NLI
+    stages = [s[0] for s in seen]
+    assert stages[0] == "searching" and "loading_models" in stages and stages[-1] == "done"
+    assert ("assessing", 3, 3, 3) in seen
+    assert set(res.timings_ms) >= {"search", "models", "assess", "total"}
+
+
+def _app(tmp_path: Path, models: Any) -> tuple[Any, str, str]:
+    token = new_session_token()
+    host = "127.0.0.1:50011"
+    app = create_app(EngineSettings(data_dir=tmp_path), token, [host])
+    app.state.providers = registry()
+    app.state.models = models
+    app.state.recommend._models = models
+    return app, token, host
+
+
+def test_job_api_runs_to_completion_and_unknown_job_is_404(tmp_path: Path) -> None:
+    app, token, host = _app(tmp_path, FakeModels())
+    with TestClient(app, base_url=f"http://{host}") as c:
+        c.headers["Authorization"] = f"Bearer {token}"
+        app.state.providers = registry()
+        r = c.post("/v1/recommend/jobs", json={"claim": CLAIM, "providers": ["openalex"]})
+        assert r.status_code == 202
+        jid = r.json()["job_id"]
+        body: dict[str, Any] = {}
+        for _ in range(200):
+            body = c.get(f"/v1/recommend/jobs/{jid}").json()
+            if body["state"] != "running":
+                break
+        assert body["state"] == "completed" and body["stage"] == "done"
+        assert body["result"]["candidates"][0]["status"] == "supported"
+        assert c.get("/v1/recommend/jobs/nope").status_code == 404
+        assert c.delete("/v1/recommend/jobs/nope").status_code == 404
+
+
+def test_warmup_reports_missing_models_and_loads_fakes(tmp_path: Path) -> None:
+    app, token, host = _app(tmp_path, NoModels())
+    with TestClient(app, base_url=f"http://{host}") as c:
+        c.headers["Authorization"] = f"Bearer {token}"
+        r = c.post("/v1/models/warmup")
+        assert r.status_code == 409 and r.json()["error"]["code"] == "MODEL_NOT_INSTALLED"
+        app.state.models = FakeModels()
+        ok = c.post("/v1/models/warmup")
+        assert ok.status_code == 200 and ok.json()["nli"] == "fake-nli@0"

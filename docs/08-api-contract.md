@@ -155,6 +155,8 @@ Proses: pencarian paralel → deduplikasi (urutan RRF) → untuk tiap kandidat b
 
 Response: `query`, `query_generated`, `providers_searched`, `total_found`, `assessed`, `without_abstract`, `model_status` (`ready`/`not_installed`), `candidates[]` (`record` = UnifiedRecord, `search_rank`, `status` = salah satu status verifikasi atau `not_assessed`, `entail`, `contradict`, `relevance`, `lexical_similarity`, `evidence[]` dengan skor NLI per kalimat, `rules_fired`), `errors[]` per sumber, `notes[]`, `thresholds` (provisional).
 
+Bertahap: `POST /v1/recommend/jobs` (202) → `GET /v1/recommend/jobs/{id}` berisi `state` (running/completed/failed/cancelled), `stage` (searching/loading_models/assessing/done), `assessed`/`to_assess`, dan `result` parsial yang diperbarui tiap 5 kandidat; `DELETE` membatalkan. Maks. 20 job di memori. `POST /v1/models/warmup` memuat model embedding + NLI di thread terpisah (409 `MODEL_NOT_INSTALLED` bila belum terpasang).
+
 Urutan: `supported` → `contradictory` (tetap ditampilkan) → `insufficient_evidence` → `unsupported` → `irrelevant_citation` → `not_assessed`. Tanpa model NLI tidak ada kandidat yang diberi `supported`. Tidak ada yang ditulis ke naskah.
 
 ### Bibliometrics

@@ -17,6 +17,14 @@ public interface ISearchClient
 
     /// <summary>Rekomendasi sitasi untuk sebuah klaim. Bisa memakan waktu (pencarian + NLI tiap kandidat).</summary>
     Task<RecommendResultDto> RecommendAsync(RecommendRequestDto request, CancellationToken ct = default);
+
+    /// <summary>Mulai rekomendasi bertahap; ambil progres dan hasil parsial dengan <see cref="GetRecommendJobAsync"/>.</summary>
+    Task<RecommendJobStatusDto> StartRecommendAsync(RecommendRequestDto request, CancellationToken ct = default);
+    Task<RecommendJobStatusDto> GetRecommendJobAsync(string jobId, CancellationToken ct = default);
+    Task<RecommendJobStatusDto> CancelRecommendAsync(string jobId, CancellationToken ct = default);
+
+    /// <summary>Muat model embedding + NLI lebih awal. Melempar EngineApiException MODEL_NOT_INSTALLED bila belum terpasang.</summary>
+    Task<ModelWarmupDto> WarmupModelsAsync(CancellationToken ct = default);
 }
 
 /// <summary>Port: riwayat pencarian di app.db (hanya .NET yang menulis, ADR-0003).</summary>

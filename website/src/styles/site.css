@@ -379,3 +379,10 @@
 .dl-links a { color: var(--w-primary); font-weight: 600; }
 .dl-links a:hover { color: var(--w-ink); }
 @media (max-width: 900px) { .dl-os .btn-os { flex: 1 1 100%; } }
+
+/* Jumlah unduhan */
+.dl-total { display: flex; gap: 12px; align-items: flex-start; margin: 20px 0 0; padding: 14px 16px; border: 1px solid var(--w-border); border-radius: 12px; background: var(--w-bg); max-width: 820px; color: var(--w-primary); }
+.dl-total div { display: flex; flex-direction: column; gap: 2px; }
+.dl-total b { color: var(--w-ink); font-size: 16px; }
+.dl-total span { color: var(--w-text-2); font-size: 13px; }
+.rf .dl-count { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; color: var(--w-text-3); }

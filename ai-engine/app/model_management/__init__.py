@@ -111,6 +111,8 @@ class ModelManager:
         self._downloading: set[str] = set()
         self._errors: dict[str, str] = {}
         self._loaded: dict[str, Any] = {}
+        # Memuat model bisa belasan detik: satu pemuatan pada satu waktu (warm-up dan permintaan bersamaan).
+        self._load_lock = threading.Lock()
 
     def dir(self, model_id: str) -> Path:
         return self.root / model_id
@@ -229,21 +231,29 @@ class ModelManager:
         mid = model_id or DEFAULTS["embedding"]
         key = f"emb:{mid}"
         if key not in self._loaded:
-            from app.semantic_verification import Embedder
+            with self._load_lock:
+                if key not in self._loaded:
+                    from app.semantic_verification import Embedder
 
-            path, _ = self.require(mid)
-            self._loaded[key] = Embedder(path, self.tag(mid))
+                    path, _ = self.require(mid)
+                    self._loaded[key] = Embedder(path, self.tag(mid))
         return self._loaded[key]
 
     def nli(self, model_id: str | None = None) -> Any:
         mid = model_id or DEFAULTS["nli"]
         key = f"nli:{mid}"
         if key not in self._loaded:
-            from app.nli import NLIModel
+            with self._load_lock:
+                if key not in self._loaded:
+                    from app.nli import NLIModel
 
-            path, _ = self.require(mid)
-            self._loaded[key] = NLIModel(path, self.tag(mid))
+                    path, _ = self.require(mid)
+                    self._loaded[key] = NLIModel(path, self.tag(mid))
         return self._loaded[key]
+
+    def is_loaded(self, kind: Literal["emb", "nli"], model_id: str | None = None) -> bool:
+        mid = model_id or DEFAULTS["embedding" if kind == "emb" else "nli"]
+        return f"{kind}:{mid}" in self._loaded
 
 
 def select_device() -> str:

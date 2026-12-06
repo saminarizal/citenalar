@@ -4,6 +4,17 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-06 (pra-rilis)
+
+Catatan rilis: `docs/release-notes/v0.1.2.md`.
+
+### Changed
+- Rekomendasi sitasi: hasil bertahap lewat job (`POST/GET/DELETE /v1/recommend/jobs`), NLI dinilai per batch lintas kandidat, pemuatan model di thread terpisah dengan kunci, warm-up model saat halaman dibuka (`POST /v1/models/warmup`), waktu per tahap ditampilkan.
+- Website: jumlah unduhan installer per berkas dan total (dari GitHub Releases saat situs dibangun) di halaman Unduh dan beranda.
+
+### Fixed
+- Versi assembly Desktop (`Directory.Build.props`) kini mengikuti versi rilis.
+
 ## [0.1.1] - 2026-12-06 (pra-rilis)
 
 Catatan rilis: `docs/release-notes/v0.1.1.md`.
