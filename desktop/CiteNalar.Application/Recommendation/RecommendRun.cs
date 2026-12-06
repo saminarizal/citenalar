@@ -49,7 +49,7 @@ public sealed class RecommendRun(RecommendRequestDto request, RecommendForm form
             Result = r;
             if (SelectedId is null || r.Candidates.All(c => c.Record.ClusterId != SelectedId))
             {
-                SelectedId = r.Candidates.FirstOrDefault()?.Record.ClusterId;
+                SelectedId = r.Candidates.Count > 0 ? r.Candidates[0].Record.ClusterId : null;
             }
         }
     }
