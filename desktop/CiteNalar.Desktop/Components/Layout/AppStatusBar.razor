@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject EngineMonitor Monitor
 @inject VerificationJobTracker Jobs
+@inject RecommendationTracker Recs
 
 <footer class="cn-statusbar" role="status" aria-live="polite" aria-label="Status aplikasi">
     <span class="cn-statusbar__item cn-statusbar__engine cn-statusbar__engine--@Tone">
@@ -22,6 +23,14 @@
             <span class="cn-dot" aria-hidden="true"></span>
             Verifikasi berjalan@(job.DocumentName is null ? "" : $" · {job.DocumentName}") ·
             <span class="cn-num">@(job.Status?.Phase == "metadata" ? $"referensi {job.Status.ReferencesDone}/{job.Status.ReferencesTotal}" : $"{job.Status?.Done}/{job.Status?.Total} sitasi") · @job.Progress.ToString("0", System.Globalization.CultureInfo.CurrentCulture)%</span>
+        </a>
+    }
+    @if (Recs.Current is { } rec && (!rec.Finished || rec.ParagraphBusy))
+    {
+        <a class="cn-statusbar__item cn-statusbar__job" href="recommend" title="Buka halaman Rekomendasi sitasi">
+            <span class="cn-dot" aria-hidden="true"></span>
+            @(rec.Finished ? "Membuat paragraf…" : "Rekomendasi berjalan") ·
+            <span class="cn-num">@CiteNalar.Application.Recommendation.RecommendProgress.StatusBarText(rec.Stage, rec.Assessed, rec.ToAssess, rec.Finished ? rec.ParagraphClock.Elapsed : rec.RunClock.Elapsed)</span>
         </a>
     }
     <span class="cn-statusbar__spacer"></span>
@@ -69,6 +78,7 @@
     {
         Monitor.Changed += OnChanged;
         Jobs.Changed += OnChanged;
+        Recs.Changed += OnChanged;
     }
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);
@@ -77,5 +87,6 @@
     {
         Monitor.Changed -= OnChanged;
         Jobs.Changed -= OnChanged;
+        Recs.Changed -= OnChanged;
     }
 }
