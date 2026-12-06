@@ -544,3 +544,7 @@ a.cn-timeline__title:hover { text-decoration: underline; }
 .cn-notice--danger { --cn-n: var(--cn-st-contradictory); }
 .cn-notice--warn { --cn-n: var(--cn-st-unsupported); }
 .cn-notice--info { --cn-n: var(--cn-st-unverified); }
+
+/* Uji parafrase berjejak: satu blok per kalimat hasil LLM. */
+.cn-para-check { padding: 10px 0; border-top: 1px solid var(--cn-border); }
+.cn-para-check:first-of-type { border-top: 0; }

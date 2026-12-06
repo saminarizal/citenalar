@@ -116,6 +116,18 @@ dalam kalimat `claim` (`anchor="marker"`), atau pada seluruh kalimat (`"sentence
 `claim` kosong = komentar ringkasan di paragraf pertama (`"document"`). Klaim yang tidak ditemukan dilaporkan
 (`anchor=null`) dan tidak ditempel di tempat lain. Isi komentar disusun aplikasi dari template.
 
+### LLM lokal dan parafrase berjejak (eksperimen)
+
+Ollama dipasang pengguna dan dipanggil hanya di alamat loopback (`CITENALAR_OLLAMA_URL`, default
+`http://127.0.0.1:11434`; alamat lain ditolak). `GET /v1/llm/status` → `{available, url, version, models[],
+default_model, message}`. `POST /v1/paraphrase {sources[{source_id, citation, sentences[]}], topic?, lang, model,
+max_sentences}` → `{paragraph, sentences[{text, cited_text, claimed[], status, entail, contradict, copy_overlap,
+best_match, evidence[], notes[]}], accepted, rejected, llm{total_ms, load_ms, prompt_tokens, prompt_ms,
+output_tokens, output_ms}, tokens_per_s, checks, thresholds, timings_ms, notes}`. `status` ∈ `supported`,
+`too_close` (≥ 60% 4-gram sama dengan sumber), `not_supported` (entail < 0,5), `unknown_source`, `no_source`.
+`POST /v1/llm/benchmark {model, lang}` menjalankan contoh sintetis tetap. Galat: Ollama mati → 503
+`PROVIDER_UNAVAILABLE`; model belum diunduh → 404 `MODEL_NOT_INSTALLED`; model pemeriksa belum terpasang → 409.
+
 ### Zotero
 
 `POST /v1/zotero/key|collections|import|export`, semua dengan `api_key` di body (bukan URL); engine tidak menyimpan
