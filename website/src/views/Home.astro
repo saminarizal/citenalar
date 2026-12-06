@@ -220,7 +220,7 @@ const rel = await loadReleases();
 const latest = rel.releases.find((r) => !r.prerelease) ?? rel.releases[0] ?? null;
 const downloads = installerDownloads(rel.releases);
 const dlText = downloads > 0
-  ? (lang === "id" ? ` Sudah diunduh ${downloads.toLocaleString("id-ID")} kali.` : ` Downloaded ${downloads.toLocaleString("en-US")} times.`)
+  ? (lang === "id" ? ` Sudah diunduh ${downloads.toLocaleString("id-ID")} kali (semua versi).` : ` Downloaded ${downloads.toLocaleString("en-US")} times (all versions).`)
   : "";
 
 const rows = [
