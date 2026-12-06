@@ -50,7 +50,7 @@ const c = {
     download: "Unduh",
     dlTimes: (n: string) => `${n} kali diunduh`,
     dlTotal: (n: string) => `Installer CiteNalar sudah diunduh ${n} kali dari semua versi.`,
-    dlNote: "Angka dari GitHub Releases pada tanggal pemeriksaan di atas; menghitung unduhan berkas, bukan jumlah orang.",
+    dlNote: "Angka dari GitHub Releases, diperbarui saat halaman dibuka; menghitung unduhan berkas, bukan jumlah orang.",
   },
   en: {
     title: "Download CiteNalar",
@@ -90,7 +90,7 @@ const c = {
     download: "Download",
     dlTimes: (n: string) => `${n} downloads`,
     dlTotal: (n: string) => `CiteNalar installers have been downloaded ${n} times across all versions.`,
-    dlNote: "Figures come from GitHub Releases on the check date above; they count file downloads, not people.",
+    dlNote: "Figures come from GitHub Releases and refresh when the page opens; they count file downloads, not people.",
   },
 }[lang];
 
@@ -112,7 +112,7 @@ const date = (s: string | null) =>
       {totalDownloads > 0 && (
         <div class="dl-total">
           <Icon name="download" size={20} stroke={2} />
-          <div><b>{c.dlTotal(num(totalDownloads))}</b><span>{c.dlNote}</span></div>
+          <div><b set:html={c.dlTotal(`<span data-dl="total">${num(totalDownloads)}</span>`)} /><span>{c.dlNote}</span></div>
         </div>
       )}
 
@@ -164,7 +164,7 @@ const date = (s: string | null) =>
                               ? <span class="sha">{c.sha} <code>{a.sha256}</code></span>
                               : <span class="sha">{c.noSha}</span>
                           )}
-                          {(a.kind === "windows" || a.kind === "macos") && <span class="dl-count">{c.dlTimes(num(a.downloads))}</span>}
+                          {(a.kind === "windows" || a.kind === "macos") && <span class="dl-count" set:html={c.dlTimes(`<span data-dl="asset:${r.tag}/${a.name}">${num(a.downloads)}</span>`)} />}
                         </div>
                       </div>
                       <a href={a.url} class="btn btn-p btn-sm"><Icon name="download" size={16} stroke={2.2} />{c.download} · {mb(a.size)}</a>

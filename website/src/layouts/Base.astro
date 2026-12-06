@@ -186,5 +186,43 @@ const h = {
         });
       })();
     </script>
+    <script is:inline>
+      // Hitungan unduhan diperbarui langsung dari GitHub saat halaman dibuka.
+      // Angka di HTML adalah cadangan dari saat website dibangun; bila GitHub tak terjangkau, angka itu tetap tampil.
+      (() => {
+        const els = document.querySelectorAll("[data-dl]");
+        if (!els.length) return;
+        const loc = document.documentElement.lang === "en" ? "en-US" : "id-ID";
+        const KEY = "cn-dl-v1", TTL = 10 * 60 * 1000;
+        const isInstaller = (n) => /win-x64.*\.(exe|msix)$|macos-arm64.*\.dmg$/i.test(n);
+        const apply = (c) => els.forEach((el) => {
+          const v = c[el.dataset.dl];
+          if (typeof v === "number") el.textContent = v.toLocaleString(loc);
+        });
+        try {
+          const s = JSON.parse(sessionStorage.getItem(KEY) || "null");
+          if (s && Date.now() - s.t < TTL) { apply(s.c); return; }
+        } catch {}
+        fetch("https://api.github.com/repos/saminarizal/citenalar/releases?per_page=20", { headers: { Accept: "application/vnd.github+json" } })
+          .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+          .then((rels) => {
+            const c = { total: 0 };
+            for (const r of rels) {
+              if (r.draft) continue;
+              let n = 0;
+              for (const a of r.assets || []) {
+                if (!isInstaller(a.name)) continue;
+                c["asset:" + r.tag_name + "/" + a.name] = a.download_count;
+                n += a.download_count;
+              }
+              c["tag:" + r.tag_name] = n;
+              c.total += n;
+            }
+            try { sessionStorage.setItem(KEY, JSON.stringify({ t: Date.now(), c })); } catch {}
+            apply(c);
+          })
+          .catch(() => {});
+      })();
+    </script>
   </body>
 </html>

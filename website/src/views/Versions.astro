@@ -72,7 +72,7 @@ const current = versions.find((v) => v.latest);
           {v.latest && <span class="tag-new" style="margin: 0">{c.latest}</span>}
           <span class={v.prerelease ? "tag-warn" : "tag-soon"}>{v.prerelease ? c.pre : c.stable}</span>
           <span class="meta" style="margin: 0">{c.released} {date(v.publishedAt)}</span>
-          <span class="meta" style="margin: 0">{c.downloads(num(v.installerDownloads))}</span>
+          <span class="meta" style="margin: 0" set:html={c.downloads(`<span data-dl="tag:${v.tag}">${num(v.installerDownloads)}</span>`)} />
           <a href={v.url} class="link" style="margin-left: auto">{c.gh}</a>
         </header>
         {v.html ? <div class="prose ver__notes" set:html={v.html} /> : <p class="meta">{c.noNotes}</p>}
