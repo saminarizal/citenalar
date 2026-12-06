@@ -1,0 +1,83 @@
+---
+import Base from "../layouts/Base.astro";
+import Icon from "../components/Icon.astro";
+import { type Lang, localePath, RELEASES_URL } from "../i18n/ui";
+import { loadVersions } from "../lib/versions";
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const versions = await loadVersions(lang);
+const loc = lang === "id" ? "id-ID" : "en-GB";
+const date = (s: string | null) => (s ? new Date(s).toLocaleDateString(loc, { year: "numeric", month: "long", day: "numeric" }) : "");
+const num = (n: number) => n.toLocaleString(lang === "id" ? "id-ID" : "en-US");
+const c = {
+  id: {
+    title: "Riwayat versi",
+    desc: "Setiap versi CiteNalar yang sudah dirilis, beserta apa yang berubah. Diambil dari GitHub Releases saat situs dibangun.",
+    current: "Versi sekarang",
+    latest: "Terbaru",
+    pre: "Pra-rilis",
+    stable: "Stabil",
+    released: "Dirilis",
+    downloads: (n: string) => `${n} kali diunduh`,
+    gh: "Rilis di GitHub",
+    get: "Unduh versi terbaru",
+    none: "Belum ada versi yang dirilis.",
+    noNotes: "Catatan rilis tidak tersedia untuk versi ini.",
+    all: "Catatan perubahan lengkap",
+  },
+  en: {
+    title: "Version history",
+    desc: "Every released version of CiteNalar and what changed. Read from GitHub Releases when the site is built.",
+    current: "Current version",
+    latest: "Latest",
+    pre: "Pre-release",
+    stable: "Stable",
+    released: "Released",
+    downloads: (n: string) => `${n} downloads`,
+    gh: "Release on GitHub",
+    get: "Download the latest version",
+    none: "No version has been released yet.",
+    noNotes: "No release notes for this version.",
+    all: "Full changelog",
+  },
+}[lang];
+const current = versions.find((v) => v.latest);
+---
+
+<Base lang={lang} title={c.title} description={c.desc} flush>
+  <section class="page-head">
+    <div class="wrap">
+      <h1 class="h-xl">{c.title}</h1>
+      <p class="lead">{c.desc}</p>
+      {current ? (
+        <div class="ver-now">
+          <span class="ver-now__label">{c.current}</span>
+          <span class="ver-now__num">{current.version}</span>
+          {current.prerelease && <span class="tag-warn">{c.pre}</span>}
+          <span class="meta" style="margin: 0">{c.released} {date(current.publishedAt)}</span>
+          <a href={localePath(lang, "download")} class="btn btn-p btn-sm" style="margin-left: auto"><Icon name="download" size={16} stroke={2.2} />{c.get}</a>
+        </div>
+      ) : (
+        <p class="meta">{c.none}</p>
+      )}
+    </div>
+  </section>
+
+  <div class="wrap ver-list">
+    {versions.map((v) => (
+      <article class="ver" id={v.tag} aria-labelledby={`${v.tag}-h`}>
+        <header class="ver__head">
+          <h2 id={`${v.tag}-h`}>{v.version}</h2>
+          {v.latest && <span class="tag-new" style="margin: 0">{c.latest}</span>}
+          <span class={v.prerelease ? "tag-warn" : "tag-soon"}>{v.prerelease ? c.pre : c.stable}</span>
+          <span class="meta" style="margin: 0">{c.released} {date(v.publishedAt)}</span>
+          <span class="meta" style="margin: 0">{c.downloads(num(v.installerDownloads))}</span>
+          <a href={v.url} class="link" style="margin-left: auto">{c.gh}</a>
+        </header>
+        {v.html ? <div class="prose ver__notes" set:html={v.html} /> : <p class="meta">{c.noNotes}</p>}
+      </article>
+    ))}
+    <p class="meta" style="padding-bottom: 80px"><a href={localePath(lang, "changelog")} class="link">{c.all}</a> · <a href={RELEASES_URL} class="link">GitHub Releases</a></p>
+  </div>
+</Base>

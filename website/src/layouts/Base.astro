@@ -1,6 +1,7 @@
 ---
 import "../styles/global.css";
 import Icon from "../components/Icon.astro";
+import { loadVersions } from "../lib/versions";
 import { t, type Lang, REPO_URL, localePath, stripLocale } from "../i18n/ui";
 
 interface Props {
@@ -23,11 +24,16 @@ const nav = [
 const isNotFound = path.startsWith("/404");
 const isCurrent = (slug: string) => path === `/${slug}/` || path === `/${slug}` || path.startsWith(`/${slug}/`);
 const footer = [
-  [t(lang, "footer.product"), [["features", t(lang, "nav.features")], ["how-it-works", t(lang, "nav.how")], ["download", t(lang, "nav.download")], ["installation", t(lang, "link.installation")], ["system-requirements", t(lang, "link.requirements")]]],
+  [t(lang, "footer.product"), [["features", t(lang, "nav.features")], ["how-it-works", t(lang, "nav.how")], ["download", t(lang, "nav.download")], ["versions", lang === "id" ? "Riwayat versi" : "Version history"], ["installation", t(lang, "link.installation")], ["system-requirements", t(lang, "link.requirements")]]],
   [t(lang, "footer.project"), [["docs", t(lang, "nav.docs")], ["academic-sources", t(lang, "link.sources")], ["research", t(lang, "nav.research")], ["changelog", t(lang, "link.changelog")], ["about", t(lang, "link.about")], ["contact", t(lang, "link.contact")]]],
   [t(lang, "footer.legal"), [["privacy", t(lang, "link.privacy")], ["license", t(lang, "link.license")]]],
 ] as const;
 const featuresHref = localePath(lang, "features");
+const versionsHref = localePath(lang, "versions");
+const current = (await loadVersions(lang)).find((v) => v.latest);
+const relDate = current?.publishedAt
+  ? new Date(current.publishedAt).toLocaleDateString(lang === "id" ? "id-ID" : "en-GB", { year: "numeric", month: "long", day: "numeric" })
+  : "";
 const h = {
   id: {
     ann: "Pustaka referensi, Profil penulis, Evidence explorer, dan analitik.",
@@ -45,6 +51,10 @@ const h = {
     all: "Semua fitur",
     allD: "Termasuk enam menu baru.",
     tagline: "Discover. Verify. Reason.",
+    whatsNew: "Lihat yang baru",
+    latestVer: "Versi terbaru",
+    released: "dirilis",
+    verPill: (v: string) => `Versi ${v}, lihat riwayat versi`,
   },
   en: {
     ann: "a reference library, author profiles, the evidence explorer and analytics.",
@@ -62,6 +72,10 @@ const h = {
     all: "All features",
     allD: "Including six new menus.",
     tagline: "Discover. Verify. Reason.",
+    whatsNew: "See what's new",
+    latestVer: "Latest version",
+    released: "released",
+    verPill: (v: string) => `Version ${v}, see version history`,
   },
 }[lang];
 ---
@@ -89,11 +103,18 @@ const h = {
   <body class="site min-h-screen">
     <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-soft-white focus:p-3 focus:text-navy-900">{t(lang, "skip")}</a>
     <div class="ann">
-      <div class="wrap ann-in"><span><b>{h.annB}</b> {h.ann}</span><a href={featuresHref}>{h.annLink}</a></div>
+      {current ? (
+        <div class="wrap ann-in"><span><b>CiteNalar {current.version}:</b> {current.summary}</span><a href={`${versionsHref}#${current.tag}`}>{h.whatsNew}</a></div>
+      ) : (
+        <div class="wrap ann-in"><span><b>{h.annB}</b> {h.ann}</span><a href={featuresHref}>{h.annLink}</a></div>
+      )}
     </div>
     <header class="hdr">
       <nav class="wrap hdr-in" aria-label={t(lang, "nav.label")}>
-        <a href={localePath(lang)} class="brand" aria-label="CiteNalar"><img src="/favicon.svg" alt="" width="34" height="34" class="brand-logo" />CiteNalar</a>
+        <div class="brand-wrap">
+          <a href={localePath(lang)} class="brand" aria-label="CiteNalar"><img src="/favicon.svg" alt="" width="34" height="34" class="brand-logo" />CiteNalar</a>
+          {current && <a href={versionsHref} class="ver-pill" aria-label={h.verPill(current.version)}>v{current.version}</a>}
+        </div>
         <ul class="pills">
           <li class="pi-split">
             <a href={featuresHref} class="pi" aria-current={isCurrent("features") ? "page" : undefined}>{t(lang, "nav.features")}</a>
@@ -125,6 +146,7 @@ const h = {
         <div>
           <a href={localePath(lang)} class="brand" style="font-size: 17px"><img src="/favicon.svg" alt="" width="28" height="28" class="brand-logo" />CiteNalar</a>
           <p>{h.tagline} {t(lang, "footer.license")}</p>
+          {current && <p class="ver-line">{h.latestVer}: <a href={versionsHref}>{current.version}</a>{relDate && `, ${h.released} ${relDate}`}</p>}
           <p><a href={REPO_URL} style="display: inline-flex; gap: 6px; align-items: center; font-weight: 600"><Icon name="github" size={16} />GitHub</a></p>
         </div>
         {footer.map(([heading, links]) => (

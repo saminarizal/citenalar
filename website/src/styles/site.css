@@ -386,3 +386,19 @@
 .dl-total b { color: var(--w-ink); font-size: 16px; }
 .dl-total span { color: var(--w-text-2); font-size: 13px; }
 .rf .dl-count { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; color: var(--w-text-3); }
+
+/* Riwayat versi */
+.ver-now { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 24px; padding: 16px 20px; border: 1px solid var(--w-border-2); border-radius: 14px; background: var(--w-bg); max-width: 820px; }
+.ver-now__label { font-size: 13px; font-weight: 700; color: var(--w-text-2); }
+.ver-now__num { font: 800 28px/1 var(--font-display); letter-spacing: -0.02em; color: var(--w-ink); }
+.ver-list { padding-top: 40px; }
+.ver { padding: 32px 0; border-bottom: 1px solid var(--w-border); scroll-margin-top: 16px; }
+.ver__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.ver__head h2 { margin: 0; font: 800 28px/1.1 var(--font-display); letter-spacing: -0.02em; color: var(--w-ink); }
+.ver__notes { margin-top: 16px; max-width: 75ch; color: var(--w-text); }
+.ver__notes table { margin: 8px 0; }
+.ver-pill { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; margin-left: 2px; border-radius: 999px; border: 1px solid var(--w-border-2); color: var(--w-text-2); font: 700 12px/1 var(--font-display); text-decoration: none; letter-spacing: 0; }
+.ver-pill:hover { border-color: var(--w-ink); color: var(--w-ink); }
+.ftr .ver-line { margin-top: 12px; font-size: 13px; }
+.brand-wrap { justify-self: start; display: flex; align-items: center; gap: 8px; }
+@media (max-width: 900px) { .brand-wrap { flex: 1 1 auto; } }

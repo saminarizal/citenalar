@@ -19,4 +19,10 @@ const changelog = defineCollection({
   loader: glob({ pattern: "CHANGELOG.md", base: ".." }),
 });
 
-export const collections = { pages, docs, changelog };
+// Catatan rilis per versi: docs/release-notes/v<versi>.md (sama dengan teks rilis GitHub).
+// Bagian Indonesia di atas garis "---", ringkasan Inggris di bawahnya.
+const releaseNotes = defineCollection({
+  loader: glob({ pattern: "v*.md", base: "../docs/release-notes" }),
+});
+
+export const collections = { pages, docs, changelog, releaseNotes };

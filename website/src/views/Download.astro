@@ -108,7 +108,7 @@ const date = (s: string | null) =>
     <div class="wrap">
       <h1 class="h-xl">{c.title}</h1>
       <p class="lead">{c.desc}</p>
-      <p class="meta">{c.checked}: <time datetime={data.fetchedAt}>{date(data.fetchedAt)}</time></p>
+      <p class="meta">{c.checked}: <time datetime={data.fetchedAt}>{date(data.fetchedAt)}</time>. <a href={localePath(lang, "versions")} class="link">{lang === "id" ? "Riwayat versi dan yang berubah" : "Version history and what changed"}</a></p>
       {totalDownloads > 0 && (
         <div class="dl-total">
           <Icon name="download" size={20} stroke={2} />

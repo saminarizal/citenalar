@@ -7,7 +7,7 @@ const REPO = "saminarizal/citenalar";
 /** @typedef {"windows" | "macos" | "checksums" | "other"} AssetKind */
 /**
  * @typedef {{ name: string, size: number, url: string, kind: AssetKind, sha256: string | null, downloads: number }} Asset
- * @typedef {{ tag: string, name: string, url: string, publishedAt: string | null, prerelease: boolean, assets: Asset[] }} Release
+ * @typedef {{ tag: string, name: string, url: string, publishedAt: string | null, prerelease: boolean, notes: string, assets: Asset[] }} Release
  * @typedef {{ releases: Release[], error: string | null, fetchedAt: string, source: string }} ReleaseData
  */
 
@@ -45,6 +45,7 @@ export function normalizeReleases(raw, sums = {}) {
       url: String(r.html_url),
       publishedAt: r.published_at ?? null,
       prerelease: Boolean(r.prerelease),
+      notes: typeof r.body === "string" ? r.body : "",
       assets: (r.assets || [])
         .filter((a) => a.state === undefined || a.state === "uploaded")
         .map((a) => ({
