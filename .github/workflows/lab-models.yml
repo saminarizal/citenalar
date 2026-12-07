@@ -23,8 +23,9 @@ permissions:
 
 jobs:
   lab:
-    runs-on: xcode-27
-    timeout-minutes: 300
+    # ubuntu-latest: banyak runner tersedia, jadi tahap-tahap bisa berjalan bersamaan (CPU saja)
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
     defaults:
       run:
         working-directory: ai-engine

@@ -37,7 +37,8 @@ class ModelSpec(BaseModel):
     # Model default dipakai bila pengguna belum memilih; model lain opsional (menu Model AI).
     default: bool = False
     lang: Literal["en", "multi"] = "en"
-    # Perkiraan memori kerja setelah dimuat (MB, CPU fp32), dipakai untuk cek RAM perangkat.
+    # Memori kerja setelah dimuat (MB): kenaikan RSS terukur di Lab (`lab footprint`, CPU, termasuk impor
+    # PyTorch, jadi sengaja konservatif), dibulatkan ke atas. Dipakai untuk cek RAM perangkat.
     ram_mb: int = 1000
     speed: Literal["fast", "medium", "slow"] = "medium"
     # Embedding: awalan input yang diminta model (mis. e5: "query: " / "passage: ") dan panjang maksimal.
@@ -63,7 +64,7 @@ REGISTRY: dict[str, ModelSpec] = {
             notes="384 dimensi; teks > 256 word piece dipotong. Bahasa Inggris.",
             allow_patterns=["*.json", "*.txt", "model.safetensors", "1_Pooling/*", "*.model"],
             default=True,
-            ram_mb=150,
+            ram_mb=500,
             speed="fast",
         ),
         ModelSpec(
@@ -76,7 +77,7 @@ REGISTRY: dict[str, ModelSpec] = {
             notes="NLI (MultiNLI, Fever-NLI, ANLI). Label dibaca dari config id2label. Bahasa Inggris.",
             allow_patterns=["*.json", "*.model", "*.txt", "model.safetensors", "pytorch_model.bin"],
             default=True,
-            ram_mb=900,
+            ram_mb=800,
             speed="medium",
         ),
         # ---------------------------------------------------------------- opsional
@@ -91,7 +92,7 @@ REGISTRY: dict[str, ModelSpec] = {
             "bahasa Inggris, "
             "sekitar 2-3 kali lebih lambat di CPU. Bahasa Inggris.",
             allow_patterns=["*.json", "*.model", "model.safetensors"],
-            ram_mb=1900,
+            ram_mb=1300,
             speed="slow",
         ),
         ModelSpec(
@@ -106,7 +107,7 @@ REGISTRY: dict[str, ModelSpec] = {
             "untuk klaim berbahasa Inggris biasanya sedikit di bawah model khusus bahasa Inggris.",
             allow_patterns=["*.json", "*.model", "model.safetensors"],
             lang="multi",
-            ram_mb=1300,
+            ram_mb=1000,
             speed="medium",
         ),
         ModelSpec(
@@ -121,7 +122,7 @@ REGISTRY: dict[str, ModelSpec] = {
             "berbahasa Inggris bisa dibandingkan langsung.",
             allow_patterns=["*.json", "1_Pooling/*", "model.safetensors", "sentencepiece.bpe.model"],
             lang="multi",
-            ram_mb=1200,
+            ram_mb=1300,
             speed="medium",
             query_prefix="query: ",
             passage_prefix="passage: ",
@@ -150,7 +151,7 @@ REGISTRY: dict[str, ModelSpec] = {
                 "pytorch_model.bin",
             ],
             lang="multi",
-            ram_mb=2400,
+            ram_mb=2200,
             speed="slow",
             max_seq_length=512,
         ),
