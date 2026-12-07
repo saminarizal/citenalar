@@ -86,6 +86,13 @@ public static class ParagraphBuilder
         return picked.Count(c => c.Status != "supported");
     }
 
+    /// <summary>Peringatan sebelum membuat paragraf bila ada kandidat terpilih yang belum berstatus Didukung.
+    /// Kalimatnya tetap bisa lolos (benar menurut isi sumber), tetapi tidak menopang klaim penulis.</summary>
+    public static string WeakPickText(int weak, int picked) =>
+        weak >= picked
+            ? $"{(picked == 1 ? "Kandidat" : $"Semua {picked} kandidat")} yang Anda pilih belum berstatus Didukung. Paragraf tetap bisa dibuat dan diperiksa, tetapi isinya menjelaskan apa yang dinyatakan sumber, belum tentu menopang klaim Anda. Untuk menopang klaim, pilih kandidat berstatus Didukung."
+            : $"{weak} dari {picked} kandidat yang Anda pilih belum berstatus Didukung. Kalimat dari sumber itu menjelaskan isi sumbernya, belum tentu menopang klaim Anda.";
+
     /// <summary>
     /// Paragraf kutipan tanpa AI: kalimat bukti terbaik setiap sumber sebagai kutipan langsung dengan sitasinya.
     /// Selalu sesuai sumber karena isinya kutipan; dipakai bila tidak ada parafrase yang lolos.
@@ -115,7 +122,7 @@ public static class ParagraphBuilder
         var weak = pickedStatuses?.Count(s => s != "supported") ?? 0;
         if (weak > 0)
         {
-            hints.Add($"{weak} dari {pickedStatuses!.Count} sumber terpilih tidak berstatus Didukung: kalimat buktinya tidak menyatakan klaim Anda. Pilih kandidat berstatus Didukung, lalu buat ulang.");
+            hints.Add($"{weak} dari {pickedStatuses!.Count} sumber yang dipilih belum berstatus Didukung, jadi kalimat buktinya membahas hal yang berbeda dari klaim Anda. Coba pilih kandidat berstatus Didukung, atau sempitkan klaim lalu cari lagi.");
         }
         if (r.Sentences.Any(s => s.Status == "synthesis"))
         {

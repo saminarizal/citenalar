@@ -171,7 +171,7 @@
                             <p class="cn-hint mb-0">LLM lokal (Ollama) menulis paragraf hanya dari kalimat bukti kandidat yang dipilih; setiap kalimat diperiksa ulang, dan kalimat yang ditolak ditulis ulang satu kali. Di laptop tanpa GPU sekitar 45–90 detik; paragraf pertama setelah aplikasi dibuka bisa lebih lama.@(_paraLang == "id" ? " Bahasa Indonesia: kalimat ditulis dan diperiksa dalam bahasa Inggris, lalu diterjemahkan." : "")</p>
                             @if (PickedWeak is > 0 and var weak && !_paraBusy)
                             {
-                                <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@weak dari @_picked.Count kandidat terpilih tidak berstatus Didukung. Kalimat buktinya tidak menyatakan klaim Anda, jadi kalimat dari sumber ini kemungkinan besar ditolak. Pilih kandidat berstatus Didukung untuk hasil terbaik.</MudAlert>
+                                <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">@CiteNalar.Application.Llm.ParagraphBuilder.WeakPickText(weak, _picked.Count)</MudAlert>
                             }
                             @if (_paraBusy)
                             {

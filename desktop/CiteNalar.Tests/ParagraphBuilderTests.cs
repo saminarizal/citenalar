@@ -91,6 +91,9 @@ public sealed class ParagraphBuilderTests
             Cand(Rec("c", 2019, null, "C")) with { Status = "partially_supported" },
         };
         Assert.Equal(2, ParagraphBuilder.WeakPicks(picked));
+        Assert.StartsWith("Semua 2 kandidat yang Anda pilih belum berstatus Didukung. Paragraf tetap bisa dibuat", ParagraphBuilder.WeakPickText(2, 2), StringComparison.Ordinal);
+        Assert.StartsWith("Kandidat yang Anda pilih belum berstatus Didukung.", ParagraphBuilder.WeakPickText(1, 1), StringComparison.Ordinal);
+        Assert.StartsWith("2 dari 3 kandidat yang Anda pilih belum berstatus Didukung. Kalimat dari sumber itu", ParagraphBuilder.WeakPickText(2, 3), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -106,7 +109,7 @@ public sealed class ParagraphBuilderTests
             Res([Sc(0, "not_supported", repaired: true), Sc(1, "synthesis"), Sc(2, "too_close")], 0, rejectedFirst: 2),
             ["supported", "insufficient_evidence", "unverifiable"]);
         Assert.Equal(4, hints.Count);
-        Assert.StartsWith("2 dari 3 sumber terpilih tidak berstatus Didukung", hints[0], StringComparison.Ordinal);
+        Assert.StartsWith("2 dari 3 sumber yang dipilih belum berstatus Didukung", hints[0], StringComparison.Ordinal);
         Assert.Contains("Sintesis", hints[1], StringComparison.Ordinal);
         Assert.Contains("kutipan langsung", hints[2], StringComparison.Ordinal);
         Assert.Contains("setelah ditulis ulang satu kali", hints[3], StringComparison.Ordinal);
