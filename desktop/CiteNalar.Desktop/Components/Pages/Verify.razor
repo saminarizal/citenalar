@@ -242,7 +242,7 @@ else if (_step == 2 && _parsed is not null)
         <MudAlert Severity="Severity.Info" Dense="true" Class="mb-1">@w</MudAlert>
     }
     <Panel Class="mt-3">
-        <MudTabs Elevation="0" PanelClass="pt-3">
+        <MudTabs Elevation="0" TabPanelsClass="pt-3">
             <MudTabPanel Text="@($"Pemetaan sitasi ({_rows.Count(r => r.Include && r.ReferenceId is not null)} dipilih)")">
                 <p class="cn-hint mb-2">Periksa setiap sitasi: pilih referensi yang benar bila ambigu atau tidak cocok, atau kecualikan.</p>
                 <div class="cn-tablewrap">

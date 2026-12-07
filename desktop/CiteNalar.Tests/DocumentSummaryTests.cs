@@ -9,6 +9,7 @@ public sealed class DocumentSummaryTests
     private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
     private static readonly DateTimeOffset T0 = new(2026, 12, 3, 9, 0, 0, TimeSpan.Zero);
     private static readonly Guid P = Guid.NewGuid();
+    private static readonly string[] Names = ["Naskah_JISI.docx", "Tesis_Bab2.md", "Puspitasari_2020.pdf"];
 
     private static ProjectDocument Doc(string name = "bab2.docx", long size = 486 * 1024) =>
         new(P, name, "documents/a.docx", new string('a', 64), size, "docx", T0.AddDays(-12));
@@ -81,7 +82,7 @@ public sealed class DocumentSummaryTests
     [Fact]
     public void Filter_matches_names_case_insensitively()
     {
-        var cards = new[] { "Naskah_JISI.docx", "Tesis_Bab2.md", "Puspitasari_2020.pdf" }
+        var cards = Names
             .Select(n => DocumentSummary.Build(Doc(n), null, T0, Id)).ToList();
         Assert.Equal(["Tesis_Bab2.md"], DocumentSummary.Filter(cards, " bab2 ").Select(c => c.Doc.FileName));
         Assert.Equal(3, DocumentSummary.Filter(cards, "").Count);
