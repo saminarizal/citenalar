@@ -11,16 +11,13 @@ const { lang, assets, secondary } = Astro.props;
 
 const loc = lang === "id" ? "id-ID" : "en-US";
 const mib = (n: number) => `${Math.round(n / 1048576).toLocaleString(loc)} MiB`;
-// Tombol utama: installer standar (komponen AI diunduh dari aplikasi bila diperlukan); offline di bawahnya.
+// Satu installer lengkap per sistem operasi (sejak 0.1.8). Rilis 0.1.7 juga punya varian -offline; tombol
+// memilih installer biasa, varian lain tetap tercantum di halaman Unduh.
 const win = assets?.find((a) => a.kind === "windows" && !a.offline);
 const mac = assets?.find((a) => a.kind === "macos" && !a.offline);
-const winOff = assets?.find((a) => a.kind === "windows" && a.offline);
-const macOff = assets?.find((a) => a.kind === "macos" && a.offline);
 const t = {
-  id: { win: "Unduh untuk Windows", mac: "Unduh untuk macOS", macNote: "Apple Silicon", winNote: "64-bit", all: "Semua berkas dan checksum", fallback: "Unduh CiteNalar",
-        offline: "Tanpa internet setelah pasang? Installer offline dengan komponen AI:", offWin: "Windows", offMac: "macOS" },
-  en: { win: "Download for Windows", mac: "Download for macOS", macNote: "Apple Silicon", winNote: "64-bit", all: "All files and checksums", fallback: "Download CiteNalar",
-        offline: "No internet after installing? Offline installer with the AI component:", offWin: "Windows", offMac: "macOS" },
+  id: { win: "Unduh untuk Windows", mac: "Unduh untuk macOS", macNote: "Apple Silicon", winNote: "64-bit", all: "Semua berkas dan checksum", fallback: "Unduh CiteNalar" },
+  en: { win: "Download for Windows", mac: "Download for macOS", macNote: "Apple Silicon", winNote: "64-bit", all: "All files and checksums", fallback: "Download CiteNalar" },
 }[lang];
 ---
 
@@ -30,13 +27,6 @@ const t = {
       {win && <a href={win.url} class="btn btn-p btn-os" data-os="windows"><Icon name="windows" size={18} stroke={1.8} /><span class="btn-txt"><span>{t.win}</span><span class="btn-meta">{t.winNote}, {mib(win.size)}</span></span></a>}
       {mac && <a href={mac.url} class:list={["btn btn-os", win ? "btn-s" : "btn-p"]} data-os="macos"><Icon name="apple" size={18} stroke={1.8} /><span class="btn-txt"><span>{t.mac}</span><span class="btn-meta">{t.macNote}, {mib(mac.size)}</span></span></a>}
     </div>
-    {(winOff || macOff) && (
-      <p class="dl-links dl-offline">
-        <span>{t.offline}</span>
-        {winOff && <a href={winOff.url}>{t.offWin} ({mib(winOff.size)})</a>}
-        {macOff && <a href={macOff.url}>{t.offMac} ({mib(macOff.size)})</a>}
-      </p>
-    )}
     <p class="dl-links">
       <a href={localePath(lang, "download")}>{t.all}</a>
       {secondary && <a href={secondary.href}>{secondary.label}</a>}

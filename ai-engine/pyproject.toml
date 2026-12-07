@@ -1,6 +1,6 @@
 [project]
 name = "citenalar-engine"
-version = "0.1.7"
+version = "0.1.8"
 description = "CiteNalar local AI Engine (academic retrieval, HCV-RAG, Lab)"
 readme = "README.md"
 license = "Apache-2.0"

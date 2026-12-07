@@ -70,10 +70,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir rel
-          # Installer kecil (komponen AI diunduh dari aplikasi), installer offline, dan arsip komponen AI
-          W=art/citenalar-win-x64-release; M=art/citenalar-macos-arm64-release
-          cp "$W-installer/CiteNalar-win-x64.exe" "$W-offline/CiteNalar-win-x64-offline.exe" "$W-ai/CiteNalar-ml-win-x64.tar.br" rel/
-          cp "$M-installer/CiteNalar-macos-arm64.dmg" "$M-offline/CiteNalar-macos-arm64-offline.dmg" "$M-ai/CiteNalar-ml-macos-arm64.tar.br" rel/
+          # Satu installer lengkap per sistem operasi (komponen AI lokal sudah di dalamnya)
+          cp art/citenalar-win-x64-release-installer/CiteNalar-win-x64.exe rel/
+          cp art/citenalar-macos-arm64-release-installer/CiteNalar-macos-arm64.dmg rel/
           (cd rel && sha256sum CiteNalar-* | sort -k2 > SHA256SUMS.txt)
           cat rel/SHA256SUMS.txt
           # Setiap baris checksum dari job pembuat harus sama persis dengan berkas yang dirilis
