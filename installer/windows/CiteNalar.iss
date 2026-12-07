@@ -4,13 +4,18 @@
 ; Belum ditandatangani (D3): Windows SmartScreen akan memperingatkan saat dijalankan.
 ;
 ; Parameter (/D...): AppVersion, SourceApp (hasil dotnet publish), SourceEngine (dist\engine),
-;                    SourceMl (dist\engine-ml, opsional), OutputDir.
+;                    SourceMl (dist\engine-ml, opsional), OutputDir, OutputName.
+; Tanpa SourceMl: installer kecil; komponen AI diunduh dari aplikasi (menu Model AI) ke folder data pengguna.
+; Dengan SourceMl: installer offline (CiteNalar-win-x64-offline.exe) yang membawa komponen AI.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0-dev"
 #endif
 #ifndef OutputDir
   #define OutputDir "out"
+#endif
+#ifndef OutputName
+  #define OutputName "CiteNalar-win-x64"
 #endif
 
 [Setup]
@@ -29,7 +34,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir={#OutputDir}
-OutputBaseFilename=CiteNalar-win-x64
+OutputBaseFilename={#OutputName}
 ; Ukuran unduhan: kompresi padat (solid) dengan kamus 64 MB. Puluhan ribu berkas Python kecil yang mirip
 ; terkompresi jauh lebih baik dalam satu blok; "solidbreak" memisahkan blok per komponen sehingga instalasi
 ; Ringkas tidak perlu membuka blok komponen AI.
@@ -44,6 +49,7 @@ SetupLogging=yes
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
+#ifdef SourceMl
 [Types]
 Name: "full"; Description: "Lengkap (dengan komponen AI lokal)"
 Name: "compact"; Description: "Ringkas (verifikasi metadata saja)"
@@ -51,8 +57,13 @@ Name: "custom"; Description: "Pilih sendiri"; Flags: iscustom
 
 [Components]
 Name: "main"; Description: "CiteNalar (aplikasi + AI Engine inti)"; Types: full compact custom; Flags: fixed
-#ifdef SourceMl
 Name: "ml"; Description: "Komponen AI lokal: PyTorch + Transformers untuk NLI/embedding (model diunduh terpisah di menu Model AI)"; Types: full
+#else
+[Types]
+Name: "full"; Description: "Standar (komponen AI lokal dapat diunduh nanti dari menu Model AI)"
+
+[Components]
+Name: "main"; Description: "CiteNalar (aplikasi + AI Engine inti)"; Types: full; Flags: fixed
 #endif
 
 [Tasks]

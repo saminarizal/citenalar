@@ -4,9 +4,9 @@
 
 const REPO = "saminarizal/citenalar";
 
-/** @typedef {"windows" | "macos" | "checksums" | "other"} AssetKind */
+/** @typedef {"windows" | "macos" | "ai" | "checksums" | "other"} AssetKind */
 /**
- * @typedef {{ name: string, size: number, url: string, kind: AssetKind, sha256: string | null, downloads: number }} Asset
+ * @typedef {{ name: string, size: number, url: string, kind: AssetKind, offline: boolean, platform: "windows" | "macos" | null, sha256: string | null, downloads: number }} Asset
  * @typedef {{ tag: string, name: string, url: string, publishedAt: string | null, prerelease: boolean, notes: string, assets: Asset[] }} Release
  * @typedef {{ releases: Release[], error: string | null, fetchedAt: string, source: string }} ReleaseData
  */
@@ -15,9 +15,21 @@ const REPO = "saminarizal/citenalar";
 export function assetKind(name) {
   const n = name.toLowerCase();
   if (n === "sha256sums.txt") return "checksums";
+  if (/^citenalar-ml-.*\.tar\.br$/.test(n)) return "ai";
   if (/win-x64.*\.(exe|msix)$/.test(n)) return "windows";
   if (/macos-arm64.*\.dmg$/.test(n)) return "macos";
   return "other";
+}
+
+/** Installer offline membawa komponen AI (sejak 0.1.7); installer biasa mengunduhnya dari aplikasi. @param {string} name */
+export function isOffline(name) {
+  return /-offline\.(exe|dmg|msix)$/i.test(name);
+}
+
+/** @param {string} name @returns {"windows" | "macos" | null} */
+export function assetPlatform(name) {
+  const n = name.toLowerCase();
+  return n.includes("win-x64") ? "windows" : n.includes("macos-arm64") ? "macos" : null;
 }
 
 /** Parse format `sha256sum`: "<64 hex>  <nama>" (opsional "*" biner). @param {string} text */
@@ -53,6 +65,8 @@ export function normalizeReleases(raw, sums = {}) {
           size: Number(a.size) || 0,
           url: String(a.browser_download_url),
           kind: assetKind(String(a.name)),
+          offline: isOffline(String(a.name)),
+          platform: assetPlatform(String(a.name)),
           sha256: sums[r.tag_name]?.[a.name] ?? (typeof a.digest === "string" && a.digest.startsWith("sha256:") ? a.digest.slice(7) : null),
           // Jumlah unduhan berkas menurut GitHub (bukan jumlah orang unik); dibaca saat situs dibangun.
           downloads: Number(a.download_count) || 0,

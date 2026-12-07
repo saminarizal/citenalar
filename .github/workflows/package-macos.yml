@@ -46,6 +46,24 @@ jobs:
       - name: Smoke engine (ML pack)
         if: env.WITH_ML == 'true'
         run: uv run --no-project python scripts/engine/smoke_engine.py dist/engine --ml-site dist/engine-ml/site-packages --expect-ml
+      - name: Pack AI component archive (downloaded on demand by the app)
+        if: env.WITH_ML == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          uv run --no-project --with brotli python scripts/engine/pack_ml.py dist/engine-ml out/CiteNalar-ml-macos-arm64.tar.br
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json
+          i = json.load(open("out/CiteNalar-ml-macos-arm64.tar.br.json"))
+          print(f"ML_SHA256={i['sha256']}\nML_BYTES={i['bytes']}\nML_UNPACKED={i['unpacked_bytes']}\nML_FINGERPRINT={i['ml_fingerprint']}")
+          PY
+      - name: Smoke engine with the AI component unpacked from the archive
+        if: env.WITH_ML == 'true'
+        run: |
+          set -euo pipefail
+          RT="$RUNNER_TEMP/mlruntime"
+          uv run --no-project --with brotli python scripts/engine/unpack_ml.py out/CiteNalar-ml-macos-arm64.tar.br "$RT"
+          uv run --no-project python scripts/engine/smoke_engine.py dist/engine --ml-site "$RT/engine-ml/site-packages" --expect-ml
       - name: .NET → bundled engine test
         env:
           CITENALAR_BUNDLE_ROOT: ${{ github.workspace }}/dist
@@ -64,28 +82,41 @@ jobs:
         run: >
           dotnet build desktop/CiteNalar.Desktop/CiteNalar.Desktop.csproj
           -f net10.0-maccatalyst -c Release
+          -p:CiteNalarMlSha256=${{ env.ML_SHA256 }} -p:CiteNalarMlBytes=${{ env.ML_BYTES }}
+          -p:CiteNalarMlUnpackedBytes=${{ env.ML_UNPACKED }} -p:CiteNalarMlFingerprint=${{ env.ML_FINGERPRINT }}
       - name: Embed engine, ad-hoc sign, verify
         run: |
           set -euo pipefail
           APP=$(ls -d desktop/CiteNalar.Desktop/bin/Release/net10.0-maccatalyst/maccatalyst-arm64/*.app | head -1)
+          sign() {
+            local app="$1" res="$1/Contents/Resources"
+            # Semua kode bersarang (python, .so, .dylib) lalu bundle utama: tanda tangan ad-hoc
+            find "$res/engine" "$res/engine-ml" -type f \( -name '*.so' -o -name '*.dylib' -o -perm -111 \) 2>/dev/null \
+              | while read -r f; do file "$f" | grep -q Mach-O && codesign --force --sign - "$f"; done
+            codesign --force --sign - --timestamp=none "$app"
+            codesign --verify --strict --verbose=2 "$app"
+          }
+          # stage/: aplikasi kecil (komponen AI diunduh dari menu Model AI)
           mkdir -p stage
           ditto "$APP" stage/CiteNalar.app
-          RES=stage/CiteNalar.app/Contents/Resources
-          ditto dist/engine "$RES/engine"
-          if [ "$WITH_ML" = "true" ]; then ditto dist/engine-ml "$RES/engine-ml"; fi
-          # Semua kode bersarang (python, .so, .dylib) lalu bundle utama: tanda tangan ad-hoc
-          find "$RES/engine" "$RES/engine-ml" -type f \( -name '*.so' -o -name '*.dylib' -o -perm -111 \) 2>/dev/null \
-            | while read -r f; do file "$f" | grep -q Mach-O && codesign --force --sign - "$f"; done
-          codesign --force --sign - --timestamp=none stage/CiteNalar.app
-          codesign --verify --strict --verbose=2 stage/CiteNalar.app
-          du -sh stage/CiteNalar.app "$RES/engine" "$RES/engine-ml" 2>/dev/null || true
+          ditto dist/engine stage/CiteNalar.app/Contents/Resources/engine
+          sign stage/CiteNalar.app
+          # stage-offline/: membawa komponen AI
+          if [ "$WITH_ML" = "true" ]; then
+            mkdir -p stage-offline
+            ditto "$APP" stage-offline/CiteNalar.app
+            ditto dist/engine stage-offline/CiteNalar.app/Contents/Resources/engine
+            ditto dist/engine-ml stage-offline/CiteNalar.app/Contents/Resources/engine-ml
+            sign stage-offline/CiteNalar.app
+          fi
+          du -sh stage/CiteNalar.app stage-offline/CiteNalar.app 2>/dev/null || true
       - name: Smoke engine inside .app
         run: |
-          RES=stage/CiteNalar.app/Contents/Resources
+          set -euo pipefail
+          uv run --no-project python scripts/engine/smoke_engine.py stage/CiteNalar.app/Contents/Resources/engine
           if [ "$WITH_ML" = "true" ]; then
+            RES=stage-offline/CiteNalar.app/Contents/Resources
             uv run --no-project python scripts/engine/smoke_engine.py "$RES/engine" --ml-site "$RES/engine-ml/site-packages" --expect-ml
-          else
-            uv run --no-project python scripts/engine/smoke_engine.py "$RES/engine"
           fi
       - name: Launch app (best effort) — engine must run from the bundle
         run: |
@@ -104,15 +135,22 @@ jobs:
       - name: DMG
         run: |
           set -euo pipefail
-          mkdir -p out dmgroot
-          ditto stage/CiteNalar.app dmgroot/CiteNalar.app
-          ln -s /Applications dmgroot/Applications
-          hdiutil create -volname CiteNalar -srcfolder dmgroot -ov -format UDZO out/CiteNalar-macos-arm64.dmg
-          MNT=$(hdiutil attach -nobrowse -readonly out/CiteNalar-macos-arm64.dmg | tail -1 | awk -F'\t' '{print $NF}')
-          test -f "$MNT/CiteNalar.app/Contents/Resources/engine/engine-manifest.json"
-          codesign --verify --strict "$MNT/CiteNalar.app"
-          hdiutil detach "$MNT"
-          (cd out && shasum -a 256 *.dmg > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          mkdir -p out
+          mkdmg() {
+            local stage="$1" name="$2" root
+            root=$(mktemp -d)
+            ditto "$stage/CiteNalar.app" "$root/CiteNalar.app"
+            ln -s /Applications "$root/Applications"
+            hdiutil create -volname CiteNalar -srcfolder "$root" -ov -format UDZO "out/$name"
+            MNT=$(hdiutil attach -nobrowse -readonly "out/$name" | tail -1 | awk -F'\t' '{print $NF}')
+            test -f "$MNT/CiteNalar.app/Contents/Resources/engine/engine-manifest.json"
+            codesign --verify --strict "$MNT/CiteNalar.app"
+            hdiutil detach "$MNT"
+          }
+          mkdmg stage CiteNalar-macos-arm64.dmg
+          if [ "$WITH_ML" = "true" ]; then mkdmg stage-offline CiteNalar-macos-arm64-offline.dmg; fi
+          (cd out && shasum -a 256 *.dmg *.tar.br 2>/dev/null | sort -k2 > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          for f in out/*.dmg out/*.tar.br; do [ -f "$f" ] && echo "UKURAN $(basename "$f"): $(du -m "$f" | cut -f1) MB"; done
           cp dist/engine/engine-manifest.json launch-check.txt out/
           ls -la out
       - uses: actions/upload-artifact@v4

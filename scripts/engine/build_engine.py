@@ -245,15 +245,24 @@ def main() -> int:
 
     ml_packages: list[dict[str, str]] = []
     ml_size = (0, 0)
+    all_req = work / "ml-all.txt"
+    export_requirements("ml", all_req)
+    core = requirement_entries(core_req.read_text(encoding="utf-8"))
+    ml_only = {
+        k: v
+        for k, v in requirement_entries(all_req.read_text(encoding="utf-8")).items()
+        if k not in core and k not in ML_EXCLUDE
+    }
+    # Sidik jari kompatibilitas komponen AI: platform, versi Python, dan daftar paket ML beserta versinya
+    # (tanpa hash). Komponen AI yang diunduh belakangan hanya dipakai engine bila sidik jarinya sama, jadi
+    # pembaruan aplikasi yang tidak mengubah paket ML tidak memaksa unduh ulang.
+    ml_fingerprint = hashlib.sha256(
+        "\n".join(
+            [f"{sys.platform}-{platform.machine().lower()}", a.python]
+            + sorted(v.split(" ")[0].split(";")[0].strip().lower() for v in ml_only.values())
+        ).encode()
+    ).hexdigest()
     if a.ml:
-        all_req = work / "ml-all.txt"
-        export_requirements("ml", all_req)
-        core = requirement_entries(core_req.read_text(encoding="utf-8"))
-        ml_only = {
-            k: v
-            for k, v in requirement_entries(all_req.read_text(encoding="utf-8")).items()
-            if k not in core and k not in ML_EXCLUDE
-        }
         ml_req = work / "ml.txt"
         ml_req.write_text("\n".join(ml_only.values()) + "\n", encoding="utf-8")
         site = out / "engine-ml" / "site-packages"
@@ -271,6 +280,7 @@ def main() -> int:
         "api": "v1",
         "platform": f"{sys.platform}-{platform.machine().lower()}",
         "python_version": a.python,
+        "ml_fingerprint": ml_fingerprint,
         "python_source": "python-build-standalone via `uv python install` (checksum diverifikasi uv)",
         "uv_version": run([uv(), "--version"], capture=True).strip(),
         "git_commit": git_commit(),
@@ -300,7 +310,10 @@ def main() -> int:
     if a.ml:
         write_file_hashes(out / "engine-ml", out / "engine-ml" / "files.sha256")
         (out / "engine-ml" / "ml-manifest.json").write_text(
-            json.dumps({k: manifest[k] for k in ("engine_version", "platform", "python_version", "ml")}, indent=2),
+            json.dumps(
+                {k: manifest[k] for k in ("engine_version", "platform", "python_version", "ml_fingerprint", "ml")},
+                indent=2,
+            ),
             encoding="utf-8",
         )
     shutil.rmtree(work)

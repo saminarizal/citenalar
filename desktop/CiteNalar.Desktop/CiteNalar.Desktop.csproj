@@ -25,6 +25,15 @@
     <RuntimeIdentifier Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">maccatalyst-arm64</RuntimeIdentifier>
   </PropertyGroup>
 
+  <!-- Arsip komponen AI yang cocok dengan build ini (diisi package-windows.yml / package-macos.yml).
+       Aplikasi hanya menerima unduhan yang SHA-256-nya sama. -->
+  <ItemGroup Condition="'$(CiteNalarMlSha256)' != ''">
+    <AssemblyMetadata Include="CiteNalar.MlSha256" Value="$(CiteNalarMlSha256)" />
+    <AssemblyMetadata Include="CiteNalar.MlBytes" Value="$(CiteNalarMlBytes)" />
+    <AssemblyMetadata Include="CiteNalar.MlUnpackedBytes" Value="$(CiteNalarMlUnpackedBytes)" />
+    <AssemblyMetadata Include="CiteNalar.MlFingerprint" Value="$(CiteNalarMlFingerprint)" />
+  </ItemGroup>
+
   <ItemGroup>
     <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#0B192C" />
     <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#0B192C" BaseSize="128,128" />

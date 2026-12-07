@@ -643,3 +643,13 @@ a.cn-timeline__title:hover { text-decoration: underline; }
   .cn-doclist__main { grid-template-columns: minmax(0, 1fr) 110px; }
   .cn-doclist__main > span:nth-child(2), .cn-doclist__main > span:nth-child(3), .cn-doclist__main > span:nth-child(4) { display: none; }
 }
+
+/* Model AI: komponen AI lokal (unduh saat dibutuhkan) */
+.cn-aicomp { border: 1px solid var(--cn-border); border-radius: 14px; background: var(--cn-surface); padding: 18px 20px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
+.cn-aicomp.is-ok { border-color: color-mix(in srgb, var(--cn-primary) 40%, var(--cn-border)); }
+.cn-aicomp__head { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+.cn-aicomp__icon { width: 40px; height: 40px; border-radius: 10px; background: var(--cn-primary-soft); color: var(--cn-primary-strong); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.cn-aicomp__title { flex: 1 1 320px; min-width: 0; }
+.cn-aicomp__title h2 { margin: 0 0 2px; font-size: 1rem; font-weight: 650; }
+.cn-aicomp__progress { display: flex; flex-direction: column; gap: 6px; }
+.cn-aicomp__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

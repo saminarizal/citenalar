@@ -87,4 +87,49 @@ public sealed class BundledEngineTests : IDisposable
         Assert.Equal(expectMl, opt.Arguments.Contains("--ml-site"));
         await host.StopAsync();
     }
+
+    private const string ManifestWithFingerprint =
+        """{"ml_fingerprint":"fp-1","launch":{"executable":"python/bin/python3","arguments":["-E","-s","-m","app.main"]}}""";
+
+    private string MakeRuntimeMl(string runtime, string? fingerprint)
+    {
+        var ml = Path.Combine(runtime, "engine-ml");
+        Directory.CreateDirectory(Path.Combine(ml, "site-packages"));
+        if (fingerprint is not null)
+        {
+            File.WriteAllText(Path.Combine(ml, BundledEngineLocator.MlManifestName), $$"""{"ml_fingerprint":"{{fingerprint}}"}""");
+        }
+        return Path.Combine(ml, "site-packages");
+    }
+
+    [Fact]
+    public void Downloaded_ai_component_is_used_only_when_its_fingerprint_matches_the_engine()
+    {
+        var app = Path.Combine(_root, "app");
+        var engine = MakeEngine(app, ManifestWithFingerprint);
+        var runtime = Path.Combine(_root, "runtime");
+
+        var site = MakeRuntimeMl(runtime, "fp-1");
+        Assert.Equal(Path.GetFullPath(site), BundledEngineLocator.FindMlSite(engine, runtime));
+
+        MakeRuntimeMl(runtime, "fp-OLD");
+        Assert.Null(BundledEngineLocator.FindMlSite(engine, runtime));
+
+        File.Delete(Path.Combine(runtime, "engine-ml", BundledEngineLocator.MlManifestName));
+        Assert.Null(BundledEngineLocator.FindMlSite(engine, runtime));
+    }
+
+    [Fact]
+    public void Bundled_ai_component_wins_and_old_engines_accept_any_downloaded_component()
+    {
+        var app = Path.Combine(_root, "app2");
+        var engine = MakeEngine(app, Manifest); // tanpa ml_fingerprint (sebelum 0.1.7)
+        var runtime = Path.Combine(_root, "runtime2");
+        var site = MakeRuntimeMl(runtime, "apa saja");
+        Assert.Equal(Path.GetFullPath(site), BundledEngineLocator.FindMlSite(engine, runtime));
+
+        var bundled = Path.Combine(app, "engine-ml", "site-packages");
+        Directory.CreateDirectory(bundled);
+        Assert.Equal(Path.GetFullPath(bundled), BundledEngineLocator.FindMlSite(engine, runtime));
+    }
 }

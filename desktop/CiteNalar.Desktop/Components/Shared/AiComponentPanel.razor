@@ -1,0 +1,144 @@
+@implements IDisposable
+@inject AiComponentService Ai
+@inject ISnackbar Snackbar
+
+@* Komponen AI lokal (PyTorch + Transformers): unduh saat dibutuhkan, impor dari berkas, atau hapus. *@
+<section class="cn-aicomp @(Source is AiComponentSource.Bundled or AiComponentSource.Downloaded ? "is-ok" : "")" aria-labelledby="aicomp-title">
+    <div class="cn-aicomp__head">
+        <span class="cn-aicomp__icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Rounded.Memory" /></span>
+        <div class="cn-aicomp__title">
+            <h2 id="aicomp-title">Komponen AI lokal</h2>
+            <p class="cn-small cn-muted mb-0">PyTorch, Transformers, dan sentence-transformers untuk pemeriksaan isi klaim (NLI), relevansi, dan Buat paragraf. Berjalan sepenuhnya di perangkat ini.</p>
+        </div>
+        @switch (Source)
+        {
+            case AiComponentSource.Bundled: <span class="cn-pill cn-pill--ok">Terpasang bersama aplikasi</span> break;
+            case AiComponentSource.Downloaded: <span class="cn-pill cn-pill--ok">Terpasang</span> break;
+            case AiComponentSource.Outdated: <span class="cn-pill cn-pill--warn">Perlu diperbarui</span> break;
+            default: <span class="cn-pill cn-pill--muted">Belum terpasang</span> break;
+        }
+    </div>
+
+    @if (Ai.Progress is { } p)
+    {
+        <div class="cn-aicomp__progress" role="status">
+            <div class="d-flex justify-space-between cn-small">
+                <span>@p.StageText…</span>
+                @if (p.Total > 1) { <span class="cn-num">@AiComponentBuildInfo.Mb(p.Done) / @AiComponentBuildInfo.Mb(p.Total)</span> }
+            </div>
+            @if (p.Total > 1) { <MudProgressLinear Value="@(p.Fraction * 100)" Color="Color.Primary" Rounded="true" Size="Size.Medium" /> }
+            else { <MudProgressLinear Indeterminate="true" Color="Color.Primary" Rounded="true" /> }
+            @if (p.Stage == "download")
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="Ai.Cancel" Class="mt-1">Batalkan</MudButton>
+            }
+            <p class="cn-small cn-muted mb-0">Boleh pindah menu; pemasangan berjalan di latar belakang.</p>
+        </div>
+    }
+    else
+    {
+        @switch (Source)
+        {
+            case AiComponentSource.Bundled:
+                <p class="cn-small mb-0">Ikut terpasang dari installer offline. Tidak perlu diunduh.</p>
+                break;
+            case AiComponentSource.Downloaded:
+                <p class="cn-small mb-0">Terpasang di folder data CiteNalar (@AiComponentBuildInfo.Mb(_installed)). Model AI di bawah bisa diunduh sekarang.</p>
+                <div class="cn-aicomp__actions">
+                    @if (_confirmRemove)
+                    {
+                        <span class="cn-small">Hapus komponen AI? Verifikasi kembali ke metode metadata (M1) sampai dipasang lagi.</span>
+                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Error" OnClick="Remove">Hapus</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => _confirmRemove = false)">Batal</MudButton>
+                    }
+                    else
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Rounded.DeleteOutline" OnClick="@(() => _confirmRemove = true)">Hapus komponen AI</MudButton>
+                    }
+                </div>
+                break;
+            default:
+                <p class="cn-small mb-0">
+                    @(Source == AiComponentSource.Outdated
+                        ? "Komponen AI yang tersimpan dibuat untuk versi CiteNalar sebelumnya dan tidak cocok dengan AI Engine ini. Unduh versi yang cocok."
+                        : "Installer standar tidak membawa komponen ini supaya unduhan awal kecil. Tanpa komponen AI, verifikasi tetap berjalan dengan metode metadata (M1).")
+                </p>
+                @if (Ai.Build.CanDownload)
+                {
+                    <p class="cn-small cn-muted mb-0">Unduhan @AiComponentBuildInfo.Mb(Ai.Build.Bytes) dari halaman rilis CiteNalar di GitHub, terpasang sekitar @AiComponentBuildInfo.Mb(Ai.Build.UnpackedBytes). Berkas diperiksa dengan sidik jari SHA-256 build ini sebelum dipasang.</p>
+                }
+                <div class="cn-aicomp__actions">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Download" Disabled="@(!Ai.Build.CanDownload)" OnClick="Download">
+                        @(Source == AiComponentSource.Outdated ? "Perbarui komponen AI" : "Unduh komponen AI")
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.FileOpen" OnClick="Import">Impor berkas…</MudButton>
+                </div>
+                @if (!Ai.Build.CanDownload)
+                {
+                    <p class="cn-small cn-muted mb-0">Build uji ini tidak terhubung ke rilis. Pilih <b>Impor berkas</b> dengan @Ai.Build.ArchiveName dari build yang sama.</p>
+                }
+                else
+                {
+                    <p class="cn-small cn-muted mb-0">Tanpa internet? Unduh @Ai.Build.ArchiveName dari halaman rilis di komputer lain, lalu pilih <b>Impor berkas</b>.</p>
+                }
+                break;
+        }
+    }
+    @if (Ai.LastError is { } err && !Ai.Busy)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@err</MudAlert>
+    }
+</section>
+
+@code {
+    [Parameter] public EventCallback OnInstalledChanged { get; set; }
+
+    private AiComponentSource Source = AiComponentSource.None;
+    private long _installed;
+    private bool _confirmRemove;
+    private bool _wasBusy;
+
+    protected override void OnInitialized()
+    {
+        Refresh();
+        _wasBusy = Ai.Busy;
+        Ai.Changed += OnChanged;
+    }
+
+    private void Refresh()
+    {
+        Source = Ai.Source();
+        _installed = Source == AiComponentSource.Downloaded ? Ai.InstalledBytes() : 0;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        var finished = _wasBusy && !Ai.Busy;
+        _wasBusy = Ai.Busy;
+        if (finished)
+        {
+            Refresh();
+            _confirmRemove = false;
+            await OnInstalledChanged.InvokeAsync();
+        }
+        StateHasChanged();
+    });
+
+    private void Download() => _ = Ai.DownloadAsync();
+
+    private void Remove() => _ = Ai.RemoveAsync();
+
+    private async Task Import()
+    {
+        var file = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = $"Pilih {Ai.Build.ArchiveName}" });
+        if (file is null) { return; }
+        if (!file.FileName.EndsWith(".tar.br", StringComparison.OrdinalIgnoreCase))
+        {
+            Snackbar.Add("Pilih berkas komponen AI CiteNalar (.tar.br).", Severity.Warning);
+            return;
+        }
+        _ = Ai.ImportAsync(file.FullPath);
+    }
+
+    public void Dispose() => Ai.Changed -= OnChanged;
+}

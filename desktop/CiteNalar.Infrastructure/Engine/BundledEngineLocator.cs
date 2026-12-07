@@ -51,15 +51,71 @@ public static class BundledEngineLocator
         return null;
     }
 
-    /// <summary>ML pack yang ikut terpasang bersama aplikasi diutamakan, lalu yang dipasang pengguna.</summary>
+    public const string MlManifestName = "ml-manifest.json";
+
+    /// <summary>
+    /// ML pack yang ikut terpasang bersama aplikasi (installer offline) diutamakan. Komponen AI yang diunduh ke
+    /// &lt;data&gt;/runtime hanya dipakai bila sidik jarinya (platform, versi Python, daftar paket ML) sama dengan
+    /// engine terbundel, supaya pembaruan aplikasi yang mengganti paket ML tidak memuat paket lama yang tak cocok.
+    /// </summary>
     public static string? FindMlSite(string engineDir, string? runtimeDirectory)
     {
-        var candidates = new List<string> { Path.Combine(engineDir, "..", "engine-ml", "site-packages") };
-        if (!string.IsNullOrWhiteSpace(runtimeDirectory))
+        var bundled = Path.GetFullPath(Path.Combine(engineDir, "..", "engine-ml", "site-packages"));
+        if (Directory.Exists(bundled))
         {
-            candidates.Add(Path.Combine(runtimeDirectory, "engine-ml", "site-packages"));
+            return bundled;
         }
-        return candidates.Select(Path.GetFullPath).FirstOrDefault(Directory.Exists);
+        if (string.IsNullOrWhiteSpace(runtimeDirectory))
+        {
+            return null;
+        }
+        var site = Path.GetFullPath(Path.Combine(runtimeDirectory, "engine-ml", "site-packages"));
+        if (!Directory.Exists(site))
+        {
+            return null;
+        }
+        return RuntimeMlMatches(engineDir, Path.Combine(runtimeDirectory, "engine-ml")) ? site : null;
+    }
+
+    /// <summary>
+    /// True bila komponen AI di <paramref name="mlDir"/> cocok dengan engine. Engine lama tanpa sidik jari
+    /// menerima komponen apa pun (perilaku sebelum 0.1.7).
+    /// </summary>
+    public static bool RuntimeMlMatches(string engineDir, string mlDir)
+    {
+        var expected = ReadString(Path.Combine(engineDir, ManifestName), "ml_fingerprint");
+        if (expected is null)
+        {
+            return true;
+        }
+        return string.Equals(expected, ReadString(Path.Combine(mlDir, MlManifestName), "ml_fingerprint"), StringComparison.Ordinal);
+    }
+
+    /// <summary>Membaca satu properti string tingkat atas dari berkas JSON; null bila tidak ada atau rusak.</summary>
+    public static string? ReadString(string jsonPath, string property)
+    {
+        try
+        {
+            if (!File.Exists(jsonPath))
+            {
+                return null;
+            }
+            var bytes = File.ReadAllBytes(jsonPath);
+            var start = bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]) ? 3 : 0;
+            using var doc = JsonDocument.Parse(bytes.AsMemory(start));
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                   && doc.RootElement.TryGetProperty(property, out var v) && v.ValueKind == JsonValueKind.String
+                ? v.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 
     private static (string Executable, IReadOnlyList<string> Arguments)? ReadLaunch(string manifestPath)
