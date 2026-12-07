@@ -25,7 +25,7 @@ description: The hardware and operating systems CiteNalar needs, based on the bu
 
 | Part | Size |
 |---|---|
-| Windows installer / macOS DMG | ±229 MiB / ±451 MiB |
+| Windows installer / macOS DMG | ±229 MiB / ±467 MiB |
 | Core AI Engine (installed) | ±90–110 MiB |
 | AI component (PyTorch, Transformers; installed) | ±1 GiB |
 | Embedding model (all-MiniLM-L6-v2) | ±91 MB, downloaded when you ask |
