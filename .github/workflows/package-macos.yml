@@ -138,12 +138,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out
+          # ULMO = LZMA (macOS 10.15+; CiteNalar butuh macOS 14), jauh lebih kecil daripada UDZO (zlib)
           mkdmg() {
             local stage="$1" name="$2" root
             root=$(mktemp -d)
             ditto "$stage/CiteNalar.app" "$root/CiteNalar.app"
             ln -s /Applications "$root/Applications"
-            hdiutil create -volname CiteNalar -srcfolder "$root" -ov -format UDZO "out/$name"
+            hdiutil create -volname CiteNalar -srcfolder "$root" -ov -format ULMO "out/$name"
             MNT=$(hdiutil attach -nobrowse -readonly "out/$name" | tail -1 | awk -F'\t' '{print $NF}')
             test -f "$MNT/CiteNalar.app/Contents/Resources/engine/engine-manifest.json"
             codesign --verify --strict "$MNT/CiteNalar.app"
