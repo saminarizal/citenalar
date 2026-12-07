@@ -4,7 +4,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 
 ## [Unreleased]
 
-## [0.1.7] - belum dirilis (pra-rilis)
+## [0.1.7] - 2026-12-07 (pra-rilis)
 
 Catatan rilis: `docs/release-notes/v0.1.7.md`.
 
