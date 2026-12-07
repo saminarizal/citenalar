@@ -13,7 +13,7 @@ import io
 from collections import Counter
 from typing import Any
 
-from app.explainability import Lang, status_label
+from app.explainability import Lang, status_label, status_meaning
 from app.pipeline.jobs import ItemResult, VerifyJob
 
 STATUS_ORDER = [
@@ -151,6 +151,24 @@ def to_html(job: VerifyJob, lang: str = "id") -> str:
             )
     if st.errors:
         parts.append(f"<tr><td class='s'>Gagal diproses</td><td>{st.errors}</td></tr>")
+    # Legenda: arti setiap status yang muncul di laporan ini, dalam bahasa sehari-hari
+    shown = [s for s in STATUS_ORDER if counts.get(s)] + (["error"] if st.errors else [])
+    if shown:
+        parts.append(
+            "</table><h2>Arti status</h2><table><tr><th>Status</th><th>Artinya</th><th>Yang perlu dilakukan</th></tr>"
+        )
+        for s in shown:
+            m = status_meaning(s, lg)
+            if m:
+                label = status_label(s, lg) if s != "error" else "Gagal diproses"
+                color = STATUS_COLOR.get(s, "#475569")
+                parts.append(
+                    f"<tr><td class='s' style='color:{color}'>{e(label)}</td><td>{e(m[0])}</td><td>{e(m[1])}</td></tr>"
+                )
+        parts.append(
+            "<tr><td colspan='3' class='muted'>Status abstain (Tidak terverifikasi, Bukti tidak cukup) bukan tuduhan: "
+            "ketiadaan data tidak dianggap bukti kesalahan. Ambang keputusan masih sementara.</td></tr>"
+        )
     parts.append("</table><h2>Catatan metodologis</h2><ul>")
     parts += [f"<li>{e(n)}</li>" for n in _notes(job)]
     if st.models:

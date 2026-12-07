@@ -10,6 +10,7 @@
         <NoticeBadges Record="@Result.Metadata.Matched" />
     </div>
     <NoticeBadges Record="@Result.Metadata.Matched" Detailed="true" />
+    <StatusExplainer Status="@d.FinalStatus" Retracted="@(Result.Metadata.Matched?.IsRetracted ?? false)" />
     <p class="cn-verdict__text">@Result.Explanation.Text</p>
     @if (Result.Explanation.Points.Count > 0)
     {

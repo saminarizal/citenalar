@@ -17,7 +17,7 @@
     [Parameter] public bool Strong { get; set; }
     [Parameter] public int? Count { get; set; }
 
-    public static string LabelOf(string s) => s switch
+    public static string LabelOf(string s) => CiteNalar.Application.Verification.StatusGuide.Of(s)?.Label ?? s switch
     {
         "supported" => "Didukung",
         "unsupported" => "Tidak didukung",
@@ -73,7 +73,7 @@
         _ => Icons.Material.Rounded.ErrorOutline,
     };
 
-    public static string HintOf(string s) => s switch
+    public static string HintOf(string s) => CiteNalar.Application.Verification.StatusGuide.Of(s)?.Short ?? s switch
     {
         "supported" => "Bukti mendukung klaim",
         "unsupported" => "Bukti tersedia tetapi tidak mendukung klaim",

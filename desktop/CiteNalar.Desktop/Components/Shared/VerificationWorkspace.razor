@@ -1,3 +1,4 @@
+@inject IDialogService Dialogs
 @* Ruang kerja verifikasi tiga panel (docs/27 §5): daftar sitasi | klaim & metadata | vonis & bukti.
    Dipakai halaman Verifikasi (hasil job) dan Riwayat verifikasi. *@
 
@@ -19,6 +20,9 @@
                         @StatusChip.LabelOf(st) <span class="cn-num">@Count(st)</span>
                     </button>
                 }
+                <button type="button" class="cn-linkbtn" @onclick="@(() => StatusGuideDialog.OpenAsync(Dialogs))">
+                    <MudIcon Icon="@Icons.Material.Rounded.HelpOutline" Size="Size.Small" aria-hidden="true" />Arti status
+                </button>
             </div>
         </div>
         @{ var list = Visible(); }

@@ -1,0 +1,39 @@
+@using CiteNalar.Application.Verification
+@inject IDialogService Dialogs
+@* "Apa artinya?" untuk satu status: arti dalam bahasa sehari-hari, yang perlu dilakukan, dan cara CiteNalar menilai. *@
+@if (StatusGuide.Of(Status) is { } info)
+{
+    <section class="cn-explain cn-explain--@info.Group.ToString().ToLowerInvariant()" aria-label="Arti status @info.Label">
+        <div class="cn-explain__head">
+            <MudIcon Icon="@Icons.Material.Rounded.InfoOutline" Size="Size.Small" aria-hidden="true" />
+            <b>Apa artinya?</b>
+            @if (info.NotAnAccusation) { <span class="cn-tag cn-tag--info">Bukan tuduhan</span> }
+        </div>
+        <p class="cn-explain__text">@(Recommend && info.ForSearch is { } fs ? fs : info.Meaning)</p>
+        @if (!Recommend)
+        {
+            <p class="cn-explain__sub">Yang perlu Anda lakukan</p>
+            <ul class="cn-bullets cn-small mb-1">
+                @foreach (var a in info.Actions) { <li>@a</li> }
+            </ul>
+        }
+        @if (Retracted) { <p class="cn-small cn-danger-text mb-1">@StatusGuide.RetractedNote</p> }
+        <details class="cn-explain__how">
+            <summary>Cara CiteNalar menilai</summary>
+            <p class="cn-small mb-1">@info.Decided</p>
+            <p class="cn-small cn-muted mb-0">@StatusGuide.ThresholdNote</p>
+        </details>
+        <button type="button" class="cn-linkbtn" @onclick="Open">Arti semua status</button>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public string? Status { get; set; }
+
+    /// <summary>Konteks Rekomendasi sitasi (kandidat), bukan hasil verifikasi naskah.</summary>
+    [Parameter] public bool Recommend { get; set; }
+
+    [Parameter] public bool Retracted { get; set; }
+
+    private Task Open() => StatusGuideDialog.OpenAsync(Dialogs, Recommend);
+}
