@@ -2,8 +2,11 @@ name: lab-models
 
 # Uji model opsional (docs/16): jejak memori tiap model, kalibrasi skala skor embedding terhadap MiniLM, dan
 # M7 SciFact (val → tune → test sekali) untuk tiap kandidat dibandingkan dengan model default pada commit yang sama.
-# HANYA dijalankan manual: keluarannya hasil eksperimen nyata dan diunggah sebagai artifact.
+# HANYA dijalankan manual: lewat workflow_dispatch, atau dengan push ke cabang lab/models-<stage> (dipakai selama
+# workflow ini belum ada di main). Keluarannya hasil eksperimen nyata dan diunggah sebagai artifact.
 on:
+  push:
+    branches: ["lab/models-calibrate", "lab/models-nli", "lab/models-embedding"]
   workflow_dispatch:
     inputs:
       stage:
@@ -27,8 +30,8 @@ jobs:
         working-directory: ai-engine
         shell: bash
     env:
-      LIMIT: ${{ inputs.limit }}
-      STAGE: ${{ inputs.stage }}
+      LIMIT: ${{ inputs.limit || '0' }}
+      STAGE: ${{ inputs.stage || (github.ref_name == 'lab/models-nli' && 'nli') || (github.ref_name == 'lab/models-embedding' && 'embedding') || 'calibrate' }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -55,7 +58,7 @@ jobs:
           sha256sum "$RUNNER_TEMP"/data/*.jsonl | tee runs-data-sha256.txt
           uv run python -m app.lab import-scifact "$RUNNER_TEMP/data" --out "$RUNNER_TEMP/scifact.jsonl"
       - name: Memory footprint and embedding score scale
-        if: inputs.stage == 'calibrate'
+        if: env.STAGE == 'calibrate'
         run: |
           set -euo pipefail
           mkdir -p runs
@@ -66,7 +69,7 @@ jobs:
           uv run python -m app.lab embed-calibrate --dataset "$RUNNER_TEMP/scifact.jsonl" \
             --models multilingual-e5-base,bge-m3 --models-dir ../.models --limit "$LIMIT" --out runs/embed-calibration.json
       - name: M7 per model (val → tune → test) and comparison with the default
-        if: inputs.stage != 'calibrate'
+        if: env.STAGE != 'calibrate'
         run: |
           set -euo pipefail
           DS="$RUNNER_TEMP/scifact.jsonl"
@@ -95,7 +98,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: lab-models-${{ inputs.stage }}
+          name: lab-models-${{ env.STAGE }}
           path: |
             ai-engine/runs
             ai-engine/runs-data-sha256.txt
