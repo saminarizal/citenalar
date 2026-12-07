@@ -95,6 +95,11 @@ jobs:
           $md += "`nInstaller: **$exe MB**`n"
           "UKURAN installer: $exe MB"
           $md | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          "--- 25 berkas terbesar di aplikasi .NET ---"
+          Get-ChildItem artifacts\app -Recurse -File | Sort-Object Length -Descending | Select-Object -First 25 |
+            ForEach-Object { "{0,8:N1} MB  {1}" -f ($_.Length / 1MB), $_.FullName.Substring((Resolve-Path artifacts\app).Path.Length + 1) }
+          "--- folder teratas di aplikasi .NET ---"
+          Get-ChildItem artifacts\app -Directory | ForEach-Object { "{0,8:N1} MB  {1}\" -f ((SizeMb $_.FullName)), $_.Name } | Sort-Object -Descending | Select-Object -First 15
       - name: Silent install → smoke from install dir → launch app → uninstall
         run: |
           $dir = Join-Path $env:RUNNER_TEMP "CiteNalarInstall"
