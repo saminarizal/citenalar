@@ -144,11 +144,20 @@ jobs:
             root=$(mktemp -d)
             ditto "$stage/CiteNalar.app" "$root/CiteNalar.app"
             ln -s /Applications "$root/Applications"
-            hdiutil create -volname CiteNalar -srcfolder "$root" -ov -format ULMO "out/$name"
+            # Volume dari langkah sebelumnya kadang belum benar-benar lepas; tunggu dan ulangi bila perlu.
+            local ok=no
+            for attempt in 1 2 3; do
+              for _ in $(seq 1 30); do [ -e /Volumes/CiteNalar ] || break; sleep 2; done
+              if hdiutil create -volname CiteNalar -srcfolder "$root" -ov -format ULMO "out/$name"; then ok=yes; break; fi
+              echo "::warning::hdiutil create gagal (percobaan $attempt), diulang"
+              sleep 10
+            done
+            [ "$ok" = yes ] || { echo "::error::DMG $name gagal dibuat"; exit 1; }
             MNT=$(hdiutil attach -nobrowse -readonly "out/$name" | tail -1 | awk -F'\t' '{print $NF}')
             test -f "$MNT/CiteNalar.app/Contents/Resources/engine/engine-manifest.json"
             codesign --verify --strict "$MNT/CiteNalar.app"
-            hdiutil detach "$MNT"
+            hdiutil detach "$MNT" || hdiutil detach -force "$MNT"
+            for _ in $(seq 1 30); do [ -e "$MNT" ] || break; sleep 2; done
           }
           mkdmg stage CiteNalar-macos-arm64.dmg
           if [ "$WITH_ML" = "true" ]; then mkdmg stage-offline CiteNalar-macos-arm64-offline.dmg; fi
