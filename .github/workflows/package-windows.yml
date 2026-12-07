@@ -68,6 +68,7 @@ jobs:
           -f net10.0-windows10.0.19041.0 -c Release
           -p:RuntimeIdentifierOverride=win-x64 -p:WindowsPackageType=None
           -p:SelfContained=true -p:WindowsAppSDKSelfContained=true
+          -p:SatelliteResourceLanguages=en%3Bid -p:DebugType=none -p:DebugSymbols=false
           -p:ApplicationDisplayVersion=${{ env.APP_BASE_VERSION }}
           -o artifacts/app
       - name: Inno Setup
@@ -80,6 +81,20 @@ jobs:
           & $iscc @defs installer\windows\CiteNalar.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC gagal" }
           Get-ChildItem out | Format-Table Name, Length
+          # Ukuran per bagian, supaya perubahan ukuran installer bisa dilacak dari rilis ke rilis
+          function SizeMb($p) { if (Test-Path $p) { [math]::Round(((Get-ChildItem $p -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB, 1) } else { 0 } }
+          function CountFiles($p) { if (Test-Path $p) { (Get-ChildItem $p -Recurse -File).Count } else { 0 } }
+          $rows = @(
+            @("Aplikasi .NET", (SizeMb "artifacts\app"), (CountFiles "artifacts\app")),
+            @("AI Engine inti", (SizeMb "dist\engine"), (CountFiles "dist\engine")),
+            @("Komponen AI (ML)", (SizeMb "dist\engine-ml"), (CountFiles "dist\engine-ml"))
+          )
+          $exe = [math]::Round((Get-Item out\CiteNalar-win-x64.exe).Length / 1MB, 1)
+          $md = "### Ukuran installer Windows`n`n| Bagian | MB terpasang | Berkas |`n|---|---|---|`n"
+          foreach ($r in $rows) { $md += "| $($r[0]) | $($r[1]) | $($r[2]) |`n"; "UKURAN $($r[0]): $($r[1]) MB, $($r[2]) berkas" }
+          $md += "`nInstaller: **$exe MB**`n"
+          "UKURAN installer: $exe MB"
+          $md | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
       - name: Silent install → smoke from install dir → launch app → uninstall
         run: |
           $dir = Join-Path $env:RUNNER_TEMP "CiteNalarInstall"

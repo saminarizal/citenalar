@@ -30,8 +30,11 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir={#OutputDir}
 OutputBaseFilename=CiteNalar-win-x64
-Compression=lzma2/normal
-SolidCompression=no
+; Ukuran unduhan: kompresi padat (solid) dengan kamus 64 MB. Puluhan ribu berkas Python kecil yang mirip
+; terkompresi jauh lebih baik dalam satu blok; "solidbreak" memisahkan blok per komponen sehingga instalasi
+; Ringkas tidak perlu membuka blok komponen AI.
+Compression=lzma2/ultra64
+SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\CiteNalar.Desktop.exe
 UninstallDisplayName=CiteNalar
@@ -57,9 +60,9 @@ Name: "desktopicon"; Description: "Buat ikon di Desktop"; Flags: unchecked
 
 [Files]
 Source: "{#SourceApp}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: main
-Source: "{#SourceEngine}\*"; DestDir: "{app}\engine"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: main
+Source: "{#SourceEngine}\*"; DestDir: "{app}\engine"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak; Components: main
 #ifdef SourceMl
-Source: "{#SourceMl}\*"; DestDir: "{app}\engine-ml"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: ml
+Source: "{#SourceMl}\*"; DestDir: "{app}\engine-ml"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak; Components: ml
 #endif
 
 [InstallDelete]
