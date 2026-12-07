@@ -21,18 +21,13 @@ description: Memasang, menjalankan pertama kali, dan menghapus CiteNalar di Wind
 
 ## Komponen AI lokal
 
-Sejak 0.1.7 installer standar tidak membawa komponen AI lokal (PyTorch dan Transformers) supaya unduhan awalnya kecil. Komponen ini dibutuhkan untuk penilaian isi klaim (M7) dan Buat paragraf. Ada tiga cara memasangnya:
+Installer sudah lengkap: komponen AI lokal (PyTorch dan Transformers) untuk penilaian isi klaim (M7) dan Buat paragraf ikut terpasang. Tidak ada yang perlu dipilih atau diunduh terpisah. Model AI (NLI dan embedding) tetap diunduh dari menu **Model AI**.
 
-- **Dari aplikasi** (disarankan): buka **Model AI**, lalu tekan **Unduh komponen AI**. Berkas diambil dari halaman rilis CiteNalar di GitHub dan diperiksa dengan sidik jari SHA-256 yang tertanam di aplikasi sebelum dipasang.
-- **Installer offline**: `CiteNalar-win-x64-offline.exe` atau `CiteNalar-macos-arm64-offline.dmg` sudah membawa komponen AI. Pilih ini bila komputer tidak terhubung ke internet setelah dipasang. Di Windows, installer offline menawarkan tipe **Lengkap** (dengan komponen AI) atau **Ringkas** (verifikasi metadata saja).
-- **Impor berkas**: unduh `CiteNalar-ml-win-x64.tar.br` atau `CiteNalar-ml-macos-arm64.tar.br` dari halaman Unduh di komputer lain, lalu di **Model AI** pilih **Impor berkas**.
-
-Tanpa komponen AI, verifikasi tetap berjalan dengan metode metadata (M1).
 
 ## Pertama kali dijalankan
 
 1. Dashboard menunjukkan status AI Engine. Engine dijalankan otomatis oleh aplikasi.
-2. Buka **Model AI**. Pasang komponen AI lokal bila belum ada (lihat di atas), lalu unduh model embedding serta NLI. Integritas model diperiksa setelah diunduh.
+2. Buka **Model AI** dan unduh model embedding serta NLI. Integritas model diperiksa setelah diunduh.
 3. Buka **API Akademik**. Isi email kontak (dikirim ke Crossref dan PubMed/NCBI sesuai pedoman mereka) dan API key yang Anda punya. Lihat [konfigurasi API](/docs/api-configuration/).
 4. Buat proyek, impor naskah, lalu jalankan verifikasi. Lihat [Memverifikasi sitasi](/docs/verifying-citations/).
 

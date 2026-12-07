@@ -56,25 +56,6 @@ jobs:
       - name: Smoke engine (ML pack)
         if: env.WITH_ML == 'true'
         run: uv run --no-project python scripts/engine/smoke_engine.py dist/engine --ml-site dist/engine-ml/site-packages --expect-ml
-      - name: Pack AI component archive (downloaded on demand by the app)
-        if: env.WITH_ML == 'true'
-        run: |
-          New-Item -ItemType Directory -Force out | Out-Null
-          uv run --no-project --with brotli python scripts/engine/pack_ml.py dist/engine-ml out/CiteNalar-ml-win-x64.tar.br
-          if ($LASTEXITCODE -ne 0) { throw "pack_ml gagal" }
-          $info = Get-Content out/CiteNalar-ml-win-x64.tar.br.json -Raw | ConvertFrom-Json
-          "ML_SHA256=$($info.sha256)" >> $env:GITHUB_ENV
-          "ML_BYTES=$($info.bytes)" >> $env:GITHUB_ENV
-          "ML_UNPACKED=$($info.unpacked_bytes)" >> $env:GITHUB_ENV
-          "ML_FINGERPRINT=$($info.ml_fingerprint)" >> $env:GITHUB_ENV
-      - name: Smoke engine with the AI component unpacked from the archive
-        if: env.WITH_ML == 'true'
-        run: |
-          $rt = Join-Path $env:RUNNER_TEMP "mlruntime"
-          uv run --no-project --with brotli python scripts/engine/unpack_ml.py out/CiteNalar-ml-win-x64.tar.br $rt
-          if ($LASTEXITCODE -ne 0) { throw "unpack_ml gagal" }
-          uv run --no-project python scripts/engine/smoke_engine.py dist/engine --ml-site "$rt\engine-ml\site-packages" --expect-ml
-          if ($LASTEXITCODE -ne 0) { throw "smoke dari arsip gagal" }
       - name: .NET → bundled engine test
         env:
           CITENALAR_BUNDLE_ROOT: ${{ github.workspace }}/dist
@@ -90,8 +71,6 @@ jobs:
           -p:SelfContained=true -p:WindowsAppSDKSelfContained=true
           -p:SatelliteResourceLanguages=en%3Bid -p:DebugType=none -p:DebugSymbols=false
           -p:ApplicationDisplayVersion=${{ env.APP_BASE_VERSION }}
-          -p:CiteNalarMlSha256=${{ env.ML_SHA256 }} -p:CiteNalarMlBytes=${{ env.ML_BYTES }}
-          -p:CiteNalarMlUnpackedBytes=${{ env.ML_UNPACKED }} -p:CiteNalarMlFingerprint=${{ env.ML_FINGERPRINT }}
           -o artifacts/app
       - name: Drop the unused Windows App SDK AI runtime
         # Windows App SDK 1.8 ikut membawa ONNX Runtime + DirectML untuk API Windows AI/WinML (±39 MB).
@@ -108,14 +87,10 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
           if (-not (Test-Path $iscc)) { throw "ISCC.exe tidak ditemukan" }
           $defs = @("/DAppVersion=$env:APP_VERSION", "/DSourceApp=$pwd\artifacts\app", "/DSourceEngine=$pwd\dist\engine", "/DOutputDir=$pwd\out")
-          # Installer kecil: tanpa komponen AI (diunduh dari menu Model AI)
+          # Satu installer lengkap: komponen AI lokal selalu ikut terpasang
+          if ($env:WITH_ML -eq 'true') { $defs += "/DSourceMl=$pwd\dist\engine-ml" }
           & $iscc @defs installer\windows\CiteNalar.iss
-          if ($LASTEXITCODE -ne 0) { throw "ISCC (installer kecil) gagal" }
-          # Installer offline: membawa komponen AI
-          if ($env:WITH_ML -eq 'true') {
-            & $iscc @defs "/DSourceMl=$pwd\dist\engine-ml" "/DOutputName=CiteNalar-win-x64-offline" installer\windows\CiteNalar.iss
-            if ($LASTEXITCODE -ne 0) { throw "ISCC (installer offline) gagal" }
-          }
+          if ($LASTEXITCODE -ne 0) { throw "ISCC gagal" }
           Get-ChildItem out | Format-Table Name, Length
           # Ukuran per bagian, supaya perubahan ukuran installer bisa dilacak dari rilis ke rilis
           function SizeMb($p) { if (Test-Path $p) { [math]::Round(((Get-ChildItem $p -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB, 1) } else { 0 } }
@@ -126,14 +101,10 @@ jobs:
             @("Komponen AI (ML)", (SizeMb "dist\engine-ml"), (CountFiles "dist\engine-ml"))
           )
           $exe = [math]::Round((Get-Item out\CiteNalar-win-x64.exe).Length / 1MB, 1)
-          $off = if (Test-Path out\CiteNalar-win-x64-offline.exe) { [math]::Round((Get-Item out\CiteNalar-win-x64-offline.exe).Length / 1MB, 1) } else { 0 }
-          $arc = if (Test-Path out\CiteNalar-ml-win-x64.tar.br) { [math]::Round((Get-Item out\CiteNalar-ml-win-x64.tar.br).Length / 1MB, 1) } else { 0 }
           $md = "### Ukuran installer Windows`n`n| Bagian | MB terpasang | Berkas |`n|---|---|---|`n"
           foreach ($r in $rows) { $md += "| $($r[0]) | $($r[1]) | $($r[2]) |`n"; "UKURAN $($r[0]): $($r[1]) MB, $($r[2]) berkas" }
-          $md += "`nInstaller kecil: **$exe MB** · installer offline: **$off MB** · arsip komponen AI: **$arc MB**`n"
-          "UKURAN installer kecil: $exe MB"
-          "UKURAN installer offline: $off MB"
-          "UKURAN arsip komponen AI: $arc MB"
+          $md += "`nInstaller: **$exe MB**`n"
+          "UKURAN installer: $exe MB"
           $md | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
           "--- 25 berkas terbesar di aplikasi .NET ---"
           Get-ChildItem artifacts\app -Recurse -File | Sort-Object Length -Descending | Select-Object -First 25 |
@@ -143,9 +114,7 @@ jobs:
       - name: Silent install → smoke from install dir → launch app → uninstall
         run: |
           $dir = Join-Path $env:RUNNER_TEMP "CiteNalarInstall"
-          $comp = if ($env:WITH_ML -eq 'true') { 'main,ml' } else { 'main' }
-          $setup = if ($env:WITH_ML -eq 'true') { "out\CiteNalar-win-x64-offline.exe" } else { "out\CiteNalar-win-x64.exe" }
-          $p = Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/COMPONENTS=$comp","/DIR=$dir","/LOG=$env:RUNNER_TEMP\install.log" -Wait -PassThru
+          $p = Start-Process out\CiteNalar-win-x64.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/DIR=$dir","/LOG=$env:RUNNER_TEMP\install.log" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Get-Content $env:RUNNER_TEMP\install.log -Tail 40; throw "install exit $($p.ExitCode)" }
           foreach ($f in "CiteNalar.Desktop.exe","engine\engine-manifest.json","engine\python\python.exe") {
             if (-not (Test-Path (Join-Path $dir $f))) { throw "tidak terpasang: $f" }
@@ -172,28 +141,13 @@ jobs:
           if ($u.ExitCode -ne 0) { throw "uninstall exit $($u.ExitCode)" }
           if (Test-Path (Join-Path $dir "engine")) { throw "uninstall menyisakan folder engine" }
           "uninstall OK"
-
-          if ($env:WITH_ML -eq 'true') {
-            # Installer kecil: aplikasi + engine inti saja, tanpa komponen AI
-            $dir2 = Join-Path $env:RUNNER_TEMP "CiteNalarSmall"
-            $p = Start-Process out\CiteNalar-win-x64.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/DIR=$dir2" -Wait -PassThru
-            if ($p.ExitCode -ne 0) { throw "install kecil exit $($p.ExitCode)" }
-            if (-not (Test-Path (Join-Path $dir2 "engine\engine-manifest.json"))) { throw "installer kecil: engine tidak terpasang" }
-            if (Test-Path (Join-Path $dir2 "engine-ml")) { throw "installer kecil membawa engine-ml" }
-            uv run --no-project python scripts/engine/smoke_engine.py "$dir2\engine"
-            if ($LASTEXITCODE -ne 0) { throw "smoke installer kecil gagal" }
-            $u = Start-Process (Join-Path $dir2 "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
-            if ($u.ExitCode -ne 0) { throw "uninstall kecil exit $($u.ExitCode)" }
-            "installer kecil OK"
-          }
       - name: Checksums
         run: |
-          Get-ChildItem out | Where-Object { $_.Name -like "*.exe" -or $_.Name -like "*.tar.br" } | Sort-Object Name |
+          Get-ChildItem out -Filter *.exe | Sort-Object Name |
             ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content out\SHA256SUMS.txt
           Copy-Item dist\engine\engine-manifest.json out\
           Get-Content out\SHA256SUMS.txt
-      # Satu artefak per berkas, supaya penguji cukup mengunduh yang dibutuhkan (berkas sudah terkompresi:
-      # compression-level 0). Nama: <awalan>-installer | -offline | -ai | -checksums.
+      # Installer dan checksum sebagai artefak terpisah (installer sudah terkompresi: compression-level 0).
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.release && 'citenalar-win-x64-release' || 'citenalar-win-x64-dev-unsigned' }}-installer
@@ -201,24 +155,9 @@ jobs:
           compression-level: 0
           retention-days: 14
       - uses: actions/upload-artifact@v4
-        if: env.WITH_ML == 'true'
-        with:
-          name: ${{ inputs.release && 'citenalar-win-x64-release' || 'citenalar-win-x64-dev-unsigned' }}-offline
-          path: out/CiteNalar-win-x64-offline.exe
-          compression-level: 0
-          retention-days: 14
-      - uses: actions/upload-artifact@v4
-        if: env.WITH_ML == 'true'
-        with:
-          name: ${{ inputs.release && 'citenalar-win-x64-release' || 'citenalar-win-x64-dev-unsigned' }}-ai
-          path: out/CiteNalar-ml-win-x64.tar.br
-          compression-level: 0
-          retention-days: 14
-      - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.release && 'citenalar-win-x64-release' || 'citenalar-win-x64-dev-unsigned' }}-checksums
           path: |
-            out/SHA256SUMS.txt
             out/*.json
             out/*.txt
           retention-days: 14

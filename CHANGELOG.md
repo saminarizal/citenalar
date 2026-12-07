@@ -4,6 +4,14 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-07 (pra-rilis)
+
+Catatan rilis: `docs/release-notes/v0.1.8.md`.
+
+### Changed
+- Kembali ke **satu installer lengkap per sistem operasi** (`CiteNalar-win-x64.exe`, `CiteNalar-macos-arm64.dmg`), yang selalu membawa komponen AI lokal. Pembagian installer standar, installer offline, dan arsip komponen AI dari 0.1.7 dihapus karena membingungkan; installer Windows juga tidak lagi menawarkan tipe Lengkap/Ringkas. Optimasi ukuran 0.1.7 tetap berlaku (installer Windows sekitar 228 MB, sebelumnya 370 MB di 0.1.6).
+- Model AI: panel Komponen AI lokal menampilkan "Terpasang bersama aplikasi"; bila komponen hilang, panel mengarahkan untuk memasang ulang dari halaman Unduh.
+
 ## [0.1.7] - 2026-12-07 (pra-rilis)
 
 Catatan rilis: `docs/release-notes/v0.1.7.md`.

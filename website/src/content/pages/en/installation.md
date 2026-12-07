@@ -21,18 +21,13 @@ description: Installing, first run and removing CiteNalar on Windows and macOS.
 
 ## Local AI component
 
-Since 0.1.7 the standard installer does not carry the local AI component (PyTorch and Transformers), so the first download is small. The component is needed to judge claim support (M7) and for Buat paragraf (draft a paragraph). There are three ways to install it:
+The installer is complete: the local AI component (PyTorch and Transformers) for judging claim support (M7) and Buat paragraf (draft a paragraph) is installed with it. There is nothing to choose or download separately. AI models (NLI and embedding) are still downloaded from **Model AI**.
 
-- **From the app** (recommended): open **Model AI** and press **Unduh komponen AI** (download AI component). The file comes from the CiteNalar release page on GitHub and is checked against the SHA-256 fingerprint built into the app before it is installed.
-- **Offline installer**: `CiteNalar-win-x64-offline.exe` or `CiteNalar-macos-arm64-offline.dmg` already carries the AI component. Choose it when the computer has no internet after installing. On Windows the offline installer offers **Lengkap** (full, with the AI component) or **Ringkas** (compact, metadata verification only).
-- **Import a file**: download `CiteNalar-ml-win-x64.tar.br` or `CiteNalar-ml-macos-arm64.tar.br` from the Download page on another computer, then in **Model AI** choose **Impor berkas** (import file).
-
-Without the AI component, verification still runs with the metadata method (M1).
 
 ## First run
 
 1. The Dashboard shows the AI Engine status. The app starts the engine automatically.
-2. Open **Model AI**. Install the local AI component if it is not there yet (see above), then download the embedding and NLI models. Model integrity is checked after download.
+2. Open **Model AI** and download the embedding and NLI models. Model integrity is checked after download.
 3. Open **API Akademik** (academic APIs). Add a contact email (sent to Crossref and PubMed/NCBI as their guidelines ask) and any API keys you have. See [API configuration](/en/docs/api-configuration/).
 4. Create a project, import a manuscript, then run a verification. See [Verifying citations](/en/docs/verifying-citations/).
 
