@@ -552,3 +552,17 @@ a.cn-timeline__title:hover { text-decoration: underline; }
 /* Panel paragraf (parafrase berjejak) di atas daftar kandidat rekomendasi. */
 .cn-para-panel { border: 1px solid var(--cn-border); border-radius: 10px; padding: 12px 14px; background: var(--cn-surface); }
 .cn-para-zero { border-left: 3px solid var(--cn-st-unsupported); padding: 8px 0 8px 12px; margin: 8px 0 12px; }
+
+/* Rekomendasi: cek klaim di panel kiri */
+/* panel kiri mengisi tinggi: cek klaim mengambil sisa ruang di bawah tombol */
+.cn-pane-scroll:has(> .cn-claimcheck) { display: flex; flex-direction: column; }
+.cn-claimcheck { background: var(--cn-primary-soft); flex: 1 0 auto; border-bottom: 0; }
+.cn-claimcheck__title { font-size: 0.875rem; font-weight: 650; margin: 0 0 2px; }
+.cn-claimcheck__lead { font-size: 0.8125rem; color: var(--cn-text-2); margin: 0 0 10px; }
+.cn-claimcheck__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.cn-claimcheck__list li { display: grid; grid-template-columns: 20px 1fr; gap: 8px; align-items: start; font-size: 0.8125rem; line-height: 1.45; }
+.cn-claimcheck__list li b { display: block; font-weight: 600; }
+.cn-claimcheck__list li span { color: var(--cn-text-2); }
+.cn-claimcheck__list li.is-ok .mud-icon-root { color: var(--cn-primary); }
+.cn-claimcheck__list li.is-todo .mud-icon-root { color: var(--cn-st-insufficient-fill, #b7791f); }
+.cn-claimcheck__list li.is-idle .mud-icon-root { color: var(--cn-text-2); }

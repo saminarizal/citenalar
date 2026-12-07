@@ -58,10 +58,10 @@
                 </div>
             }
             <div class="cn-pane-sec">
-                <MudTextField @bind-Value="_claim" Label="Klaim" Variant="Variant.Outlined" Lines="4" Margin="Margin.Dense" Immediate="true"
+                <MudTextField @bind-Value="_claim" Label="Klaim" Variant="Variant.Outlined" Lines="4" AutoGrow="true" MaxLines="12" Margin="Margin.Dense" Immediate="true"
                               HelperText="@($"{(_claim ?? "").Trim().Length}/2000 karakter, minimal 10")" MaxLength="2000" />
                 <MudTextField @bind-Value="_query" Label="Kueri pencarian (opsional)" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2"
-                              Placeholder="Kosongkan: dibentuk otomatis dari klaim" HelperText="Istilah bahasa Inggris biasanya memberi hasil lebih baik." />
+                              Placeholder="Kosongkan: dibentuk otomatis dari klaim" HelperText="Istilah bahasa Inggris biasanya memberi hasil lebih baik." Immediate="true" />
             </div>
             <div class="cn-pane-sec">
                 <div class="cn-field__label">Sumber</div>
@@ -89,6 +89,32 @@
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-2" StartIcon="@Icons.Material.Rounded.Search"
                            Disabled="@(!CanRun)" OnClick="RunAsync">Cari sitasi pendukung</MudButton>
             </div>
+            <section class="cn-pane-sec cn-claimcheck" aria-labelledby="claimcheck-title">
+                <h3 id="claimcheck-title" class="cn-claimcheck__title">Cek klaim</h3>
+                @if (ClaimCheck.Check(_claim, _query) is { Count: > 0 } checks)
+                {
+                    var todo = checks.Count(h => !h.Ok);
+                    <p class="cn-claimcheck__lead">@(todo == 0 ? "Klaim ini siap dicarikan sitasinya." : $"{todo} hal bisa membuat klaim lebih mudah didukung.")</p>
+                    <ul class="cn-claimcheck__list">
+                        @foreach (var h in checks)
+                        {
+                            <li class="@(h.Ok ? "is-ok" : "is-todo")">
+                                <MudIcon Icon="@(h.Ok ? Icons.Material.Rounded.CheckCircle : Icons.Material.Rounded.TipsAndUpdates)" Size="Size.Small" aria-hidden="true" />
+                                <div><b>@h.Title</b><span>@h.Detail</span></div>
+                            </li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <p class="cn-claimcheck__lead">Klaim yang mudah didukung sumber biasanya:</p>
+                    <ul class="cn-claimcheck__list">
+                        <li class="is-idle"><MudIcon Icon="@Icons.Material.Rounded.ShortText" Size="Size.Small" aria-hidden="true" /><div><b>Satu gagasan, satu kalimat</b><span>Klaim majemuk lebih baik dipecah.</span></div></li>
+                        <li class="is-idle"><MudIcon Icon="@Icons.Material.Rounded.Balance" Size="Size.Small" aria-hidden="true" /><div><b>Hati-hati, bukan mutlak</b><span>“Dapat meningkatkan” lebih mudah didukung daripada “selalu meningkatkan”.</span></div></li>
+                        <li class="is-idle"><MudIcon Icon="@Icons.Material.Rounded.Translate" Size="Size.Small" aria-hidden="true" /><div><b>Kueri berbahasa Inggris</b><span>Sebagian besar abstrak ditulis dalam bahasa Inggris.</span></div></li>
+                    </ul>
+                }
+            </section>
         </div>
     </Left>
 
