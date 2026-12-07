@@ -4,6 +4,7 @@ Bentuk API Ollama mengikuti docs/api.md resmi; teks sumber sintetis."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -71,7 +72,23 @@ LLM_OUT = {
 }
 
 
-def ollama(out: dict[str, Any] | None = None, status: int = 200, fail: bool = False) -> httpx.MockTransport:
+def _translate(user: str) -> dict[str, Any]:
+    """Terjemahan tiruan: setiap baris 'Tn: teks' menjadi 'ID teks'."""
+    rows = [ln.split(": ", 1) for ln in user.splitlines() if re.match(r"T\d+: ", ln)]
+    return {"translations": [{"id": k, "text": f"ID {v}"} for k, v in rows]}
+
+
+def ollama(
+    out: dict[str, Any] | None = None,
+    status: int = 200,
+    fail: bool = False,
+    repair: dict[str, Any] | None = None,
+    translate: dict[str, Any] | None = None,
+    calls: list[str] | None = None,
+) -> httpx.MockTransport:
+    """Ollama tiruan. Panggilan dibedakan dari instruksi sistem: menulis, memperbaiki, menerjemahkan.
+    Default perbaikan: daftar kosong (tidak ada perbaikan); default terjemahan: 'ID <kalimat>'."""
+
     def handler(req: httpx.Request) -> httpx.Response:
         if fail:
             raise httpx.ConnectError("refused", request=req)
@@ -92,17 +109,24 @@ def ollama(out: dict[str, Any] | None = None, status: int = 200, fail: bool = Fa
             )
         if req.url.path == "/api/chat":
             body = json.loads(req.content)
-            assert body["stream"] is False and body["format"]["required"] == ["sentences"]
-            assert (
-                body["options"]["temperature"] == 0
-                and "S1 [Contoh A, 2023]:" in body["messages"][1]["content"]
-            )
+            system, user = body["messages"][0]["content"], body["messages"][1]["content"]
+            assert body["stream"] is False and body["options"]["temperature"] == 0
             if status != 200:
                 return httpx.Response(status, json={"error": f"model '{body['model']}' not found"})
+            if body["format"]["required"] == ["translations"]:
+                kind, reply = "translate", translate if translate is not None else _translate(user)
+            elif system.startswith("You fix"):
+                assert "Rejected sentences:" in user and "S1 [Contoh A, 2023]:" in user
+                kind, reply = "repair", repair if repair is not None else {"sentences": []}
+            else:
+                assert body["format"]["required"] == ["sentences"] and "S1 [Contoh A, 2023]:" in user
+                kind, reply = "write", out or LLM_OUT
+            if calls is not None:
+                calls.append(kind)
             return httpx.Response(
                 200,
                 json={
-                    "message": {"role": "assistant", "content": json.dumps(out or LLM_OUT)},
+                    "message": {"role": "assistant", "content": json.dumps(reply)},
                     "done": True,
                     "total_duration": 42_000_000_000,
                     "load_duration": 3_000_000_000,
@@ -168,13 +192,12 @@ async def test_paraphrase_keeps_only_supported_sentences_and_reports_speed() -> 
         res.paragraph
         == "Emotionally intense videos held audiences for longer than neutral ones (Contoh A, 2023)."
     )
-    assert res.llm.output_tokens == 150 and res.tokens_per_s == 5.0 and res.llm.total_ms == 42_000
+    # dua panggilan: menulis + perbaikan (tiruan mengembalikan statistik yang sama)
+    assert res.llm.output_tokens == 300 and res.tokens_per_s == 5.0 and res.llm.total_ms == 84_000
     assert res.checks == {"embedding": "fake-embedder@0", "nli": "rule-nli@0"}
     assert any("draf buatan AI" in n for n in res.notes)
-    res_id = await paraphrase(
-        BENCHMARK.model_copy(update={"lang": "id"}), Models(), OllamaClient(transport=ollama())
-    )
-    assert any("berbahasa Inggris" in n for n in res_id.notes)
+    assert res.rejected_first_round == 4 and res.repaired == 0  # perbaikan tiruan default: kosong
+    assert set(res.timings_ms) == {"llm", "checks", "repair", "translate", "total"}
 
 
 async def test_bad_json_and_errors() -> None:
@@ -329,3 +352,90 @@ def test_conclusion_drawn_across_sources_is_synthesis_not_supported() -> None:
     assert b.status == "synthesis" and b.entail == 0.98 and b.single_entail == 0.2
     assert any("argumen Anda sendiri" in n for n in b.notes)
     assert b.cited_text.endswith("(Contoh A, 2023).")
+
+
+# --------------------------------------------------------------- perbaikan dan bahasa (v0.1.7)
+ALL_BAD = {
+    "sentences": [
+        {"text": "This proves that emotion always drives engagement in news.", "sources": ["S2"]},
+        {"text": "Storytelling proves useful for all readers of complex topics.", "sources": ["S4"]},
+    ]
+}
+REPAIRED = {
+    "sentences": [
+        {
+            "text": "Videos with a strong emotional tone were watched longer than neutral videos.",
+            "sources": ["S2"],
+        },
+        {
+            "text": "Survey participants said stories helped them understand difficult subjects.",
+            "sources": ["S4"],
+        },
+    ]
+}
+
+
+def test_prompt_uses_claim_only_as_context_and_always_writes_english() -> None:
+    from app.paraphrase import user_prompt
+
+    p = user_prompt(BENCHMARK.model_copy(update={"lang": "id"}), number_sources(BENCHMARK.sources))
+    assert "use it only to decide" in p and "Do NOT state it" in p
+    assert "sentences in English" in p and "Indonesian" not in p
+
+
+async def test_rejected_sentences_are_repaired_once_with_the_same_threshold() -> None:
+    calls: list[str] = []
+    async with OllamaClient(transport=ollama(ALL_BAD, repair=REPAIRED, calls=calls)) as c:
+        res = await paraphrase(BENCHMARK, Models(), c)
+    assert calls == ["write", "repair"]
+    assert res.rejected_first_round == 2 and res.repaired == 2 and res.accepted == 2 and res.rejected == 0
+    assert [s.index for s in res.sentences] == [0, 1] and all(s.repaired for s in res.sentences)
+    assert (
+        res.paragraph.startswith("Videos with a strong emotional tone")
+        and "(Contoh B, 2021)." in res.paragraph
+    )
+    assert res.thresholds["entail"] == 0.5
+    assert any("ditulis ulang satu kali; 2 hasil tulis ulang lolos" in n for n in res.notes)
+
+
+async def test_repair_that_is_still_unsupported_stays_rejected() -> None:
+    still_bad = {
+        "sentences": [{"text": "Emotion always proves decisive for every viewer.", "sources": ["S2"]}]
+    }
+    async with OllamaClient(transport=ollama(ALL_BAD, repair=still_bad)) as c:
+        res = await paraphrase(BENCHMARK, Models(), c)
+    # jumlah perbaikan berbeda: yang ditolak dibuang, perbaikan di akhir; tetap ditolak, tidak dilonggarkan
+    assert res.accepted == 0 and res.repaired == 0 and len(res.sentences) == 1
+    assert res.sentences[0].repaired and res.sentences[0].status == "not_supported"
+    assert res.paragraph == ""
+
+
+async def test_supported_sentences_are_not_sent_for_repair() -> None:
+    good = {"sentences": REPAIRED["sentences"]}
+    calls: list[str] = []
+    async with OllamaClient(transport=ollama(good, calls=calls)) as c:
+        res = await paraphrase(BENCHMARK, Models(), c)
+    assert calls == ["write"] and res.rejected_first_round == 0 and res.accepted == 2
+
+
+async def test_indonesian_is_checked_in_english_then_translated() -> None:
+    calls: list[str] = []
+    req = BENCHMARK.model_copy(update={"lang": "id"})
+    async with OllamaClient(transport=ollama(REPAIRED, calls=calls)) as c:
+        res = await paraphrase(req, Models(), c)
+    assert calls == ["write", "translate"]
+    assert res.lang == "id" and res.checked_lang == "en" and res.translated
+    first = res.sentences[0]
+    assert first.text.startswith("Videos with") and first.translation == f"ID {first.text}"
+    assert first.cited_translation == f"ID {first.text[:-1]} (Contoh A, 2023)."
+    assert res.paragraph.startswith("ID Videos with") and "(Contoh B, 2021)." in res.paragraph
+    assert any("Terjemahan tidak diperiksa ulang" in n for n in res.notes)
+
+
+async def test_failed_translation_falls_back_to_the_checked_english() -> None:
+    req = BENCHMARK.model_copy(update={"lang": "id"})
+    async with OllamaClient(transport=ollama(REPAIRED, translate={"translations": []})) as c:
+        res = await paraphrase(req, Models(), c)
+    assert not res.translated and res.lang == "en" and res.paragraph.startswith("Videos with")
+    assert all(s.translation is None for s in res.sentences)
+    assert any("Terjemahan ke bahasa Indonesia gagal" in n for n in res.notes)

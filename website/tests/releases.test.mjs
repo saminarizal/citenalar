@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assetKind, installerDownloads, normalizeReleases, parseSha256Sums } from "../src/lib/releases.mjs";
+import { assetKind, assetPlatform, installerDownloads, isOffline, normalizeReleases, parseSha256Sums } from "../src/lib/releases.mjs";
 
 const H = "a".repeat(64);
 
@@ -9,6 +9,18 @@ test("asset kinds", () => {
   assert.equal(assetKind("CiteNalar-macos-arm64.dmg"), "macos");
   assert.equal(assetKind("SHA256SUMS.txt"), "checksums");
   assert.equal(assetKind("sbom.cdx.json"), "other");
+});
+
+test("offline installers and the AI component (since 0.1.7)", () => {
+  assert.equal(assetKind("CiteNalar-win-x64-offline.exe"), "windows");
+  assert.equal(assetKind("CiteNalar-macos-arm64-offline.dmg"), "macos");
+  assert.equal(assetKind("CiteNalar-ml-win-x64.tar.br"), "ai");
+  assert.equal(assetKind("CiteNalar-ml-macos-arm64.tar.br"), "ai");
+  assert.equal(isOffline("CiteNalar-win-x64-offline.exe"), true);
+  assert.equal(isOffline("CiteNalar-win-x64.exe"), false);
+  assert.equal(assetPlatform("CiteNalar-ml-macos-arm64.tar.br"), "macos");
+  assert.equal(assetPlatform("CiteNalar-win-x64-offline.exe"), "windows");
+  assert.equal(assetPlatform("SHA256SUMS.txt"), null);
 });
 
 test("parse sha256sums", () => {

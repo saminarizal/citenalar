@@ -34,7 +34,7 @@ Each source's terms and privacy policy apply. Links to their official documentat
 
 API keys are encrypted by the operating system (DPAPI on Windows, Keychain on macOS). Keys are never written to the database, configuration files or logs. The AI Engine only accepts connections from your own computer (127.0.0.1) with a random session token.
 
-AI models are downloaded from Hugging Face only when you ask.
+AI models are downloaded from Hugging Face only when you ask. The local AI component (PyTorch and Transformers) is downloaded from the CiteNalar release page on GitHub only when you press **Unduh komponen AI** (download AI component). That request carries none of your data; GitHub only sees your IP address and the file requested.
 
 ## This website
 

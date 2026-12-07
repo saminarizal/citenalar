@@ -70,13 +70,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir rel
-          cp art/citenalar-win-x64-release/CiteNalar-win-x64.exe rel/
-          cp art/citenalar-macos-arm64-release/CiteNalar-macos-arm64.dmg rel/
-          (cd rel && sha256sum CiteNalar-win-x64.exe CiteNalar-macos-arm64.dmg > SHA256SUMS.txt)
+          # Installer kecil (komponen AI diunduh dari aplikasi), installer offline, dan arsip komponen AI
+          W=art/citenalar-win-x64-release; M=art/citenalar-macos-arm64-release
+          cp "$W-installer/CiteNalar-win-x64.exe" "$W-offline/CiteNalar-win-x64-offline.exe" "$W-ai/CiteNalar-ml-win-x64.tar.br" rel/
+          cp "$M-installer/CiteNalar-macos-arm64.dmg" "$M-offline/CiteNalar-macos-arm64-offline.dmg" "$M-ai/CiteNalar-ml-macos-arm64.tar.br" rel/
+          (cd rel && sha256sum CiteNalar-* | sort -k2 > SHA256SUMS.txt)
           cat rel/SHA256SUMS.txt
-          for f in art/citenalar-win-x64-release/SHA256SUMS.txt art/citenalar-macos-arm64-release/SHA256SUMS.txt; do
-            h=$(head -1 "$f" | tr -d '\r\357\273\277' | awk '{print tolower($1)}')
-            grep -q "^$h " rel/SHA256SUMS.txt || { echo "::error::Checksum $f tidak cocok"; exit 1; }
+          # Setiap baris checksum dari job pembuat harus sama persis dengan berkas yang dirilis
+          for f in art/citenalar-win-x64-release-checksums/SHA256SUMS.txt art/citenalar-macos-arm64-release-checksums/SHA256SUMS.txt; do
+            tr -d '\r' < "$f" | sed 's/^\xEF\xBB\xBF//' | while read -r h name; do
+              [ -n "$h" ] || continue
+              grep -q "^$(echo "$h" | tr 'A-F' 'a-f')  $name$" rel/SHA256SUMS.txt || { echo "::error::Checksum $name dari $f tidak cocok"; exit 1; }
+            done
           done
           ls -la rel
       - name: Buat rilis GitHub
@@ -88,7 +93,7 @@ jobs:
           set -euo pipefail
           flags=()
           if [ "$PRE" = "true" ]; then flags+=(--prerelease); else flags+=(--latest); fi
-          gh release create "v$V" rel/CiteNalar-win-x64.exe rel/CiteNalar-macos-arm64.dmg rel/SHA256SUMS.txt \
+          gh release create "v$V" rel/CiteNalar-* rel/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "CiteNalar $V" --notes-file "docs/release-notes/v$V.md" "${flags[@]}"
           gh release view "v$V" --repo "$GITHUB_REPOSITORY" --json url,isPrerelease,assets -q '{url, isPrerelease, assets: [.assets[].name]}'

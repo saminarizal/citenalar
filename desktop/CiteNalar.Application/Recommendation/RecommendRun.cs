@@ -30,6 +30,9 @@ public sealed class RecommendRun(RecommendRequestDto request, RecommendForm form
     // paragraf
     public HashSet<string> Picked { get; } = [];
     public ParaphraseResultDto? Paragraph { get; set; }
+    /// <summary>Sumber yang dikirim untuk paragraf terakhir (untuk paragraf kutipan) dan status kandidatnya.</summary>
+    public IReadOnlyList<ParaSourceDto> ParagraphSources { get; set; } = [];
+    public IReadOnlyList<string> ParagraphPickedStatuses { get; set; } = [];
     public bool ParagraphBusy { get; set; }
     public string? ParagraphError { get; set; }
     public string ParagraphLang { get; set; } = "en";

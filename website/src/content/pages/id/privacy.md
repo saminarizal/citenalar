@@ -34,7 +34,7 @@ Ketentuan dan kebijakan privasi setiap sumber berlaku. Tautan ke dokumentasi res
 
 API key disimpan terenkripsi oleh sistem operasi (DPAPI di Windows, Keychain di macOS). Key tidak ditulis ke database, berkas konfigurasi, atau log. AI Engine hanya menerima koneksi dari komputer Anda sendiri (127.0.0.1) dengan token sesi acak.
 
-Model AI diunduh dari Hugging Face hanya saat Anda memintanya.
+Model AI diunduh dari Hugging Face hanya saat Anda memintanya. Komponen AI lokal (PyTorch dan Transformers) diunduh dari halaman rilis CiteNalar di GitHub hanya saat Anda menekan **Unduh komponen AI**. Permintaan itu tidak membawa data Anda; GitHub hanya melihat alamat IP dan berkas yang diminta.
 
 ## Website ini
 

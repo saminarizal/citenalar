@@ -26,6 +26,9 @@ const c = {
     macos: "macOS Apple Silicon",
     checksums: "Checksum",
     other: "Berkas lain",
+    ai: "Komponen AI lokal",
+    offline: "offline, dengan komponen AI",
+    aiNote: "Dipasang dari menu Model AI (Impor berkas) bila komputer tidak bisa mengunduhnya sendiri.",
     sha: "SHA-256",
     noSha: "Checksum tidak dipublikasikan untuk berkas ini.",
     published: "Dirilis",
@@ -66,6 +69,9 @@ const c = {
     macos: "macOS Apple Silicon",
     checksums: "Checksums",
     other: "Other files",
+    ai: "Local AI component",
+    offline: "offline, with the AI component",
+    aiNote: "Install it from AI models (Import file) when the computer cannot download it itself.",
     sha: "SHA-256",
     noSha: "No checksum was published for this file.",
     published: "Released",
@@ -94,8 +100,12 @@ const c = {
   },
 }[lang];
 
-const kindLabel = { windows: c.windows, macos: c.macos, checksums: c.checksums, other: c.other } as const;
-const order = ["windows", "macos", "other", "checksums"] as const;
+const kindLabel = { windows: c.windows, macos: c.macos, ai: c.ai, checksums: c.checksums, other: c.other } as const;
+const order = ["windows", "macos", "ai", "other", "checksums"] as const;
+const label = (a: { kind: keyof typeof kindLabel; offline: boolean; platform: string | null }) =>
+  a.kind === "ai"
+    ? `${c.ai} (${a.platform === "macos" ? c.macos : c.windows})`
+    : a.offline ? `${kindLabel[a.kind]} (${c.offline})` : kindLabel[a.kind];
 const loc = lang === "id" ? "id-ID" : "en-US";
 const mb = (n: number) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024)).toLocaleString(loc)} KiB` : `${Math.round(n / 1048576).toLocaleString(loc)} MiB`);
 const num = (n: number) => n.toLocaleString(loc);
@@ -151,14 +161,16 @@ const date = (s: string | null) =>
                   <a href={r.url} class="link" style="margin-left: auto">{c.notes}</a>
                 </div>
                 <ul class="rel-files">
-                  {[...r.assets].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map((a) => (
+                  {[...r.assets].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || Number(a.offline) - Number(b.offline) || a.name.localeCompare(b.name)).map((a) => (
                     <li class="rf">
                       <div class="rf-n">
                         {a.kind === "windows" && <Icon name="windows" size={28} stroke={1.6} />}
                         {a.kind === "macos" && <Icon name="apple" size={28} stroke={1.6} />}
                         {(a.kind === "other" || a.kind === "checksums") && <Icon name="file" size={26} />}
+                        {a.kind === "ai" && <Icon name="bulb" size={26} />}
                         <div style="min-width: 0">
-                          <b>{kindLabel[a.kind]}: {a.name}</b>
+                          <b>{label(a)}: {a.name}</b>
+                          {a.kind === "ai" && <span class="sha">{c.aiNote}</span>}
                           {a.kind !== "checksums" && (
                             a.sha256
                               ? <span class="sha">{c.sha} <code>{a.sha256}</code></span>

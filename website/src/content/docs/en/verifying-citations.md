@@ -4,7 +4,7 @@ description: The five verification steps in the app, and how to read the evidenc
 order: 3
 ---
 
-Open **Verifikasi sitasi** (citation verification), or press **Verifikasi** on a document under **Dokumen**.
+Open **Verifikasi sitasi** (citation verification). Its first step lists every manuscript in the project as cards or a list: import a new one with **Impor dokumen**, pick one, then press **Ekstrak sitasi** (extract citations). The ⋮ menu on each manuscript has **Lihat riwayat verifikasi** (verification history) and **Hapus dari proyek** (remove from project; the original file and its verification history are kept). Since 0.1.7 the **Dokumen** menu is part of this page.
 
 ## 1. Choose a document and extract
 

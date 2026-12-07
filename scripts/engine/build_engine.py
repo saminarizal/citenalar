@@ -130,6 +130,46 @@ def pip_install(py: Path, req: Path, target: Path | None = None) -> None:
     run(cmd)
 
 
+# Berkas yang tidak dipakai saat aplikasi berjalan (hanya untuk menguji paket atau mengompilasi ekstensi C++).
+# Dibuang dari pack supaya installer lebih kecil tanpa mengurangi fungsi; smoke test --expect-ml memastikan
+# torch, transformers, sentence-transformers, scikit-learn, scipy dan numpy tetap bisa diimpor dan dijalankan.
+PRUNE_DIR_NAMES = {"tests"}  # bukan "testing": numpy.testing / torch.testing dipakai saat impor
+PRUNE_PATHS = ("torch/include", "torch/share/cmake")
+PRUNE_SUFFIXES_IN = {"torch/lib": (".lib",)}  # import library untuk kompilasi; DLL tetap
+
+
+def prune_site(site: Path) -> tuple[int, int]:
+    """Hapus folder uji, header C++ torch dan import library .lib. Kembalikan (byte, berkas) yang dibuang."""
+    removed_bytes = removed_files = 0
+
+    def drop(p: Path) -> None:
+        nonlocal removed_bytes, removed_files
+        if p.is_dir():
+            b, n = dir_size(p)
+            shutil.rmtree(p)
+        else:
+            b, n = p.stat().st_size, 1
+            p.unlink()
+        removed_bytes += b
+        removed_files += n
+
+    if not site.exists():
+        return 0, 0
+    for rel in PRUNE_PATHS:
+        if (site / rel).exists():
+            drop(site / rel)
+    for rel, suffixes in PRUNE_SUFFIXES_IN.items():
+        if (site / rel).is_dir():
+            for f in list((site / rel).iterdir()):
+                if f.is_file() and f.suffix.lower() in suffixes:
+                    drop(f)
+    found = (p for p in site.rglob("*") if p.is_dir() and p.name in PRUNE_DIR_NAMES)
+    for d in sorted(found, key=lambda p: len(p.parts)):
+        if d.exists() and ((d / "__init__.py").exists() or any(d.glob("test_*.py"))):
+            drop(d)
+    return removed_bytes, removed_files
+
+
 def copy_app(dest: Path) -> None:
     def ignore(d: str, names: list[str]) -> set[str]:
         skip = {n for n in names if n == "__pycache__" or n.endswith((".pyc", ".pyo"))}
@@ -197,25 +237,39 @@ def main() -> int:
     core_req = work / "core.txt"
     export_requirements(None, core_req)
     pip_install(py, core_req)
+    pruned = {"core": (0, 0), "ml": (0, 0)}
+    for site in (p for p in (engine / "python").rglob("site-packages") if p.is_dir()):
+        b, n = prune_site(site)
+        pruned["core"] = (pruned["core"][0] + b, pruned["core"][1] + n)
     copy_app(engine)
 
     ml_packages: list[dict[str, str]] = []
     ml_size = (0, 0)
+    all_req = work / "ml-all.txt"
+    export_requirements("ml", all_req)
+    core = requirement_entries(core_req.read_text(encoding="utf-8"))
+    ml_only = {
+        k: v
+        for k, v in requirement_entries(all_req.read_text(encoding="utf-8")).items()
+        if k not in core and k not in ML_EXCLUDE
+    }
+    # Sidik jari kompatibilitas komponen AI: platform, versi Python, dan daftar paket ML beserta versinya
+    # (tanpa hash). Komponen AI yang diunduh belakangan hanya dipakai engine bila sidik jarinya sama, jadi
+    # pembaruan aplikasi yang tidak mengubah paket ML tidak memaksa unduh ulang.
+    ml_fingerprint = hashlib.sha256(
+        "\n".join(
+            [f"{sys.platform}-{platform.machine().lower()}", a.python]
+            + sorted(v.split(" ")[0].split(";")[0].strip().lower() for v in ml_only.values())
+        ).encode()
+    ).hexdigest()
     if a.ml:
-        all_req = work / "ml-all.txt"
-        export_requirements("ml", all_req)
-        core = requirement_entries(core_req.read_text(encoding="utf-8"))
-        ml_only = {
-            k: v
-            for k, v in requirement_entries(all_req.read_text(encoding="utf-8")).items()
-            if k not in core and k not in ML_EXCLUDE
-        }
         ml_req = work / "ml.txt"
         ml_req.write_text("\n".join(ml_only.values()) + "\n", encoding="utf-8")
         site = out / "engine-ml" / "site-packages"
         if site.parent.exists():
             shutil.rmtree(site.parent)
         pip_install(py, ml_req, target=site)
+        pruned["ml"] = prune_site(site)
         ml_packages = installed_packages(py, site)
         ml_size = dir_size(site)
 
@@ -226,6 +280,7 @@ def main() -> int:
         "api": "v1",
         "platform": f"{sys.platform}-{platform.machine().lower()}",
         "python_version": a.python,
+        "ml_fingerprint": ml_fingerprint,
         "python_source": "python-build-standalone via `uv python install` (checksum diverifikasi uv)",
         "uv_version": run([uv(), "--version"], capture=True).strip(),
         "git_commit": git_commit(),
@@ -240,13 +295,25 @@ def main() -> int:
         "ml": {"bytes": ml_size[0], "files": ml_size[1], "packages": ml_packages} if a.ml else None,
         "excluded_from_app": sorted(APP_EXCLUDE),
         "excluded_from_ml": sorted(ML_EXCLUDE),
+        "pruned": {
+            "rules": {
+                "dirs": sorted(PRUNE_DIR_NAMES),
+                "paths": list(PRUNE_PATHS),
+                "suffixes": PRUNE_SUFFIXES_IN,
+            },
+            "core": {"bytes": pruned["core"][0], "files": pruned["core"][1]},
+            "ml": {"bytes": pruned["ml"][0], "files": pruned["ml"][1]},
+        },
     }
     (engine / "engine-manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
     write_file_hashes(engine, engine / "files.sha256")
     if a.ml:
         write_file_hashes(out / "engine-ml", out / "engine-ml" / "files.sha256")
         (out / "engine-ml" / "ml-manifest.json").write_text(
-            json.dumps({k: manifest[k] for k in ("engine_version", "platform", "python_version", "ml")}, indent=2),
+            json.dumps(
+                {k: manifest[k] for k in ("engine_version", "platform", "python_version", "ml_fingerprint", "ml")},
+                indent=2,
+            ),
             encoding="utf-8",
         )
     shutil.rmtree(work)
@@ -254,6 +321,7 @@ def main() -> int:
     print(
         f"core pack: {core_size[0] / mb:.1f} MB, {core_size[1]} berkas"
         + (f"; ML pack: {ml_size[0] / mb:.1f} MB, {ml_size[1]} berkas" if a.ml else "")
+        + f"; dibuang: core {pruned['core'][0] / mb:.1f} MB, ml {pruned['ml'][0] / mb:.1f} MB"
         + f"; {time.perf_counter() - t0:.0f} s"
     )
     if os.environ.get("GITHUB_STEP_SUMMARY"):
@@ -262,6 +330,10 @@ def main() -> int:
             f.write(f"| core | {core_size[0] / mb:.1f} | {core_size[1]} |\n")
             if a.ml:
                 f.write(f"| ml | {ml_size[0] / mb:.1f} | {ml_size[1]} |\n")
+            f.write(
+                f"\nDibuang (folder uji, header C++ dan .lib torch): core {pruned['core'][0] / mb:.1f} MB, "
+                f"ml {pruned['ml'][0] / mb:.1f} MB\n"
+            )
     return 0
 
 

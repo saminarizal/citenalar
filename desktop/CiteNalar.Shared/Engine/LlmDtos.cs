@@ -31,7 +31,10 @@ public sealed record SentenceCheckDto(
     double? BestMatchScore,
     IReadOnlyList<ParaEvidenceDto> Evidence,
     IReadOnlyList<string> Notes,
-    double? SingleEntail = null);
+    double? SingleEntail = null,
+    string? Translation = null,
+    string? CitedTranslation = null,
+    bool Repaired = false);
 
 public sealed record ParaphraseResultDto(
     string Model,
@@ -46,7 +49,11 @@ public sealed record ParaphraseResultDto(
     IReadOnlyDictionary<string, double> Thresholds,
     IReadOnlyDictionary<string, int> TimingsMs,
     IReadOnlyList<string> Notes,
-    int Attempts = 1);
+    int Attempts = 1,
+    string CheckedLang = "en",
+    int RejectedFirstRound = 0,
+    int Repaired = 0,
+    bool Translated = false);
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,

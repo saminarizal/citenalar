@@ -121,7 +121,7 @@
         Add("action:search", A, "Pencarian akademik baru", Icons.Material.Rounded.Search, () => Go("search"), keywords: "cari publikasi");
         Add("action:verify", A, "Verifikasi sitasi dokumen", Icons.Material.Rounded.FactCheck, () => Go("verify"), keywords: "cek referensi");
         Add("action:new-project", A, "Buat proyek baru", Icons.Material.Rounded.Add, () => Go("projects?new=1"), keywords: "workspace");
-        Add("action:import", A, "Impor dokumen", Icons.Material.Rounded.UploadFile, () => Go("documents?import=1"), keywords: "pdf docx unggah");
+        Add("action:import", A, "Impor dokumen", Icons.Material.Rounded.UploadFile, () => Go("verify?import=1"), keywords: "pdf docx unggah naskah");
         Add("action:theme", A, "Ganti tema terang/gelap", Icons.Material.Rounded.DarkMode, () => OnToggleTheme.InvokeAsync(), keywords: "mode gelap tampilan");
         Add("action:sidebar", A, "Persempit/perlebar navigasi", Icons.Material.Rounded.MenuOpen, () => OnToggleSidebar.InvokeAsync(), "Ctrl B", "sidebar");
         switch (Monitor.State)

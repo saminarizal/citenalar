@@ -378,6 +378,8 @@
 .dl-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 14px 0 0; font-size: 14px; }
 .dl-links a { color: var(--w-primary); font-weight: 600; }
 .dl-links a:hover { color: var(--w-ink); }
+.dl-offline { margin-top: 10px; font-size: 13px; }
+.dl-offline span { color: var(--w-soft-text); }
 @media (max-width: 900px) { .dl-os .btn-os { flex: 1 1 100%; } }
 
 /* Jumlah unduhan */

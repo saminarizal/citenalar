@@ -4,7 +4,7 @@ description: Lima langkah verifikasi di aplikasi, dan cara membaca panel bukti.
 order: 3
 ---
 
-Buka **Verifikasi sitasi**, atau tekan **Verifikasi** pada sebuah dokumen di menu **Dokumen**.
+Buka **Verifikasi sitasi**. Langkah pertamanya menampilkan semua naskah proyek sebagai kartu atau daftar: impor naskah baru dengan **Impor dokumen**, pilih naskah, lalu tekan **Ekstrak sitasi**. Menu ⋮ pada setiap naskah berisi **Lihat riwayat verifikasi** dan **Hapus dari proyek** (berkas asli dan riwayat verifikasinya tidak ikut terhapus). Sejak 0.1.7 menu **Dokumen** digabung ke halaman ini.
 
 ## 1. Pilih dokumen dan ekstrak
 

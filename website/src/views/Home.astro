@@ -49,7 +49,7 @@ const c = {
     appCols: ["Judul", "Tahun", "Sumber", "Verifikasi"],
     notCited: "belum dikutip",
     cap2: "Tampilan aplikasi CiteNalar. Judul dan status pada gambar ini adalah contoh.",
-    side: [["Temukan", [["search", "Pencarian akademik"], ["user", "Profil penulis"]]], ["Workspace", [["folder", "Proyek riset"], ["file", "Dokumen"], ["book", "Pustaka referensi"]]], ["Integritas riset", [["verify", "Verifikasi sitasi"], ["bulb", "Rekomendasi sitasi"], ["lens", "Evidence explorer"]]], ["Analitik", [["pie", "Analitik sitasi"], ["chart", "Bibliometrik"], ["report", "Laporan riset"]]]],
+    side: [["Temukan", [["search", "Pencarian akademik"], ["user", "Profil penulis"]]], ["Workspace", [["folder", "Proyek riset"], ["book", "Pustaka referensi"]]], ["Integritas riset", [["verify", "Verifikasi sitasi"], ["bulb", "Rekomendasi sitasi"], ["lens", "Evidence explorer"]]], ["Analitik", [["pie", "Analitik sitasi"], ["chart", "Bibliometrik"], ["report", "Laporan riset"]]]],
     groups: [
       ["Temukan", [
         { name: "Pencarian akademik", desc: "Hingga lima sumber dalam satu kueri, filter tahun, penulis, jurnal, dan DOI." },
@@ -58,7 +58,7 @@ const c = {
       ]],
       ["Workspace", [
         { name: "Proyek riset", desc: "Satu proyek per tesis atau artikel." },
-        { name: "Dokumen", desc: "Impor PDF, DOCX, TXT, atau Markdown." },
+        { name: "Naskah", desc: "Impor PDF, DOCX, TXT, atau Markdown langsung di Verifikasi sitasi.", flag: "new" },
         { name: "Pustaka referensi", desc: "Koleksi, tag, catatan; BibTeX, RIS, CSL-JSON; sinkron dua arah dengan Zotero.", flag: "new" },
       ]],
       ["Integritas riset", [
@@ -151,7 +151,7 @@ const c = {
     appCols: ["Title", "Year", "Sources", "Verification"],
     notCited: "not cited yet",
     cap2: "The CiteNalar app. Titles and statuses in this picture are examples. The app interface is in Indonesian.",
-    side: [["Discover", [["search", "Academic search"], ["user", "Author profiles"]]], ["Workspace", [["folder", "Research projects"], ["file", "Documents"], ["book", "Reference library"]]], ["Research integrity", [["verify", "Citation verification"], ["bulb", "Citation recommendations"], ["lens", "Evidence explorer"]]], ["Analytics", [["pie", "Citation analytics"], ["chart", "Bibliometrics"], ["report", "Research reports"]]]],
+    side: [["Discover", [["search", "Academic search"], ["user", "Author profiles"]]], ["Workspace", [["folder", "Research projects"], ["book", "Reference library"]]], ["Research integrity", [["verify", "Citation verification"], ["bulb", "Citation recommendations"], ["lens", "Evidence explorer"]]], ["Analytics", [["pie", "Citation analytics"], ["chart", "Bibliometrics"], ["report", "Research reports"]]]],
     groups: [
       ["Discover", [
         { name: "Academic search", desc: "Up to five sources in one query, with year, author, journal and DOI filters." },
@@ -160,7 +160,7 @@ const c = {
       ]],
       ["Workspace", [
         { name: "Research projects", desc: "One project per thesis or article." },
-        { name: "Documents", desc: "Import PDF, DOCX, TXT or Markdown." },
+        { name: "Manuscripts", desc: "Import PDF, DOCX, TXT or Markdown right in citation verification.", flag: "new" },
         { name: "Reference library", desc: "Collections, tags, notes; BibTeX, RIS, CSL-JSON; two-way Zotero sync.", flag: "new" },
       ]],
       ["Research integrity", [

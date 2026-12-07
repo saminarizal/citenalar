@@ -9,9 +9,10 @@
             Subtitle="Model diunduh dari Hugging Face pada revisi yang dipin dan dijalankan sepenuhnya di perangkat ini. Tanpa model, verifikasi hanya menilai keberadaan dan metadata referensi (metode M1)." />
 
 @if (_error is not null) { <MudAlert Severity="Severity.Warning" Class="mb-2">@_error</MudAlert> }
+<AiComponentPanel OnInstalledChanged="ReloadAfterComponent" />
 @if (_models is { MlAvailable: false })
 {
-    <MudAlert Severity="Severity.Info" Class="mb-2">Paket ML (PyTorch, Transformers) belum terpasang di AI Engine. Pasang ML pack terlebih dahulu.</MudAlert>
+    <p class="cn-small cn-muted mb-2">Model di bawah bisa diunduh setelah komponen AI lokal terpasang.</p>
 }
 
 @if (_models is null && _error is null)
@@ -87,6 +88,13 @@ else if (_models is not null)
     {
         try { await Coordinator.EnsureReadyAsync(); await Reload(); }
         catch (Exception ex) { _error = $"AI Engine belum siap: {ex.Message}"; }
+    }
+
+    private async Task ReloadAfterComponent()
+    {
+        try { _error = null; await Coordinator.EnsureReadyAsync(); await Reload(); }
+        catch (Exception ex) { _error = $"AI Engine belum siap: {ex.Message}"; }
+        StateHasChanged();
     }
 
     private async Task Reload()

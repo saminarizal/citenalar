@@ -126,6 +126,13 @@ best_match, evidence[], notes[]}], accepted, rejected, llm{total_ms, load_ms, pr
 output_tokens, output_ms}, tokens_per_s, checks, thresholds, timings_ms, notes}`. `status` ∈ `supported`,
 `synthesis` (beberapa sumber disebut; gabungannya entail tetapi tidak ada satu kalimat sumber yang entail sendirian;
 `single_entail` = dukungan satu sumber terbaik), `too_close` (≥ 60% 4-gram sama dengan sumber), `not_supported` (entail < 0,5), `unknown_source`, `no_source`.
+Sejak 0.1.7: LLM selalu menulis dalam bahasa Inggris dan klaim (`topic`) hanya konteks. Kalimat berstatus
+`not_supported`, `no_source`, `unknown_source`, atau `too_close` dikirim sekali ke putaran perbaikan (satu kalimat
+per kalimat sumber) dan diperiksa lagi dengan ambang yang sama; hasilnya `repaired: true` per kalimat, serta
+`rejected_first_round` dan `repaired` (jumlah yang lolos) di hasil. Untuk `lang: "id"`, kalimat `supported` dan
+`synthesis` diterjemahkan setelah diperiksa (`translation`, `cited_translation`; tidak diperiksa ulang),
+`checked_lang = "en"`, `translated`, dan `paragraph` memakai terjemahan. Terjemahan gagal → `lang = "en"` dan
+paragraf bahasa Inggris. `timings_ms` menambah `repair` dan `translate`.
 `POST /v1/llm/benchmark {model, lang}` menjalankan contoh sintetis tetap. Galat: Ollama mati → 503
 `PROVIDER_UNAVAILABLE`; model belum diunduh → 404 `MODEL_NOT_INSTALLED`; model pemeriksa belum terpasang → 409.
 

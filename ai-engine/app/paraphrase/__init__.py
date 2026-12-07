@@ -14,6 +14,14 @@ Pemeriksaan per kalimat (deterministik, model yang sama dengan verifikasi sitasi
    Sitasi atau id yang ditulis LLM di dalam kalimat dibuang.
 
 Hanya kalimat `supported` yang masuk paragraf akhir. Ambang provisional (belum dikalibrasi).
+
+Perbaikan dan bahasa (v0.1.7):
+- Klaim penulis hanya konteks: LLM diminta menulis yang dinyatakan sumber walaupun tidak persis cocok
+  dengan klaim.
+- Putaran perbaikan: kalimat yang ditolak dikirim balik bersama alasannya dan ditulis ulang, satu kalimat per
+  kalimat sumber; hasilnya diperiksa lagi dengan ambang yang SAMA (ambang tidak pernah diturunkan).
+- Paragraf bahasa Indonesia: LLM menulis dan kalimat diperiksa dalam bahasa Inggris (model NLI berbahasa
+  Inggris), lalu kalimat yang lolos diterjemahkan. Terjemahan tidak diperiksa ulang dan diberi label begitu.
 """
 
 from __future__ import annotations
@@ -74,8 +82,11 @@ class Evidence(BaseModel):
 
 class SentenceCheck(BaseModel):
     index: int
-    text: str  # kalimat LLM tanpa sitasi/id buatan LLM
+    text: str  # kalimat LLM tanpa sitasi/id buatan LLM (bahasa yang diperiksa)
     cited_text: str  # dengan sitasi dari metadata
+    translation: str | None = None  # terjemahan setelah diperiksa (lang="id"); tidak diperiksa ulang
+    cited_translation: str | None = None
+    repaired: bool = False  # hasil putaran perbaikan
     claimed: list[str]
     status: Status
     entail: float | None = None
@@ -91,11 +102,15 @@ class SentenceCheck(BaseModel):
 class ParaphraseResult(BaseModel):
     model: str
     lang: str
-    paragraph: str  # hanya kalimat yang lolos (supported)
+    checked_lang: str = "en"  # bahasa kalimat yang diperiksa NLI
+    paragraph: str  # hanya kalimat yang lolos (supported), dalam bahasa `lang`
     sentences: list[SentenceCheck]
     accepted: int
     rejected: int
     attempts: int = 1
+    rejected_first_round: int = 0  # kalimat yang ditolak sebelum putaran perbaikan
+    repaired: int = 0  # kalimat hasil perbaikan yang lolos
+    translated: bool = False
     llm: OllamaStats
     tokens_per_s: float | None
     checks: dict[str, str]  # model pemeriksa
@@ -162,19 +177,131 @@ def number_sources(sources: list[SourceIn]) -> list[Evidence]:
     return out
 
 
+def _lines(ev: list[Evidence]) -> list[str]:
+    return [f"{e.id} [{e.citation}]: {e.text}" for e in ev]
+
+
 def user_prompt(req: ParaphraseRequest, ev: list[Evidence]) -> str:
-    lang = "English" if req.lang == "en" else "Indonesian (Bahasa Indonesia, formal academic register)"
-    lines = [f"{e.id} [{e.citation}]: {e.text}" for e in ev]
-    topic = f"Topic of the paragraph: {req.topic}\n" if req.topic else ""
+    # Selalu bahasa Inggris (pemeriksa NLI berbahasa Inggris); bahasa Indonesia diterjemahkan sesudahnya.
+    lines = _lines(ev)
+    # Klaim hanya konteks. Uji T470 (6 Des 2026): dengan "Topic of the paragraph" model kecil menulis ulang
+    # klaim penulis alih-alih isi sumber, sehingga semua kalimat ditolak.
+    topic = (
+        f"Context (the author's own claim; use it only to decide which source sentences matter most. "
+        f"Do NOT state it unless a source sentence states it): {req.topic}\n"
+        if req.topic
+        else ""
+    )
     lo = min(2, req.max_sentences)
     return (
-        f"{topic}Write one paragraph of {lo} to {req.max_sentences} sentences in {lang}.\n"
+        f"{topic}Write one paragraph of {lo} to {req.max_sentences} sentences in English that reports what "
+        "the sources say, even where that differs from the author's claim.\n"
         "Source sentences:\n" + "\n".join(lines) + "\n\n"
         'Answer only with JSON in this shape: {"sentences": [{"text": "<one sentence in your own words>", '
         '"sources": ["S1"]}]}. '
         f"The sentences list must contain {lo} to {req.max_sentences} items, and every item must list "
         "at least one source id."
     )
+
+
+REPAIR_SYSTEM = " ".join(
+    [
+        "You fix sentences in an academic paragraph that a checker found unsupported by their sources.",
+        "Rewrite each one so that it states ONLY what ONE numbered source sentence says, in your own words.",
+        "Prefer the narrower, more literal statement; drop any conclusion, comparison or generalisation.",
+        "Keep hedging (may, suggests) as in the source. Do not copy any run of more than three words.",
+        "Never put citations, author names, years or ids inside the sentence text.",
+        "Write in the third person; never use 'we', 'our' or 'us'.",
+    ]
+)
+
+REASONS = {
+    "not_supported": "the cited source sentences do not state this",
+    "no_source": "it cites no source sentence",
+    "unknown_source": "it cites a source id that does not exist",
+    "too_close": "it copies the source wording too closely",
+}
+REPAIRABLE = set(REASONS)
+
+
+def repair_prompt(bad: list[SentenceCheck], ev: list[Evidence]) -> str:
+    rows = [
+        f'R{i + 1}: "{c.text}" (cited {", ".join(c.claimed) or "nothing"}; rejected because '
+        f"{REASONS.get(c.status, 'it is not supported')})"
+        for i, c in enumerate(bad)
+    ]
+    return (
+        "Source sentences:\n" + "\n".join(_lines(ev)) + "\n\nRejected sentences:\n" + "\n".join(rows) + "\n\n"
+        "For each rejected sentence, in the same order, write one replacement sentence in English that "
+        "paraphrases exactly one source sentence, and give that one source id. "
+        'Answer only with JSON: {"sentences": [{"text": "<replacement>", "sources": ["S2"]}]}.'
+    )
+
+
+def repair_schema(n: int) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "sentences": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": n,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "text": {"type": "string", "minLength": 20},
+                        "sources": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 1,
+                            "items": {"type": "string"},
+                        },
+                    },
+                    "required": ["text", "sources"],
+                },
+            }
+        },
+        "required": ["sentences"],
+    }
+
+
+TRANSLATE_SYSTEM = " ".join(
+    [
+        "You translate sentences from an English academic paragraph into formal Indonesian"
+        " (Bahasa Indonesia ragam ilmiah).",
+        "Translate faithfully: do not add, remove or strengthen any meaning; keep hedging, numbers and"
+        " technical terms (keep an English term in brackets when there is no common Indonesian term).",
+        "Write in the third person. Never add citations.",
+    ]
+)
+
+
+def translate_prompt(texts: list[str]) -> str:
+    rows = [f"T{i + 1}: {t}" for i, t in enumerate(texts)]
+    return (
+        "Sentences:\n" + "\n".join(rows) + "\n\n"
+        f"Translate all {len(texts)} sentences, in order. "
+        'Answer only with JSON: {"translations": [{"id": "T1", "text": "<Indonesian sentence>"}]}.'
+    )
+
+
+def translate_schema(n: int) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "translations": {
+                "type": "array",
+                "minItems": n,
+                "maxItems": n,
+                "items": {
+                    "type": "object",
+                    "properties": {"id": {"type": "string"}, "text": {"type": "string", "minLength": 10}},
+                    "required": ["id", "text"],
+                },
+            }
+        },
+        "required": ["translations"],
+    }
 
 
 RETRY_NOTE = (
@@ -309,10 +436,66 @@ def check_sentences(
 
 
 # ------------------------------------------------------------------------ run
+OPTIONS = {"temperature": 0, "seed": 13, "num_ctx": 4096, "num_predict": 600}
+
+
+def merge_repairs(
+    checks: list[SentenceCheck], bad: list[SentenceCheck], fixed: list[SentenceCheck]
+) -> list[SentenceCheck]:
+    """Ganti kalimat yang ditolak dengan perbaikannya.
+
+    Jumlah sama: perbaikan ke-i menggantikan kalimat ditolak ke-i di posisinya. Jumlah berbeda: kalimat yang
+    ditolak dibuang dan perbaikan ditaruh di akhir. Tanpa perbaikan: tidak ada yang berubah.
+    """
+    if not fixed:
+        return checks
+    for f in fixed:
+        f.repaired = True
+    if len(fixed) == len(bad):
+        swap = {id(b): f for b, f in zip(bad, fixed, strict=True)}
+        out = [swap.get(id(c), c) for c in checks]
+    else:
+        drop = {id(b) for b in bad}
+        out = [c for c in checks if id(c) not in drop] + fixed
+    for i, c in enumerate(out):
+        c.index = i
+    return out
+
+
+async def _translate(
+    client: OllamaClient, model: str, items: list[SentenceCheck], ev: list[Evidence]
+) -> tuple[bool, OllamaStats | None]:
+    """Terjemahkan kalimat yang ditampilkan (lolos atau sintesis). Gagal → tetap bahasa Inggris."""
+    if not items:
+        return False, None
+    try:
+        raw, st = await client.chat_json(
+            model,
+            TRANSLATE_SYSTEM,
+            translate_prompt([c.text for c in items]),
+            translate_schema(len(items)),
+            OPTIONS,
+        )
+    except Exception:
+        return False, None
+    got = raw.get("translations")
+    if not isinstance(got, list) or len(got) != len(items):
+        return False, st
+    by_id = {e.id: e for e in ev}
+    texts = [
+        strip_llm_citations(str((x or {}).get("text") or "")) if isinstance(x, dict) else "" for x in got
+    ]
+    if any(len(t) < 10 for t in texts):
+        return False, st
+    for c, t in zip(items, texts, strict=True):
+        c.translation = t
+        c.cited_translation = cite(t, [by_id[x].citation for x in c.claimed if x in by_id])
+    return True, st
+
+
 async def paraphrase(req: ParaphraseRequest, models: Any, client: OllamaClient) -> ParaphraseResult:
     t0 = time.perf_counter()
     ev = number_sources(req.sources)
-    options = {"temperature": 0, "seed": 13, "num_ctx": 4096, "num_predict": 600}
     prompt = user_prompt(req, ev)
     stats: OllamaStats | None = None
     sents: list[Any] = []
@@ -325,7 +508,7 @@ async def paraphrase(req: ParaphraseRequest, models: Any, client: OllamaClient) 
             SYSTEM,
             prompt + (RETRY_NOTE if retry else ""),
             schema(req.max_sentences),
-            {**options, "seed": 13 + attempts - 1},
+            {**OPTIONS, "seed": 13 + attempts - 1},
         )
         stats = st if stats is None else _add(stats, st)
         sents = _usable(raw)
@@ -334,6 +517,36 @@ async def paraphrase(req: ParaphraseRequest, models: Any, client: OllamaClient) 
     emb, nli = await asyncio.to_thread(lambda: (models.embedder(), models.nli()))
     checks = await asyncio.to_thread(check_sentences, sents[: req.max_sentences + 2], ev, emb, nli)
     t2 = time.perf_counter()
+
+    # Putaran perbaikan: satu kali, hanya untuk kalimat yang ditolak; ambang tetap sama.
+    bad = [c for c in checks if c.status in REPAIRABLE]
+    rejected_first = len(bad)
+    repaired_ok = 0
+    if bad:
+        try:
+            raw, st = await client.chat_json(
+                req.model,
+                REPAIR_SYSTEM,
+                repair_prompt(bad, ev),
+                repair_schema(len(bad)),
+                {**OPTIONS, "seed": 29},
+            )
+            stats = _add(stats, st)
+            fixed = await asyncio.to_thread(check_sentences, _usable(raw)[: len(bad)], ev, emb, nli)
+        except Exception:
+            fixed = []
+        repaired_ok = sum(1 for f in fixed if f.status == "supported")
+        checks = merge_repairs(checks, bad, fixed)
+    t3 = time.perf_counter()
+
+    translated = False
+    if req.lang == "id":
+        shown = [c for c in checks if c.status in ("supported", "synthesis")]
+        translated, st2 = await _translate(client, req.model, shown, ev)
+        if st2 is not None:
+            stats = _add(stats, st2)
+    t4 = time.perf_counter()
+
     ok = [c for c in checks if c.status == "supported"]
     notes = [
         "Eksperimen. Hanya kalimat berstatus didukung yang masuk paragraf; ambang belum dikalibrasi.",
@@ -342,23 +555,41 @@ async def paraphrase(req: ParaphraseRequest, models: Any, client: OllamaClient) 
     ]
     if req.lang == "id":
         notes.append(
-            "Model pemeriksa (NLI) berbahasa Inggris; pemeriksaan kalimat bahasa Indonesia kurang andal."
+            "Kalimat ditulis dan diperiksa dalam bahasa Inggris (model pemeriksa berbahasa Inggris), lalu "
+            "diterjemahkan. Terjemahan tidak diperiksa ulang: cocokkan maknanya dengan kalimat "
+            "bahasa Inggrisnya."
+            if translated
+            else "Terjemahan ke bahasa Indonesia gagal; paragraf ditampilkan dalam bahasa Inggris "
+            "yang sudah diperiksa."
         )
     if attempts > 1 and checks:
         notes.append("Percobaan pertama tidak menghasilkan kalimat; hasil ini dari percobaan kedua.")
+    if rejected_first:
+        notes.append(
+            f"{rejected_first} kalimat ditolak di putaran pertama dan ditulis ulang satu kali; "
+            f"{repaired_ok} hasil tulis ulang lolos pemeriksaan dengan ambang yang sama."
+        )
     if not checks:
         notes.append(
             f"Model tidak menghasilkan kalimat apa pun setelah {attempts} percobaan. "
             "Coba model yang lebih besar, mis. `ollama pull qwen2.5:7b`."
         )
+
+    def para(c: SentenceCheck) -> str:
+        return c.cited_translation if translated and c.cited_translation else c.cited_text
+
     return ParaphraseResult(
         model=req.model,
-        lang=req.lang,
-        paragraph=" ".join(c.cited_text for c in ok),
+        lang=req.lang if translated or req.lang == "en" else "en",
+        checked_lang="en",
+        paragraph=" ".join(para(c) for c in ok),
         sentences=checks,
         accepted=len(ok),
         rejected=len(checks) - len(ok),
         attempts=attempts,
+        rejected_first_round=rejected_first,
+        repaired=repaired_ok,
+        translated=translated,
         llm=stats,
         tokens_per_s=stats.tokens_per_s,
         checks={"embedding": getattr(emb, "tag", "?"), "nli": getattr(nli, "tag", "?")},
@@ -366,7 +597,9 @@ async def paraphrase(req: ParaphraseRequest, models: Any, client: OllamaClient) 
         timings_ms={
             "llm": int((t1 - t0) * 1000),
             "checks": int((t2 - t1) * 1000),
-            "total": int((t2 - t0) * 1000),
+            "repair": int((t3 - t2) * 1000),
+            "translate": int((t4 - t3) * 1000),
+            "total": int((t4 - t0) * 1000),
         },
         notes=notes,
     )
