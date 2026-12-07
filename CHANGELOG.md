@@ -4,6 +4,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-08 (rilis stabil)
+
+Catatan rilis: `docs/release-notes/v0.1.9.md`.
+
 ### Added
 - **Arti status** yang mudah dipahami di semua tempat. Panel detail setiap hasil verifikasi dan setiap kandidat Rekomendasi kini punya kotak **Apa artinya?** (arti dalam bahasa sehari-hari, yang perlu dilakukan, tanda *bukan tuduhan* untuk status abstain, dan cara CiteNalar menilai beserta ambangnya). Tombol **Arti status** di atas daftar hasil dan di Rekomendasi membuka panduan semua status, dikelompokkan: aman dipakai, perlu diperbaiki, perlu dicek manual. Laporan verifikasi (HTML/PDF) mendapat bagian "Arti status" untuk status yang muncul. Halaman portal Arti status ditulis ulang dengan teks yang sama, termasuk arti status untuk kandidat Rekomendasi dan contoh *Sitasi tidak relevan*. Label dan tooltip status di aplikasi kini berasal dari satu sumber (`StatusGuide`).
 
