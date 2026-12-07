@@ -148,13 +148,13 @@ jobs:
           Copy-Item dist\engine\engine-manifest.json out\
           Get-Content out\SHA256SUMS.txt
       # Installer dan checksum sebagai artefak terpisah (installer sudah terkompresi: compression-level 0).
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.release && 'citenalar-win-x64-release' || 'citenalar-win-x64-dev-unsigned' }}-installer
           path: out/CiteNalar-win-x64.exe
           compression-level: 0
           retention-days: 14
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.release && 'citenalar-win-x64-release' || 'citenalar-win-x64-dev-unsigned' }}-checksums
           path: |

@@ -64,7 +64,7 @@ jobs:
             exit 0
           fi
           npx -y wrangler@4 pages deploy dist --project-name citenalar --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: website-lighthouse
@@ -72,7 +72,7 @@ jobs:
           retention-days: 7
       - run: npm audit --omit=dev --audit-level=high
         continue-on-error: true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: website-dist
           path: website/dist
