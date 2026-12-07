@@ -192,8 +192,33 @@ jobs:
             ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content out\SHA256SUMS.txt
           Copy-Item dist\engine\engine-manifest.json out\
           Get-Content out\SHA256SUMS.txt
+      # Satu artefak per berkas, supaya penguji cukup mengunduh yang dibutuhkan (berkas sudah terkompresi:
+      # compression-level 0). Nama: <awalan>-installer | -offline | -ai | -checksums.
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.release && 'citenalar-win-x64-release' || 'citenalar-win-x64-dev-unsigned' }}
-          path: out
+          name: ${{ inputs.release && 'citenalar-win-x64-release' || 'citenalar-win-x64-dev-unsigned' }}-installer
+          path: out/CiteNalar-win-x64.exe
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: env.WITH_ML == 'true'
+        with:
+          name: ${{ inputs.release && 'citenalar-win-x64-release' || 'citenalar-win-x64-dev-unsigned' }}-offline
+          path: out/CiteNalar-win-x64-offline.exe
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: env.WITH_ML == 'true'
+        with:
+          name: ${{ inputs.release && 'citenalar-win-x64-release' || 'citenalar-win-x64-dev-unsigned' }}-ai
+          path: out/CiteNalar-ml-win-x64.tar.br
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.release && 'citenalar-win-x64-release' || 'citenalar-win-x64-dev-unsigned' }}-checksums
+          path: |
+            out/SHA256SUMS.txt
+            out/*.json
+            out/*.txt
           retention-days: 14

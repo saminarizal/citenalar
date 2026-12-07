@@ -165,8 +165,33 @@ jobs:
           for f in out/*.dmg out/*.tar.br; do [ -f "$f" ] && echo "UKURAN $(basename "$f"): $(du -m "$f" | cut -f1) MB"; done
           cp dist/engine/engine-manifest.json launch-check.txt out/
           ls -la out
+      # Satu artefak per berkas, supaya penguji cukup mengunduh yang dibutuhkan (berkas sudah terkompresi:
+      # compression-level 0). Nama: <awalan>-installer | -offline | -ai | -checksums.
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.release && 'citenalar-macos-arm64-release' || 'citenalar-macos-arm64-dev-adhoc' }}
-          path: out
+          name: ${{ inputs.release && 'citenalar-macos-arm64-release' || 'citenalar-macos-arm64-dev-adhoc' }}-installer
+          path: out/CiteNalar-macos-arm64.dmg
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: env.WITH_ML == 'true'
+        with:
+          name: ${{ inputs.release && 'citenalar-macos-arm64-release' || 'citenalar-macos-arm64-dev-adhoc' }}-offline
+          path: out/CiteNalar-macos-arm64-offline.dmg
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: env.WITH_ML == 'true'
+        with:
+          name: ${{ inputs.release && 'citenalar-macos-arm64-release' || 'citenalar-macos-arm64-dev-adhoc' }}-ai
+          path: out/CiteNalar-ml-macos-arm64.tar.br
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.release && 'citenalar-macos-arm64-release' || 'citenalar-macos-arm64-dev-adhoc' }}-checksums
+          path: |
+            out/SHA256SUMS.txt
+            out/*.json
+            out/*.txt
           retention-days: 14
