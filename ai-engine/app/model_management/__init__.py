@@ -209,8 +209,10 @@ DEFAULTS: dict[Task, str] = {"embedding": "minilm-l6-v2", "nli": "deberta-v3-bas
 
 # Cek RAM: CiteNalar (engine + PyTorch + model aktif) boleh memakai paling banyak separuh RAM perangkat,
 # supaya sistem operasi, peramban, dan pengolah kata tetap lega. Angka model = memori kerja (ram_mb).
+# ENGINE_BASE_MB = engine tanpa PyTorch (±400 MB) ditambah satu kali impor PyTorch (±400 MB). ram_mb tiap
+# model sudah memuat impor PyTorch juga, jadi jumlahnya tetap melebihi pemakaian nyata (konservatif).
 RAM_SHARE = 0.5
-ENGINE_BASE_MB = 1200
+ENGINE_BASE_MB = 800
 
 
 class ActiveModels(BaseModel):

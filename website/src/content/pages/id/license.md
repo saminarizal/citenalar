@@ -15,6 +15,10 @@ Model tidak dibundel di installer. Model diunduh dari Hugging Face saat Anda mem
 |---|---|---|
 | sentence-transformers/all-MiniLM-L6-v2 | Embedding untuk relevansi dan retrieval | Apache-2.0 |
 | MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli | Natural Language Inference | MIT |
+| MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli (opsional) | Natural Language Inference, versi large | MIT |
+| MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7 (opsional) | Natural Language Inference multibahasa | MIT |
+| intfloat/multilingual-e5-base (opsional) | Embedding multibahasa | MIT |
+| BAAI/bge-m3 (opsional) | Embedding multibahasa | MIT |
 
 ## Komponen pihak ketiga
 
