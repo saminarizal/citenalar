@@ -1,0 +1,56 @@
+@using CiteNalar.Application.Verification
+@* Panduan semua status, dikelompokkan: aman, perlu diperbaiki, perlu dicek manual (bukan tuduhan). *@
+<MudDialog Class="cn-guide-dialog">
+    <TitleContent>
+        <span class="cn-guide__title">Arti status</span>
+    </TitleContent>
+    <DialogContent>
+        <p class="cn-small cn-muted">
+            @(Recommend
+                ? "Di Rekomendasi sitasi, status menjawab satu pertanyaan: apakah kandidat ini bisa dipakai untuk menopang klaim Anda?"
+                : "Setiap sitasi diperiksa dua kali: apakah publikasinya benar-benar ada dan ditulis dengan benar, lalu apakah isinya mendukung kalimat yang mengutipnya.")
+        </p>
+        @foreach (var g in new[] { StatusGroup.Ok, StatusGroup.Fix, StatusGroup.Check })
+        {
+            var items = StatusGuide.All.Where(s => s.Group == g && (!Recommend || s.ForSearch is not null)).ToList();
+            if (items.Count == 0) { continue; }
+            <section class="cn-guide__group cn-guide__group--@g.ToString().ToLowerInvariant()">
+                <h3>@StatusGuide.GroupTitle(g)</h3>
+                <p class="cn-small cn-muted">@StatusGuide.GroupText(g)</p>
+                <dl class="cn-guide__list">
+                    @foreach (var s in items)
+                    {
+                        <div class="cn-guide__item">
+                            <dt><StatusChip Status="@s.Status" /></dt>
+                            <dd>
+                                <b>@(Recommend ? s.ForSearch : s.Short)</b>
+                                @if (!Recommend)
+                                {
+                                    <span>@s.Meaning</span>
+                                    <span class="cn-guide__todo"><b>Yang perlu dilakukan:</b> @string.Join(" ", s.Actions)</span>
+                                }
+                            </dd>
+                        </div>
+                    }
+                </dl>
+            </section>
+        }
+        <p class="cn-small mb-1"><b>Ditarik (retracted)</b> bisa muncul di samping status apa pun. @StatusGuide.RetractedNote["Ditarik (retracted): ".Length..]</p>
+        <p class="cn-small cn-muted mb-0">@StatusGuide.ThresholdNote Panduan lengkap: <a href="https://citenalar.pages.dev/docs/status-meanings/" target="_blank" rel="noopener">citenalar.pages.dev/docs/status-meanings</a></p>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => MudDialog.Close())">Tutup</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>Konteks Rekomendasi sitasi: hanya status yang muncul di sana, dengan arti untuk kandidat.</summary>
+    [Parameter] public bool Recommend { get; set; }
+
+    public static Task OpenAsync(IDialogService dialogs, bool recommend = false) =>
+        dialogs.ShowAsync<StatusGuideDialog>("Arti status",
+            new DialogParameters<StatusGuideDialog> { { x => x.Recommend, recommend } },
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true, CloseOnEscapeKey = true });
+}

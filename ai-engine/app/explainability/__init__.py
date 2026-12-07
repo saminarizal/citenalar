@@ -35,6 +35,85 @@ class Explanation(BaseModel):
     points: list[str]
 
 
+# Arti status dalam bahasa sehari-hari + tindakan yang disarankan (dipakai legenda laporan). Teks Indonesia sama
+# dengan desktop CiteNalar.Application/Verification/StatusGuide.cs dan halaman portal "Arti status".
+STATUS_MEANING: dict[str, tuple[str, str]] = {
+    "supported": (
+        "Sumber menyatakan hal yang Anda klaim.",
+        "Tidak perlu tindakan; untuk klaim penting, baca kalimat buktinya.",
+    ),
+    "unsupported": (
+        "Sumber membahas topik yang sama, tetapi tidak menyatakan klaim Anda.",
+        "Sesuaikan klaim dengan temuan sumber, atau cari sumber lain.",
+    ),
+    "contradictory": (
+        "Sumber menyatakan kebalikan dari klaim Anda.",
+        "Baca sumbernya; perbaiki klaim atau sebutkan bahwa ada temuan yang berbeda.",
+    ),
+    "invalid_metadata": (
+        "Publikasinya ada, tetapi data referensi yang ditulis salah (mis. DOI atau judul).",
+        "Perbaiki entri daftar pustaka dengan data dari publikasi yang ditemukan.",
+    ),
+    "irrelevant_citation": (
+        "Publikasinya ada, tetapi topiknya tidak berhubungan dengan klaim.",
+        "Cek apakah nomor referensi tertukar; ganti dengan sumber yang membahas klaim ini.",
+    ),
+    "suspected_fabricated": (
+        "Referensi ini kemungkinan tidak ada (minimal dua tanda independen); masih dugaan.",
+        "Cari secara manual; bila memang tidak ada, hapus dan ganti dengan sumber yang sah.",
+    ),
+    "unverified": (
+        "Keberadaannya tidak bisa dipastikan oleh sumber yang dipilih. Ini bukan tuduhan.",
+        "Periksa ejaan judul/DOI, tambah sumber, atau cek manual.",
+    ),
+    "insufficient_evidence": (
+        "Publikasinya ada, tetapi abstraknya tidak cukup untuk menilai klaim. Ini bukan tuduhan.",
+        "Baca teks lengkap sumbernya, terutama bagian hasil.",
+    ),
+    "error": ("Terjadi galat teknis; item ini belum selesai diperiksa.", "Jalankan verifikasi lagi."),
+}
+STATUS_MEANING_EN: dict[str, tuple[str, str]] = {
+    "supported": (
+        "The source states what you claim.",
+        "No action needed; for key claims, read the evidence sentence.",
+    ),
+    "unsupported": (
+        "The source covers the same topic but does not state your claim.",
+        "Align the claim with the source's findings, or find another source.",
+    ),
+    "contradictory": (
+        "The source states the opposite of your claim.",
+        "Read the source; fix the claim or mention the differing finding.",
+    ),
+    "invalid_metadata": (
+        "The publication exists, but the reference data written is wrong (e.g. DOI or title).",
+        "Correct the reference entry using the publication that was found.",
+    ),
+    "irrelevant_citation": (
+        "The publication exists, but its topic is unrelated to the claim.",
+        "Check whether reference numbers were swapped; replace it with a source on this claim.",
+    ),
+    "suspected_fabricated": (
+        "This reference probably does not exist (at least two independent signs); still a suspicion.",
+        "Search for it manually; if it does not exist, remove it and use a legitimate source.",
+    ),
+    "unverified": (
+        "Its existence could not be confirmed by the selected sources. This is not an accusation.",
+        "Check the title/DOI spelling, add sources, or check manually.",
+    ),
+    "insufficient_evidence": (
+        "The publication exists, but its abstract is not enough to judge the claim. This is not an accusation.",
+        "Read the full text, especially the results.",
+    ),
+    "error": ("A technical error occurred; this item was not fully checked.", "Run the verification again."),
+}
+
+
+def status_meaning(status: str, lang: Lang = "id") -> tuple[str, str] | None:
+    """(arti, tindakan) untuk legenda laporan; None untuk status yang tidak dikenal."""
+    return (STATUS_MEANING_EN if lang == "en" else STATUS_MEANING).get(status)
+
+
 def status_label(status: str, lang: Lang = "id") -> str:
     return _STATUS.get(status, {"id": status, "en": status})[lang]
 

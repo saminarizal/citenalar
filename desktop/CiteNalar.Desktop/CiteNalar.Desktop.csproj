@@ -13,8 +13,8 @@
 
     <ApplicationTitle>CiteNalar</ApplicationTitle>
     <ApplicationId>org.citenalar.desktop</ApplicationId>
-    <ApplicationDisplayVersion>0.1.8</ApplicationDisplayVersion>
-    <ApplicationVersion>9</ApplicationVersion>
+    <ApplicationDisplayVersion>0.1.9</ApplicationDisplayVersion>
+    <ApplicationVersion>10</ApplicationVersion>
 
     <!-- Unpackaged EXE (ADR-0001); MSIX opsional nanti -->
     <WindowsPackageType>None</WindowsPackageType>

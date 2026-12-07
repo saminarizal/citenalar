@@ -653,3 +653,23 @@ a.cn-timeline__title:hover { text-decoration: underline; }
 .cn-aicomp__title h2 { margin: 0 0 2px; font-size: 1rem; font-weight: 650; }
 .cn-aicomp__progress { display: flex; flex-direction: column; gap: 6px; }
 .cn-aicomp__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* Arti status: kotak "Apa artinya?" di panel detail dan dialog panduan */
+.cn-explain { border: 1px solid var(--cn-border); border-radius: 10px; padding: 12px 14px; margin: 10px 0 12px; background: var(--cn-elevated); display: flex; flex-direction: column; gap: 6px; }
+.cn-explain--ok { background: color-mix(in srgb, var(--cn-st-supported) 7%, var(--cn-surface)); }
+.cn-explain--fix { background: color-mix(in srgb, var(--cn-st-unsupported) 7%, var(--cn-surface)); }
+.cn-explain__head { display: flex; align-items: center; gap: 8px; font-size: .8125rem; }
+.cn-explain__text { margin: 0; font-size: .875rem; line-height: 1.55; }
+.cn-explain__sub { margin: 4px 0 0; font-size: .75rem; font-weight: 600; color: var(--cn-text-2); }
+.cn-explain__how summary { cursor: pointer; font-size: .75rem; color: var(--cn-text-2); }
+.cn-explain__how[open] summary { margin-bottom: 4px; }
+.cn-linkbtn .mud-icon-root { font-size: 15px; vertical-align: -3px; margin-right: 3px; }
+.cn-explain .cn-linkbtn { align-self: flex-start; }
+.cn-guide__title { font-weight: 650; font-size: 1.125rem; }
+.cn-guide__group { margin: 14px 0 6px; }
+.cn-guide__group h3 { margin: 0 0 2px; font-size: .9375rem; font-weight: 650; }
+.cn-guide__list { margin: 8px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.cn-guide__item { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; align-items: start; padding-bottom: 10px; border-bottom: 1px solid var(--cn-border); }
+.cn-guide__item dd { margin: 0; display: flex; flex-direction: column; gap: 3px; font-size: .8125rem; line-height: 1.5; }
+.cn-guide__todo { color: var(--cn-text-2); }
+@media (max-width: 640px) { .cn-guide__item { grid-template-columns: 1fr; } }

@@ -102,6 +102,9 @@ async def test_job_dedups_metadata_and_orders_results() -> None:
     html = to_html(job)
     assert "Didukung" in html and "Diduga fabrikasi" in html and "<script" not in html
     assert "belum dikalibrasi" in html and "sementara" in html
+    # legenda "Arti status": arti dan tindakan untuk status yang muncul, dalam bahasa sehari-hari
+    assert "<h2>Arti status</h2>" in html and "Yang perlu dilakukan" in html
+    assert "kemungkinan tidak ada" in html and "bukan tuduhan" in html
     assert to_json(job)["status"]["total"] == 3
 
 

@@ -6,6 +6,7 @@
 @inject LibraryService Library
 @inject ISnackbar Snackbar
 @inject RecommendationTracker Tracker
+@inject IDialogService Dialogs
 @implements IDisposable
 
 <PageTitle>Rekomendasi sitasi — CiteNalar</PageTitle>
@@ -127,6 +128,9 @@
                 {
                     @(Filter(st, StatusChip.LabelOf(st), tr.Candidates.Count(c => c.Status == st)))
                 }
+                <button type="button" class="cn-linkbtn ml-1" @onclick="@(() => StatusGuideDialog.OpenAsync(Dialogs, recommend: true))">
+                    <MudIcon Icon="@Icons.Material.Rounded.HelpOutline" Size="Size.Small" aria-hidden="true" />Arti status
+                </button>
             }
             else
             {
@@ -282,6 +286,7 @@
                 @if (r.Identifiers.Doi is { } doi) { <p class="cn-mono cn-small mb-0">@doi</p> }
                 <div class="mt-2"><StatusChip Status="@s.Status" Strong="true" /></div>
                 <NoticeBadges Record="@r" Detailed="true" />
+                <StatusExplainer Status="@(s.Assessed ? s.Status : "not_assessed")" Recommend="true" />
 
                 <h3>Penilaian terhadap klaim</h3>
                 @if (s.Assessed)
