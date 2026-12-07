@@ -48,8 +48,9 @@ jobs:
           "APP_VERSION=$v$suffix" >> $env:GITHUB_ENV
       - name: Build engine pack(s)
         run: |
-          $ml = if ($env:WITH_ML -eq 'true') { '--ml' } else { '' }
-          uv run --no-project python scripts/engine/build_engine.py --out dist --python $env:PY_VERSION $ml
+          $extra = @()
+          if ($env:WITH_ML -eq 'true') { $extra += '--ml' }
+          uv run --no-project python scripts/engine/build_engine.py --out dist --python $env:PY_VERSION @extra
       - name: Smoke engine (core)
         run: uv run --no-project python scripts/engine/smoke_engine.py dist/engine
       - name: Smoke engine (ML pack)
