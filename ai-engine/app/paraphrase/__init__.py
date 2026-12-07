@@ -367,11 +367,16 @@ def check_sentences(
     if not items:
         return []
     # Keselarasan: satu panggilan embedding untuk semua kalimat hasil + semua kalimat sumber.
-    vecs = embedder.encode([t for t, _ in items] + [e.text for e in ev])
-    out_vecs, src_vecs = vecs[: len(items)], vecs[len(items) :]
+    eq = getattr(embedder, "encode_queries", None)
+    if eq is not None:
+        out_vecs, src_vecs = eq([t for t, _ in items]), embedder.encode([e.text for e in ev])
+    else:
+        vecs = embedder.encode([t for t, _ in items] + [e.text for e in ev])
+        out_vecs, src_vecs = vecs[: len(items)], vecs[len(items) :]
+    cal = getattr(embedder, "calibrate", lambda x: x)
     checks: list[SentenceCheck] = []
     for i, (text, ids) in enumerate(items):
-        sims = [float((out_vecs[i] * src_vecs[j]).sum()) for j in range(len(ev))]
+        sims = [cal(float((out_vecs[i] * src_vecs[j]).sum())) for j in range(len(ev))]
         best = max(range(len(ev)), key=lambda j: sims[j])
         known = [x for x in ids if x in by_id]
         c = SentenceCheck(

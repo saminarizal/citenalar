@@ -208,8 +208,22 @@ def test_api_verify_requires_models_for_m7(client: TestClient) -> None:
     r = client.post("/v1/verify", json=body)
     assert r.status_code == 409 and r.json()["error"]["code"] == "MODEL_NOT_INSTALLED"
     models = client.get("/v1/models").json()
-    assert {m["spec"]["id"] for m in models["models"]} == {"minilm-l6-v2", "deberta-v3-base-nli"}
+    defaults = {m["spec"]["id"] for m in models["models"] if m["spec"]["default"]}
+    assert defaults == {"minilm-l6-v2", "deberta-v3-base-nli"}
+    assert {m["spec"]["id"] for m in models["models"]} >= {
+        "deberta-v3-large-nli",
+        "mdeberta-v3-base-nli-multi",
+        "multilingual-e5-base",
+        "bge-m3",
+    }
     assert all(m["spec"]["revision"] for m in models["models"])
+    assert models["active"] == {"embedding": "minilm-l6-v2", "nli": "deberta-v3-base-nli", "nli_id": None}
+    assert models["ready"] is False
+    # Model yang belum terpasang tidak bisa diaktifkan; peran yang salah ditolak.
+    r = client.put("/v1/models/active", json={"nli": "deberta-v3-large-nli"})
+    assert r.status_code == 409
+    r = client.put("/v1/models/active", json={"nli": "multilingual-e5-base"})
+    assert r.status_code == 400
     assert client.delete("/v1/models/minilm-l6-v2").json() == {"model_id": "minilm-l6-v2", "removed": False}
     assert client.delete("/v1/models/nope").status_code == 404
 

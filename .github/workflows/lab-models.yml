@@ -1,0 +1,101 @@
+name: lab-models
+
+# Uji model opsional (docs/16): jejak memori tiap model, kalibrasi skala skor embedding terhadap MiniLM, dan
+# M7 SciFact (val → tune → test sekali) untuk tiap kandidat dibandingkan dengan model default pada commit yang sama.
+# HANYA dijalankan manual: keluarannya hasil eksperimen nyata dan diunggah sebagai artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "calibrate = memori + skala embedding; nli = kandidat NLI; embedding = kandidat embedding"
+        type: choice
+        options: [calibrate, nli, embedding]
+        default: calibrate
+      limit:
+        description: "Batasi jumlah item per split (0 = semua)"
+        default: "0"
+
+permissions:
+  contents: read
+
+jobs:
+  lab:
+    runs-on: xcode-27
+    timeout-minutes: 300
+    defaults:
+      run:
+        working-directory: ai-engine
+        shell: bash
+    env:
+      LIMIT: ${{ inputs.limit }}
+      STAGE: ${{ inputs.stage }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: .models
+          key: models-all-${{ runner.os }}-${{ hashFiles('ai-engine/app/model_management/__init__.py') }}
+          restore-keys: models-all-${{ runner.os }}-
+      - run: uv sync --locked --extra ml
+      - name: Ensure models (pinned revisions)
+        run: |
+          case "$STAGE" in
+            calibrate) IDS="minilm-l6-v2,deberta-v3-base-nli,deberta-v3-large-nli,mdeberta-v3-base-nli-multi,multilingual-e5-base,bge-m3" ;;
+            nli) IDS="minilm-l6-v2,deberta-v3-base-nli,deberta-v3-large-nli,mdeberta-v3-base-nli-multi" ;;
+            embedding) IDS="minilm-l6-v2,deberta-v3-base-nli,multilingual-e5-base,bge-m3" ;;
+          esac
+          uv run python -c "import sys; from pathlib import Path; from app.model_management import ModelManager; \
+          mm = ModelManager(Path('../.models')); [mm.download(m) for m in sys.argv[1].split(',') if not mm.state(m).installed]" "$IDS"
+      - name: Download SciFact
+        run: |
+          curl -sSfL https://scifact.s3-us-west-2.amazonaws.com/release/latest/data.tar.gz | tar -xz -C "$RUNNER_TEMP"
+          sha256sum "$RUNNER_TEMP"/data/*.jsonl | tee runs-data-sha256.txt
+          uv run python -m app.lab import-scifact "$RUNNER_TEMP/data" --out "$RUNNER_TEMP/scifact.jsonl"
+      - name: Memory footprint and embedding score scale
+        if: inputs.stage == 'calibrate'
+        run: |
+          set -euo pipefail
+          mkdir -p runs
+          for M in minilm-l6-v2 deberta-v3-base-nli deberta-v3-large-nli mdeberta-v3-base-nli-multi multilingual-e5-base bge-m3; do
+            # Satu proses per model supaya RSS tidak tercampur
+            uv run python -m app.lab footprint --models "$M" --models-dir ../.models --out "runs/footprint-$M.json"
+          done
+          uv run python -m app.lab embed-calibrate --dataset "$RUNNER_TEMP/scifact.jsonl" \
+            --models multilingual-e5-base,bge-m3 --models-dir ../.models --limit "$LIMIT" --out runs/embed-calibration.json
+      - name: M7 per model (val → tune → test) and comparison with the default
+        if: inputs.stage != 'calibrate'
+        run: |
+          set -euo pipefail
+          DS="$RUNNER_TEMP/scifact.jsonl"
+          if [ "$STAGE" = nli ]; then
+            FLAG=--nli-model; CANDS="deberta-v3-base-nli deberta-v3-large-nli mdeberta-v3-base-nli-multi"
+          else
+            FLAG=--embedding-model; CANDS="minilm-l6-v2 multilingual-e5-base bge-m3"
+          fi
+          for C in $CANDS; do
+            uv run python -m app.lab run --dataset "$DS" --method M7 --split val --metadata-source provided \
+              $FLAG "$C" --models-dir ../.models --out-dir "runs/$C/val" --limit "$LIMIT"
+            RUN=$(ls -td runs/$C/val/*-M7 | head -1)
+            uv run python -m app.lab tune "$RUN" --out "runs/$C/tuned-M7.json"
+            uv run python -m app.lab run --dataset "$DS" --method M7 --split test --metadata-source provided \
+              $FLAG "$C" --thresholds "runs/$C/tuned-M7.json" --models-dir ../.models --out-dir "runs/$C/test" --limit "$LIMIT"
+          done
+          set -- $CANDS
+          BASE=$(ls -td runs/$1/test/*-M7 | head -1)
+          OTHERS=""
+          for C in "${@:2}"; do OTHERS="$OTHERS $(ls -td runs/$C/test/*-M7 | head -1)"; done
+          uv run python -m app.lab compare "$BASE" $OTHERS | tee runs/compare-vs-default.json
+          for C in $CANDS; do f=$(ls -td runs/$C/test/*-M7 | head -1)/metrics.json; echo "== $C"; \
+            python3 -c "import json; d=json.load(open('$f')); m=d['all']; \
+            print({k: m[k] for k in ('n','macro_f1','macro_f1_ci95','accuracy','abstention_rate')})"; \
+            python3 -c "import json; print(json.load(open('runs/$C/tuned-M7.json'))['best'])"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-models-${{ inputs.stage }}
+          path: |
+            ai-engine/runs
+            ai-engine/runs-data-sha256.txt

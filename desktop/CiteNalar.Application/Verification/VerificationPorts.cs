@@ -18,6 +18,7 @@ public interface IVerificationClient
     Task<ModelStateDto> DownloadModelAsync(string modelId, CancellationToken ct = default);
     Task<ModelVerifyDto> VerifyModelAsync(string modelId, CancellationToken ct = default);
     Task<ModelDeleteDto> DeleteModelAsync(string modelId, CancellationToken ct = default);
+    Task<ActiveModelsDto> SetActiveModelsAsync(SetActiveModelsDto request, CancellationToken ct = default);
 }
 
 /// <summary>Port: penyimpanan berkas dokumen di folder data engine (path relatif, anti path traversal).</summary>

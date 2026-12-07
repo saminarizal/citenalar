@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from app.academic_retrieval.metadata_normalizer import utcnow_iso
 from app.evidence_retrieval import UserEvidence
 from app.metadata_verification import MetadataVerification, MetadataVerifier, ReferenceInput
-from app.model_management import DEFAULTS, ModelManager, ModelUnavailable
+from app.model_management import ActiveModels, ModelManager, ModelUnavailable
 from app.pipeline import (
     NEEDS_EMBEDDING,
     NEEDS_NLI,
@@ -133,14 +133,19 @@ class VerificationManager:
     def _model_tags(self, cfg: PipelineConfig) -> dict[str, str]:
         """Pastikan model yang dibutuhkan terpasang SEBELUM job dimulai (gagal cepat, bukan di tengah)."""
         tags: dict[str, str] = {}
+        get_active = getattr(self.models, "active", None)
+        active = get_active() if get_active else ActiveModels()
         if cfg.method in NEEDS_EMBEDDING:
-            mid = cfg.embedding_model or DEFAULTS["embedding"]
+            mid = cfg.embedding_model or active.embedding
             self.models.require(mid)
             tags["embedding"] = self.models.tag(mid)
         if cfg.method in NEEDS_NLI:
-            mid = cfg.nli_model or DEFAULTS["nli"]
+            mid = cfg.nli_model or active.nli
             self.models.require(mid)
             tags["nli"] = self.models.tag(mid)
+            if not cfg.nli_model and active.nli_id:
+                self.models.require(active.nli_id)
+                tags["nli_id"] = self.models.tag(active.nli_id)
         return tags
 
     def start(self, req: VerifyRequest) -> VerifyJob:

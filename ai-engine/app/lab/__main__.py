@@ -46,6 +46,89 @@ def _print(obj: Any) -> None:
     sys.stdout.write(json.dumps(obj, ensure_ascii=False, indent=2, default=str) + "\n")
 
 
+def cmd_embed_calibrate(a: argparse.Namespace) -> int:
+    """Pemetaan skala skor embedding kandidat → MiniLM (fit di val, dinilai di test).
+
+    Lihat app.lab.embed_calibration."""
+    from app.lab import embed_calibration as ec
+    from app.model_management import REGISTRY, map_score
+
+    items = load_items(Path(a.dataset))
+    val = ec.build_pairs([i for i in items if i.split == "val"], a.seed)
+    test = ec.build_pairs([i for i in items if i.split == "test"], a.seed)
+    if a.limit:
+        val, test = val[: a.limit], test[: a.limit]
+    mm = ModelManager(Path(a.models_dir))
+    ref = mm.embedder(ec.REFERENCE)
+    ref_val, ref_test = ec.raw_scores(ref, val), ec.raw_scores(ref, test)
+    lt = [y for _, _, y in test]
+    out: dict[str, Any] = {
+        "reference": ec.REFERENCE,
+        "pairs": {"val": len(val), "test": len(test)},
+        "tau": a.tau,
+        ec.REFERENCE: {"auc": ec.auc(ref_test, lt), **ec.rates(ref_test, lt, a.tau)},
+    }
+    for mid in a.models.split(","):
+        emb = mm.embedder(mid)
+        cv, ct = ec.raw_scores(emb, val), ec.raw_scores(emb, test)
+        pts = ec.fit_map(cv, ref_val)
+        spec = REGISTRY[mid].model_copy(update={"score_map": pts})
+        mapped = [map_score(spec, x) for x in ct]
+        out[mid] = {"score_map": pts, "auc": ec.auc(ct, lt), **ec.rates(mapped, lt, a.tau)}
+        _print({mid: {k: v for k, v in out[mid].items() if k != "score_map"}})
+    Path(a.out).write_text(json.dumps(out, indent=2), encoding="utf-8")
+    _print({k: v for k, v in out.items() if k == ec.REFERENCE})
+    return 0
+
+
+def cmd_footprint(a: argparse.Namespace) -> int:
+    """Memori kerja (RSS) dan waktu per pasangan untuk tiap model, diukur di proses ini (CPU)."""
+    import gc
+
+    import psutil
+
+    from app.model_management import REGISTRY
+
+    proc = psutil.Process()
+    premises = [
+        "The intervention reduced the incidence of the outcome in the treated group compared with control."
+    ] * 8
+    claim = "The treatment lowers the rate of the outcome."
+    out: dict[str, Any] = {}
+    for mid in a.models.split(","):
+        gc.collect()
+        mm = ModelManager(Path(a.models_dir))
+        before = proc.memory_info().rss
+        t0 = time.perf_counter()
+        if REGISTRY[mid].task == "nli":
+            m = mm.nli(mid)
+            load_s = time.perf_counter() - t0
+            m.predict(premises[:1], claim)
+            t1 = time.perf_counter()
+            for _ in range(3):
+                m.predict(premises, claim)
+            per = (time.perf_counter() - t1) / (3 * len(premises))
+        else:
+            m = mm.embedder(mid)
+            load_s = time.perf_counter() - t0
+            m.encode(premises[:1])
+            t1 = time.perf_counter()
+            for _ in range(3):
+                m.encode_query_passages(claim, premises)
+            per = (time.perf_counter() - t1) / (3 * (len(premises) + 1))
+        after = proc.memory_info().rss
+        out[mid] = {
+            "rss_delta_mb": round((after - before) / (1 << 20)),
+            "load_s": round(load_s, 2),
+            "ms_per_text": round(per * 1000, 1),
+        }
+        _print({mid: out[mid]})
+        del m, mm
+        gc.collect()
+    Path(a.out).write_text(json.dumps(out, indent=2), encoding="utf-8")
+    return 0
+
+
 def cmd_validate(a: argparse.Namespace) -> int:
     rep = validate_items(load_items(Path(a.dataset)))
     _print(rep.model_dump())
@@ -109,6 +192,8 @@ def cmd_run(a: argparse.Namespace) -> int:
         retrieval=a.retrieval,
         top_k=a.top_k,
         providers=a.providers.split(",") if a.providers else None,
+        embedding_model=a.embedding_model,
+        nli_model=a.nli_model,
     )
     if a.thresholds:
         cfg = _apply_tuned(cfg, Path(a.thresholds))
@@ -495,6 +580,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--limit", type=int, default=0)
     r.add_argument("--models-dir", default="engine-data")
     r.add_argument("--out-dir", default="runs")
+    r.add_argument("--embedding-model", default=None, help="id model embedding (default: model default)")
+    r.add_argument("--nli-model", default=None, help="id model NLI (default: model default)")
     r.set_defaults(fn=cmd_run)
     t = sub.add_parser("tune")
     t.add_argument("run")
@@ -540,6 +627,20 @@ def main(argv: list[str] | None = None) -> int:
     me.add_argument("--dataset", required=True)
     me.add_argument("--limit", type=int, default=50)
     me.set_defaults(fn=cmd_meta_errors)
+    ecp = sub.add_parser("embed-calibrate", help="pemetaan skala skor embedding kandidat ke MiniLM")
+    ecp.add_argument("--dataset", required=True)
+    ecp.add_argument("--models", required=True, help="id model embedding, dipisah koma")
+    ecp.add_argument("--models-dir", default="engine-data")
+    ecp.add_argument("--tau", type=float, default=0.25)
+    ecp.add_argument("--seed", type=int, default=13)
+    ecp.add_argument("--limit", type=int, default=0)
+    ecp.add_argument("--out", required=True)
+    ecp.set_defaults(fn=cmd_embed_calibrate)
+    fp = sub.add_parser("footprint", help="RSS dan waktu per teks tiap model")
+    fp.add_argument("--models", required=True)
+    fp.add_argument("--models-dir", default="engine-data")
+    fp.add_argument("--out", required=True)
+    fp.set_defaults(fn=cmd_footprint)
     cd = sub.add_parser("candidates", help="pasangan klaim–referensi dari dokumen OA untuk dianotasi")
     cd.add_argument("documents", nargs="+")
     cd.add_argument("--out", required=True)

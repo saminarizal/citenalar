@@ -21,56 +21,32 @@
 }
 else if (_models is not null)
 {
-    <div class="cn-cardgrid">
-        @foreach (var m in _models.Models)
+    @if (_models.Memory is { } mem)
+    {
+        <p class="cn-small mb-3">
+            RAM perangkat <b>@Gb(mem.TotalMb)</b>. CiteNalar memakai paling banyak separuhnya (<b>@Gb(mem.BudgetMb)</b>) supaya aplikasi lain tetap lega.
+            Model yang aktif sekarang membutuhkan ±@Gb(ActiveNeedMb()).
+        </p>
+    }
+
+    <h2 class="cn-models__head">Model default</h2>
+    <p class="cn-small cn-muted mb-2">Dua model ini cukup untuk semua fitur dan ringan untuk laptop biasa. Selalu dipakai kecuali Anda memilih model tambahan.</p>
+    <div class="cn-cardgrid mb-4">
+        @foreach (var m in _models.Models.Where(x => x.Spec.Default))
         {
-                <article class="cn-projcard cn-modelcard @(m.Installed ? "is-active" : "")">
-                    <div class="cn-projcard__head">
-                        <MudIcon Icon="@Icons.Material.Rounded.Psychology" Size="Size.Small" Class="cn-muted" aria-hidden="true" />
-                        <h2 class="cn-projcard__title cn-mono">@m.Spec.RepoId</h2>
-                        @if (m.Installed) { <span class="cn-pill cn-pill--ok">Terpasang</span> }
-                        else if (m.Downloading) { <span class="cn-pill cn-pill--busy"><span class="cn-dot"></span>Mengunduh</span> }
-                        else { <span class="cn-pill cn-pill--muted">Belum terpasang</span> }
-                    </div>
-                    <p class="cn-projcard__desc">@(m.Spec.Task == "nli" ? "NLI (dukungan bukti)" : "Embedding (relevansi dan retrieval)") · lisensi @m.Spec.License · ±@m.Spec.ApproxSizeMb MB</p>
-                    <div>
-                        <MudText Typo="Typo.body2">Revisi dipin: <code>@Short(m.Spec.Revision ?? "main")</code></MudText>
-                        <MudText Typo="Typo.body2">@m.Spec.Notes</MudText>
-                        @if (m.Installed && m.Manifest is { } man)
-                        {
-                            <MudText Typo="Typo.body2" Class="mt-1">Terpasang @man.InstalledAt · commit <code>@Short(man.Revision)</code> · @man.Files.Count berkas</MudText>
-                        }
-                        else if (m.Downloading)
-                        {
-                            <MudProgressLinear Indeterminate="true" Class="mt-2" /><MudText Typo="Typo.caption">Mengunduh…</MudText>
-                        }
-                        else
-                        {
-                            <MudText Typo="Typo.body2" Class="mt-1">Belum terpasang.</MudText>
-                        }
-                        @if (m.Error is { } err) { <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">@err</MudAlert> }
-                        @if (_verify.TryGetValue(m.Spec.Id, out var v)) { <MudText Typo="Typo.caption">@v</MudText> }
-                    </div>
-                    <div class="cn-projcard__actions">
-                        @if (!m.Installed)
-                        {
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(m.Downloading || !_models.MlAvailable)" OnClick="@(() => Download(m.Spec.Id))">Unduh</MudButton>
-                        }
-                        else
-                        {
-                            <MudButton Variant="Variant.Text" OnClick="@(() => Verify(m.Spec.Id))">Periksa integritas</MudButton>
-                            @if (_confirm == m.Spec.Id)
-                            {
-                                <MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="@(() => Delete(m.Spec.Id))">Hapus?</MudButton>
-                                <MudButton Variant="Variant.Text" OnClick="@(() => _confirm = null)">Batal</MudButton>
-                            }
-                            else
-                            {
-                                <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="@(() => _confirm = m.Spec.Id)">Hapus</MudButton>
-                            }
-                        }
-                    </div>
-                </article>
+            @Card(m)
+        }
+    </div>
+
+    <h2 class="cn-models__head">Model tambahan (opsional)</h2>
+    <p class="cn-small cn-muted mb-2">
+        Tidak wajib. Model ini lebih berat; yang bertanda <b>RAM tidak cukup</b> tidak bisa diunduh di perangkat ini.
+        Setelah terpasang, pilih <b>Gunakan</b> untuk memakainya. Ambang keputusan untuk model tambahan masih sementara.
+    </p>
+    <div class="cn-cardgrid">
+        @foreach (var m in _models.Models.Where(x => !x.Spec.Default))
+        {
+            @Card(m)
         }
     </div>
 }
@@ -78,6 +54,122 @@ else if (_models is not null)
 <div class="mt-4"><LocalLlmPanel /></div>
 
 @code {
+    private RenderFragment Card(ModelStateDto m) => __builder =>
+    {
+        <article class="cn-projcard cn-modelcard @(m.ActiveAs is not null ? "is-active" : "")">
+            <div class="cn-projcard__head">
+                <MudIcon Icon="@Icons.Material.Rounded.Psychology" Size="Size.Small" Class="cn-muted" aria-hidden="true" />
+                <h3 class="cn-projcard__title cn-mono">@m.Spec.RepoId</h3>
+                @if (m.ActiveAs is { } role) { <span class="cn-pill cn-pill--ok">@RoleLabel(role)</span> }
+                else if (m.Installed) { <span class="cn-pill cn-pill--muted">Terpasang</span> }
+                else if (m.Downloading) { <span class="cn-pill cn-pill--busy"><span class="cn-dot"></span>Mengunduh</span> }
+                else { <span class="cn-pill cn-pill--muted">Belum terpasang</span> }
+            </div>
+            <p class="cn-projcard__desc">@TaskLabel(m.Spec) · @(m.Spec.Lang == "multi" ? "Multibahasa" : "Bahasa Inggris") · @SpeedLabel(m.Spec.Speed) · lisensi @m.Spec.License · unduhan ±@m.Spec.ApproxSizeMb MB</p>
+            <div>
+                <MudText Typo="Typo.body2">@m.Spec.Notes</MudText>
+                @if (!m.Spec.Default)
+                {
+                    <p class="cn-small mt-1 mb-0">
+                        @if (m.RamOk) { <span class="cn-pill cn-pill--ok">RAM cukup</span> }
+                        else { <span class="cn-pill cn-pill--warn">RAM tidak cukup</span> }
+                        <span class="cn-muted"> Butuh ±@Gb(m.RamNeededMb) bersama model aktif lain@(_models?.Memory is { } mm ? $"; batas perangkat ini {Gb(mm.BudgetMb)}" : "").</span>
+                    </p>
+                }
+                <MudText Typo="Typo.caption" Class="mt-1">Revisi dipin: <code>@Short(m.Spec.Revision ?? "main")</code>@(m.Installed && m.Manifest is { } man ? $" · terpasang {man.InstalledAt}" : "")</MudText>
+                @if (m.Downloading) { <MudProgressLinear Indeterminate="true" Class="mt-2" /> }
+                @if (m.Error is { } err) { <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">@err</MudAlert> }
+                @if (_verify.TryGetValue(m.Spec.Id, out var v)) { <MudText Typo="Typo.caption">@v</MudText> }
+            </div>
+            <div class="cn-projcard__actions">
+                @if (!m.Installed)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(m.Downloading || !_models!.MlAvailable || !m.RamOk)" OnClick="@(() => Download(m.Spec.Id))">Unduh</MudButton>
+                }
+                else
+                {
+                    @if (!m.Spec.Default && m.ActiveAs is null)
+                    {
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!m.RamOk || _busy)" OnClick="@(() => Use(m))">@UseLabel(m.Spec)</MudButton>
+                    }
+                    else if (!m.Spec.Default && m.ActiveAs is { } r)
+                    {
+                        <MudButton Variant="Variant.Outlined" Disabled="@_busy" OnClick="@(() => StopUsing(r))">Kembali ke default</MudButton>
+                    }
+                    <MudButton Variant="Variant.Text" OnClick="@(() => Verify(m.Spec.Id))">Periksa integritas</MudButton>
+                    @if (_confirm == m.Spec.Id)
+                    {
+                        <MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="@(() => Delete(m.Spec.Id))">Hapus?</MudButton>
+                        <MudButton Variant="Variant.Text" OnClick="@(() => _confirm = null)">Batal</MudButton>
+                    }
+                    else
+                    {
+                        <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="@(() => _confirm = m.Spec.Id)">Hapus</MudButton>
+                    }
+                }
+            </div>
+        </article>
+    };
+
+    private bool _busy;
+
+    private static string TaskLabel(ModelSpecDto s) => s.Task == "nli" ? "Menilai isi (NLI)" : "Relevansi dan pencarian bukti (embedding)";
+
+    private static string SpeedLabel(string speed) => speed switch { "fast" => "cepat", "slow" => "lambat di CPU", _ => "sedang" };
+
+    private static string RoleLabel(string role) => role switch
+    {
+        "embedding" => "Aktif: relevansi",
+        "nli" => "Aktif: menilai isi",
+        "nli_id" => "Aktif: klaim bahasa Indonesia",
+        _ => "Aktif",
+    };
+
+    private static string UseLabel(ModelSpecDto s) =>
+        s.Task == "embedding" ? "Gunakan untuk relevansi"
+        : s.Lang == "multi" ? "Gunakan untuk klaim bahasa Indonesia"
+        : "Gunakan untuk menilai isi";
+
+    private static string Gb(int mb) => (mb / 1024.0).ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("id-ID")) + " GB";
+
+    private int ActiveNeedMb()
+    {
+        if (_models?.Memory is not { } mem || _models.Active is not { } a) { return 0; }
+        var ids = new[] { a.Embedding, a.Nli, a.NliId }.Where(x => x is not null).Distinct();
+        return mem.BaseMb + _models.Models.Where(m => ids.Contains(m.Spec.Id)).Sum(m => m.Spec.RamMb);
+    }
+
+    private async Task Use(ModelStateDto m)
+    {
+        if (_models?.Active is not { } a) { return; }
+        var req = m.Spec.Task == "embedding" ? new SetActiveModelsDto(m.Spec.Id, NullIfDefault(a.Nli), a.NliId)
+            : m.Spec.Lang == "multi" ? new SetActiveModelsDto(NullIfDefault(a.Embedding), NullIfDefault(a.Nli), m.Spec.Id)
+            : new SetActiveModelsDto(NullIfDefault(a.Embedding), m.Spec.Id, a.NliId);
+        await SetActive(req, $"{m.Spec.RepoId} dipakai mulai verifikasi berikutnya.");
+    }
+
+    private async Task StopUsing(string role)
+    {
+        if (_models?.Active is not { } a) { return; }
+        var req = role switch
+        {
+            "embedding" => new SetActiveModelsDto(null, NullIfDefault(a.Nli), a.NliId),
+            "nli" => new SetActiveModelsDto(NullIfDefault(a.Embedding), null, a.NliId),
+            _ => new SetActiveModelsDto(NullIfDefault(a.Embedding), NullIfDefault(a.Nli), null),
+        };
+        await SetActive(req, "Kembali memakai model default.");
+    }
+
+    private string? NullIfDefault(string id) => _models?.Models.FirstOrDefault(m => m.Spec.Id == id)?.Spec.Default == true ? null : id;
+
+    private async Task SetActive(SetActiveModelsDto req, string message)
+    {
+        _busy = true; _error = null;
+        try { await Client.SetActiveModelsAsync(req); Snackbar.Add(message, Severity.Success); await Reload(); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
     private ModelsDto? _models;
     private string? _error;
     private string? _confirm;

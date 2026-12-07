@@ -156,7 +156,8 @@ async def verify_citation(
     hits: list[RetrievedEvidence] = []
     if found and chunks:
         emb = models.embedder(cfg.embedding_model)
-        nli = models.nli(cfg.nli_model)
+        nli_for = getattr(models, "nli_for", None)
+        nli = nli_for(inp.claim, cfg.nli_model) if nli_for else models.nli(cfg.nli_model)
         res_models.update({"embedding": emb.tag, "nli": nli.tag})
         rec_text = _record_text(meta) or ""
         t1 = time.perf_counter()
