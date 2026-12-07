@@ -68,14 +68,18 @@ def cmd_embed_calibrate(a: argparse.Namespace) -> int:
         "tau": a.tau,
         ec.REFERENCE: {"auc": ec.auc(ref_test, lt), **ec.rates(ref_test, lt, a.tau)},
     }
+    fixed = json.loads(Path(a.map_from).read_text(encoding="utf-8")) if a.map_from else {}
     for mid in a.models.split(","):
         emb = mm.embedder(mid)
-        cv, ct = ec.raw_scores(emb, val), ec.raw_scores(emb, test)
-        pts = ec.fit_map(cv, ref_val)
+        ct = ec.raw_scores(emb, test)
+        if mid in fixed:
+            pts = [tuple(p) for p in fixed[mid]["score_map"]]  # pemetaan dari set lain (mis. bahasa Inggris)
+        else:
+            pts = ec.fit_map(ec.raw_scores(emb, val), ref_val)
         spec = REGISTRY[mid].model_copy(update={"score_map": pts})
         mapped = [map_score(spec, x) for x in ct]
         out[mid] = {"score_map": pts, "auc": ec.auc(ct, lt), **ec.rates(mapped, lt, a.tau)}
-        _print({mid: {k: v for k, v in out[mid].items() if k != "score_map"}})
+        _print({mid: out[mid]})
     Path(a.out).write_text(json.dumps(out, indent=2), encoding="utf-8")
     _print({k: v for k, v in out.items() if k == ec.REFERENCE})
     return 0
@@ -389,6 +393,17 @@ def cmd_import_scifact(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_translate_claims(a: argparse.Namespace) -> int:
+    from app.lab.translate import translate_claims
+
+    items = translate_claims(load_items(Path(a.dataset)), a.model)
+    write_jsonl(Path(a.out), items)
+    for i in items[:5]:
+        print(f"{i.claim_text_en!r} → {i.claim_text!r}")  # type: ignore[attr-defined]
+    print(f"{len(items)} item ditulis ke {a.out} (klaim diterjemahkan mesin ke bahasa Indonesia)")
+    return 0
+
+
 def cmd_fetch_crossref(a: argparse.Namespace) -> int:
     import os
 
@@ -635,7 +650,13 @@ def main(argv: list[str] | None = None) -> int:
     ecp.add_argument("--seed", type=int, default=13)
     ecp.add_argument("--limit", type=int, default=0)
     ecp.add_argument("--out", required=True)
+    ecp.add_argument("--map-from", default=None, help="pakai score_map dari keluaran embed-calibrate lain")
     ecp.set_defaults(fn=cmd_embed_calibrate)
+    tr = sub.add_parser("translate-claims", help="terjemahkan klaim ke bahasa Indonesia (MT, data silver)")
+    tr.add_argument("dataset")
+    tr.add_argument("--out", required=True)
+    tr.add_argument("--model", default="Helsinki-NLP/opus-mt-en-id")
+    tr.set_defaults(fn=cmd_translate_claims)
     fp = sub.add_parser("footprint", help="RSS dan waktu per teks tiap model")
     fp.add_argument("--models", required=True)
     fp.add_argument("--models-dir", default="engine-data")

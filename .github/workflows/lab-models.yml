@@ -6,13 +6,13 @@ name: lab-models
 # workflow ini belum ada di main). Keluarannya hasil eksperimen nyata dan diunggah sebagai artifact.
 on:
   push:
-    branches: ["lab/models-calibrate", "lab/models-nli", "lab/models-embedding"]
+    branches: ["lab/models-calibrate", "lab/models-nli", "lab/models-embedding", "lab/models-id"]
   workflow_dispatch:
     inputs:
       stage:
-        description: "calibrate = memori + skala embedding; nli = kandidat NLI; embedding = kandidat embedding"
+        description: "calibrate = memori + skala embedding; nli/embedding = kandidat (klaim Inggris); id = klaim Indonesia (MT)"
         type: choice
-        options: [calibrate, nli, embedding]
+        options: [calibrate, nli, embedding, id]
         default: calibrate
       limit:
         description: "Batasi jumlah item per split (0 = semua)"
@@ -31,7 +31,7 @@ jobs:
         shell: bash
     env:
       LIMIT: ${{ inputs.limit || '0' }}
-      STAGE: ${{ inputs.stage || (github.ref_name == 'lab/models-nli' && 'nli') || (github.ref_name == 'lab/models-embedding' && 'embedding') || 'calibrate' }}
+      STAGE: ${{ inputs.stage || (github.ref_name == 'lab/models-nli' && 'nli') || (github.ref_name == 'lab/models-embedding' && 'embedding') || (github.ref_name == 'lab/models-id' && 'id') || 'calibrate' }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -49,6 +49,7 @@ jobs:
             calibrate) IDS="minilm-l6-v2,deberta-v3-base-nli,deberta-v3-large-nli,mdeberta-v3-base-nli-multi,multilingual-e5-base,bge-m3" ;;
             nli) IDS="minilm-l6-v2,deberta-v3-base-nli,deberta-v3-large-nli,mdeberta-v3-base-nli-multi" ;;
             embedding) IDS="minilm-l6-v2,deberta-v3-base-nli,multilingual-e5-base,bge-m3" ;;
+            id) IDS="minilm-l6-v2,deberta-v3-base-nli,mdeberta-v3-base-nli-multi,multilingual-e5-base,bge-m3" ;;
           esac
           uv run python -c "import sys; from pathlib import Path; from app.model_management import ModelManager; \
           mm = ModelManager(Path('../.models')); [mm.download(m) for m in sys.argv[1].split(',') if not mm.state(m).installed]" "$IDS"
@@ -57,6 +58,11 @@ jobs:
           curl -sSfL https://scifact.s3-us-west-2.amazonaws.com/release/latest/data.tar.gz | tar -xz -C "$RUNNER_TEMP"
           sha256sum "$RUNNER_TEMP"/data/*.jsonl | tee runs-data-sha256.txt
           uv run python -m app.lab import-scifact "$RUNNER_TEMP/data" --out "$RUNNER_TEMP/scifact.jsonl"
+      - name: Indonesian claims (machine translation, silver set)
+        if: env.STAGE == 'calibrate' || env.STAGE == 'id'
+        run: |
+          uv run --with sentencepiece --with sacremoses python -m app.lab translate-claims "$RUNNER_TEMP/scifact.jsonl" \
+            --out "$RUNNER_TEMP/scifact-id.jsonl"
       - name: Memory footprint and embedding score scale
         if: env.STAGE == 'calibrate'
         run: |
@@ -68,33 +74,42 @@ jobs:
           done
           uv run python -m app.lab embed-calibrate --dataset "$RUNNER_TEMP/scifact.jsonl" \
             --models multilingual-e5-base,bge-m3 --models-dir ../.models --limit "$LIMIT" --out runs/embed-calibration.json
+          echo "== Klaim bahasa Indonesia (MT), pemetaan dari set bahasa Inggris"
+          uv run python -m app.lab embed-calibrate --dataset "$RUNNER_TEMP/scifact-id.jsonl" \
+            --models multilingual-e5-base,bge-m3 --models-dir ../.models --limit "$LIMIT" \
+            --map-from runs/embed-calibration.json --out runs/embed-calibration-id.json
       - name: M7 per model (val → tune → test) and comparison with the default
         if: env.STAGE != 'calibrate'
         run: |
           set -euo pipefail
           DS="$RUNNER_TEMP/scifact.jsonl"
-          if [ "$STAGE" = nli ]; then
-            FLAG=--nli-model; CANDS="deberta-v3-base-nli deberta-v3-large-nli mdeberta-v3-base-nli-multi"
-          else
-            FLAG=--embedding-model; CANDS="minilm-l6-v2 multilingual-e5-base bge-m3"
-          fi
-          for C in $CANDS; do
+          # Kombinasi "embedding|nli"; yang pertama = model default (pembanding)
+          case "$STAGE" in
+            nli) COMBOS="minilm-l6-v2|deberta-v3-base-nli minilm-l6-v2|deberta-v3-large-nli minilm-l6-v2|mdeberta-v3-base-nli-multi" ;;
+            embedding) COMBOS="minilm-l6-v2|deberta-v3-base-nli multilingual-e5-base|deberta-v3-base-nli bge-m3|deberta-v3-base-nli" ;;
+            id) DS="$RUNNER_TEMP/scifact-id.jsonl"
+                COMBOS="minilm-l6-v2|deberta-v3-base-nli minilm-l6-v2|mdeberta-v3-base-nli-multi multilingual-e5-base|mdeberta-v3-base-nli-multi bge-m3|mdeberta-v3-base-nli-multi" ;;
+          esac
+          for C in $COMBOS; do
+            E="${C%%|*}"; N="${C##*|}"; D="runs/$E+$N"
             uv run python -m app.lab run --dataset "$DS" --method M7 --split val --metadata-source provided \
-              $FLAG "$C" --models-dir ../.models --out-dir "runs/$C/val" --limit "$LIMIT"
-            RUN=$(ls -td runs/$C/val/*-M7 | head -1)
-            uv run python -m app.lab tune "$RUN" --out "runs/$C/tuned-M7.json"
+              --embedding-model "$E" --nli-model "$N" --models-dir ../.models --out-dir "$D/val" --limit "$LIMIT"
+            RUN=$(ls -td $D/val/*-M7 | head -1)
+            uv run python -m app.lab tune "$RUN" --out "$D/tuned-M7.json"
             uv run python -m app.lab run --dataset "$DS" --method M7 --split test --metadata-source provided \
-              $FLAG "$C" --thresholds "runs/$C/tuned-M7.json" --models-dir ../.models --out-dir "runs/$C/test" --limit "$LIMIT"
+              --embedding-model "$E" --nli-model "$N" --thresholds "$D/tuned-M7.json" --models-dir ../.models \
+              --out-dir "$D/test" --limit "$LIMIT"
           done
-          set -- $CANDS
-          BASE=$(ls -td runs/$1/test/*-M7 | head -1)
+          set -- $COMBOS
+          first="$1"; shift
+          BASE=$(ls -td "runs/${first%%|*}+${first##*|}"/test/*-M7 | head -1)
           OTHERS=""
-          for C in "${@:2}"; do OTHERS="$OTHERS $(ls -td runs/$C/test/*-M7 | head -1)"; done
+          for C in "$@"; do OTHERS="$OTHERS $(ls -td "runs/${C%%|*}+${C##*|}"/test/*-M7 | head -1)"; done
           uv run python -m app.lab compare "$BASE" $OTHERS | tee runs/compare-vs-default.json
-          for C in $CANDS; do f=$(ls -td runs/$C/test/*-M7 | head -1)/metrics.json; echo "== $C"; \
+          for C in $COMBOS; do D="runs/${C%%|*}+${C##*|}"; f=$(ls -td $D/test/*-M7 | head -1)/metrics.json; echo "== $C"; \
             python3 -c "import json; d=json.load(open('$f')); m=d['all']; \
             print({k: m[k] for k in ('n','macro_f1','macro_f1_ci95','accuracy','abstention_rate')})"; \
-            python3 -c "import json; print(json.load(open('runs/$C/tuned-M7.json'))['best'])"; done
+            python3 -c "import json; print(json.load(open('$D/tuned-M7.json'))['best'])"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
