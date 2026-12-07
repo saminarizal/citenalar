@@ -10,7 +10,7 @@ The app interface is in Indonesian for now; menu names are shown as they appear 
 2. **Open the app.** The Dashboard shows the AI Engine status. Wait until it is running.
 3. **Download the models** under **Model AI**: the embedding model (±91 MB) and the NLI model (±740 MB). When the download finishes, run **Periksa integritas** (integrity check).
 4. **Set up academic sources** under **API Akademik**. Add a contact email and any API keys you have, then press **Test Connection** for each source. See [API configuration](/en/docs/api-configuration/).
-5. **Create a project** under **Proyek**, then **import a manuscript** (PDF, DOCX, TXT or Markdown) under **Dokumen**.
+5. **Create a project** under **Proyek**, then **import a manuscript** (PDF, DOCX, TXT or Markdown) under **Verifikasi sitasi**.
 6. **Verify citations** under **Verifikasi sitasi**. See [Verifying citations](/en/docs/verifying-citations/).
 
 ## Where is my data?

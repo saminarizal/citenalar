@@ -58,7 +58,7 @@ public sealed class DashboardService(IWorkspaceStore store, ISearchHistoryStore 
         events.AddRange(projects.Select(p => new ActivityEvent(p.CreatedAt, ActivityKind.ProjectCreated,
             $"Proyek dibuat: {p.Title}", null, "projects")));
         events.AddRange(documents.Select(d => new ActivityEvent(d.CreatedAt, ActivityKind.DocumentImported,
-            $"Dokumen diimpor: {d.FileName}", titles.GetValueOrDefault(d.ProjectId), "documents")));
+            $"Dokumen diimpor: {d.FileName}", titles.GetValueOrDefault(d.ProjectId), $"verify?document={d.Id}")));
         foreach (var j in jobs)
         {
             var doc = j.DocumentId is { } did ? docNames.GetValueOrDefault(did) : null;

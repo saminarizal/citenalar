@@ -4,6 +4,11 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 
 ## [Unreleased]
 
+### Changed
+- Menu **Dokumen** digabung ke **Verifikasi sitasi**. Langkah pertama kini menampilkan naskah proyek sebagai kartu atau daftar (format, ukuran, tanggal impor, status verifikasi terakhir dengan bilah status), dengan pencarian nama, **Impor dokumen** langsung di halaman (dokumen baru otomatis terpilih), menu ⋮ untuk **Lihat riwayat verifikasi** dan **Hapus dari proyek** (dialog menjelaskan bahwa berkas asli dan riwayat verifikasi tetap ada), panel **Kesiapan** (AI Engine, model pemeriksa, sumber akademik, kunci API yang belum diisi), serta tampilan baru untuk proyek tanpa dokumen dan tanpa proyek aktif. Dashboard, Proyek riset, command palette, dan alamat lama `/documents` kini mengarah ke Verifikasi sitasi.
+- Rekomendasi sitasi: kotak klaim membesar mengikuti teks, dan panel **Cek klaim** di bawah tombol cari menilai klaim saat diketik (panjang, satu gagasan, kata mutlak, kueri bahasa Inggris untuk klaim berbahasa Indonesia).
+- Buat paragraf: klaim hanya dipakai sebagai konteks; kalimat yang ditolak ditulis ulang satu kali dan diperiksa lagi dengan ambang yang sama; paragraf bahasa Indonesia ditulis dan diperiksa dalam bahasa Inggris lalu diterjemahkan; peringatan bila kandidat terpilih belum berstatus Didukung; bila tidak ada parafrase yang lolos, ditampilkan penyebab, langkah berikutnya, dan **paragraf kutipan** tanpa AI.
+
 ## [0.1.6] - 2026-12-06 (pra-rilis)
 
 Catatan rilis: `docs/release-notes/v0.1.6.md`.

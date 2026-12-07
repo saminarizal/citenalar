@@ -22,7 +22,7 @@
     <div class="cn-welcome__actions" role="group" aria-label="Aksi cepat">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Search" Href="search">Cari publikasi</MudButton>
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.FactCheck" Href="verify">Verifikasi sitasi</MudButton>
-        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.UploadFile" Href="documents?import=1">Impor dokumen</MudButton>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.UploadFile" Href="verify?import=1">Impor dokumen</MudButton>
         <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Rounded.Add" Href="projects?new=1">Proyek baru</MudButton>
     </div>
 </section>
@@ -76,7 +76,7 @@
 
 <div class="cn-metrics" role="list" aria-label="Ringkasan workspace">
     @Metric("Proyek aktif", _snap?.ActiveProjects, "projects", Icons.Material.Rounded.FolderOpen)
-    @Metric("Dokumen", _snap?.Documents, "documents", Icons.Material.Rounded.Description)
+    @Metric("Dokumen", _snap?.Documents, "verify", Icons.Material.Rounded.Description)
     @Metric("Job verifikasi", _snap?.Jobs, "verify/history", Icons.Material.Rounded.Rule, _snap is { RunningJobs: > 0 } r ? $"{r.RunningJobs} belum selesai" : null)
     @Metric("Perlu ditinjau", _snap?.NeedsReviewCount, "verify/history", Icons.Material.Rounded.Warning)
     @Metric("Diduga fabrikasi", _snap?.SuspectedFabricated, "verify/history", Icons.Material.Rounded.GppMaybe, "≥ 2 indikator independen")

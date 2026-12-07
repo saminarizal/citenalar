@@ -8,13 +8,19 @@
 @inject NavigationManager Nav
 @inject ISnackbar Snackbar
 @inject VerificationJobTracker Tracker
+@inject IWorkspaceStore Store
+@inject IDialogService Dialogs
 
 <PageTitle>Verifikasi sitasi — CiteNalar</PageTitle>
 
 <div class="@(_step == 5 ? "cn-3pane-page" : "cn-verify-page")">
 <PageHeader Title="Verifikasi sitasi"
-            Subtitle="Setiap sitasi diperiksa: apakah publikasinya ada, apakah metadatanya benar, dan apakah isinya mendukung klaim. Status abstain bukan tuduhan.">
+            Subtitle="Kelola naskah proyek dan periksa setiap sitasinya: apakah publikasinya ada, apakah metadatanya benar, dan apakah isinya mendukung klaim. Status abstain bukan tuduhan.">
     <Actions>
+        @if (_step == 1 && Workspace.ActiveProjectId is not null)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.UploadFile" Disabled="@_importing" OnClick="Import">Impor dokumen</MudButton>
+        }
         @if (_step == 5 && _status is not null)
         {
             <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.Download" OnClick="@(() => Export("html"))">Laporan HTML</MudButton>
@@ -40,34 +46,186 @@
 @if (Workspace.ActiveProjectId is null)
 {
     <Panel>
-        <EmptyState Icon="@Icons.Material.Rounded.FolderOpen" Title="Belum ada proyek aktif" Text="Verifikasi berjalan di dalam proyek riset. Buat atau pilih proyek dulu.">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="projects">Buka Proyek</MudButton>
+        <EmptyState Icon="@Icons.Material.Rounded.CreateNewFolder" Title="Buat proyek riset dulu" Text="Naskah dan riwayat verifikasinya disimpan di dalam proyek, misalnya satu proyek untuk tesis dan satu lagi untuk artikel jurnal.">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Add" Href="projects?new=1">Buat proyek</MudButton>
         </EmptyState>
     </Panel>
 }
 else if (_step == 1)
 {
-    <Panel Title="Pilih dokumen" Subtitle="Naskah diurai di perangkat ini untuk menemukan sitasi dan daftar pustaka." Class="cn-narrow">
-        @if (_docs is { Count: 0 })
-        {
-            <EmptyState Icon="@Icons.Material.Rounded.Description" Title="Belum ada dokumen di proyek ini" Text="Impor naskah PDF, DOCX, Markdown, atau teks terlebih dahulu.">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="documents?import=1">Impor dokumen</MudButton>
-            </EmptyState>
-        }
-        else
-        {
-            <MudSelect T="Guid?" @bind-Value="_docId" Label="Dokumen" Variant="Variant.Outlined" Margin="Margin.Dense">
-                @foreach (var d in _docs ?? [])
-                {
-                    <MudSelectItem T="Guid?" Value="@d.Id">@d.FileName</MudSelectItem>
-                }
-            </MudSelect>
-            <div class="d-flex gap-2 mt-3">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.FactCheck" Disabled="@(_docId is null || _busy)" OnClick="Parse">Ekstrak sitasi</MudButton>
+    @if (_importing) { <MudProgressLinear Indeterminate="true" Class="mb-2" aria-label="Mengimpor dokumen" /> }
+    @if (_docs is null)
+    {
+        <MudSkeleton Height="150px" Class="mb-2" /><MudSkeleton Height="150px" />
+    }
+    else if (_docs.Count == 0)
+    {
+        <section class="cn-vstart" aria-labelledby="vstart-title">
+            <div class="cn-vstart__text">
+                <h2 id="vstart-title">Mulai dengan naskah Anda</h2>
+                <p>Impor naskah yang berisi sitasi dan daftar pustaka. CiteNalar mengurainya di perangkat ini, lalu memeriksa setiap sitasi ke sumber akademik.</p>
+                <div class="d-flex flex-wrap gap-2">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" StartIcon="@Icons.Material.Rounded.UploadFile" Disabled="@_importing" OnClick="Import">Impor dokumen</MudButton>
+                    <MudButton Variant="Variant.Outlined" Size="Size.Large" Href="recommend">Cari sitasi untuk satu klaim</MudButton>
+                </div>
+                <p class="cn-small cn-muted mb-0">PDF, DOCX, TXT, atau MD hingga 50 MB. Berkas disalin ke folder data lokal; berkas asli tidak diubah dan tidak dikirim ke mana pun.</p>
             </div>
-            @if (_busy) { <MudProgressLinear Indeterminate="true" Class="mt-3" /> }
-        }
-    </Panel>
+            <div class="cn-vstart__flow" aria-label="Alur pemeriksaan">
+                <p class="cn-small cn-muted mb-0">Yang dilakukan pada naskah Anda</p>
+                <div class="cn-vstart__step">Kalimat bersitasi ditemukan di naskah <span class="cn-vstart__mark">[12]</span></div>
+                <div class="cn-vstart__arrow"><MudIcon Icon="@Icons.Material.Rounded.SouthEast" Size="Size.Small" aria-hidden="true" />dicocokkan dengan daftar pustaka</div>
+                <div class="cn-vstart__step"><b>[12]</b> Entri daftar pustaka: penulis, judul, tahun, DOI</div>
+                <div class="cn-vstart__arrow"><MudIcon Icon="@Icons.Material.Rounded.SouthEast" Size="Size.Small" aria-hidden="true" />diperiksa ke sumber akademik</div>
+                <div class="d-flex flex-wrap gap-1">
+                    @foreach (var st in new[] { "supported", "unsupported", "invalid_metadata", "insufficient_evidence" })
+                    {
+                        <StatusChip Status="@st" />
+                    }
+                </div>
+            </div>
+        </section>
+    }
+    else
+    {
+        <div class="cn-vpick">
+            <section class="cn-vpick__main" aria-labelledby="vpick-title">
+                <div class="cn-vpick__head">
+                    <div>
+                        <h2 id="vpick-title" class="cn-vpick__title">Pilih naskah</h2>
+                        <p class="cn-small cn-muted mb-0">@_docs.Count dokumen di proyek ini. PDF, DOCX, TXT, atau MD hingga 50 MB; disalin ke folder data lokal dan tidak dikirim ke mana pun.</p>
+                    </div>
+                    <div class="cn-vpick__tools">
+                        <div class="cn-seg" role="group" aria-label="Tampilan">
+                            <button type="button" class="@(_view == "cards" ? "is-on" : "")" aria-pressed="@((_view == "cards").ToString().ToLowerInvariant())" @onclick="@(() => _view = "cards")"><MudIcon Icon="@Icons.Material.Rounded.GridView" Size="Size.Small" aria-hidden="true" />Kartu</button>
+                            <button type="button" class="@(_view == "list" ? "is-on" : "")" aria-pressed="@((_view == "list").ToString().ToLowerInvariant())" @onclick="@(() => _view = "list")"><MudIcon Icon="@Icons.Material.Rounded.ViewList" Size="Size.Small" aria-hidden="true" />Daftar</button>
+                        </div>
+                        <MudTextField T="string" @bind-Value="_docQuery" Immediate="true" Placeholder="Cari nama dokumen" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Rounded.Search" Clearable="true" Class="cn-vpick__search" aria-label="Cari nama dokumen" />
+                    </div>
+                </div>
+
+                @if (Shown.Count == 0)
+                {
+                    <p class="cn-small cn-muted">Tidak ada dokumen yang namanya memuat “@_docQuery”.</p>
+                }
+                else if (_view == "cards")
+                {
+                    <div class="cn-doccards" role="radiogroup" aria-label="Dokumen">
+                        @foreach (var c in Shown)
+                        {
+                            var card = c;
+                            var on = card.Doc.Id == _docId;
+                            <div class="cn-doccard @(on ? "is-selected" : "")">
+                                <button type="button" class="cn-doccard__main" role="radio" aria-checked="@on.ToString().ToLowerInvariant()" @onclick="@(() => _docId = card.Doc.Id)">
+                                    <span class="cn-doccard__top">
+                                        <span class="cn-docbadge cn-docbadge--@card.Doc.Format">
+                                            @card.FormatLabel
+                                            @if (on) { <span class="cn-docbadge__check" aria-hidden="true"><MudIcon Icon="@Icons.Material.Rounded.Check" Size="Size.Small" /></span> }
+                                        </span>
+                                        <span class="cn-doccard__name">
+                                            <b>@card.Doc.FileName</b>
+                                            <span class="cn-small cn-muted">@card.SizeLabel · diimpor @card.ImportedLabel</span>
+                                        </span>
+                                    </span>
+                                    <span class="cn-doccard__foot">
+                                        @if (card.Segments.Count > 0)
+                                        {
+                                            <span class="cn-docbar" aria-hidden="true">
+                                                @foreach (var seg in card.Segments)
+                                                {
+                                                    <span style="@($"width:{seg.Percent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%;background:{SegColor(seg.Status)}")"></span>
+                                                }
+                                            </span>
+                                        }
+                                        <span class="cn-doccard__last">
+                                            <span>@card.LastLine</span>
+                                            @if (card.Legend is not null) { <span class="cn-muted">@card.Legend</span> }
+                                        </span>
+                                    </span>
+                                </button>
+                                <div class="cn-doccard__menu">@DocMenu(card)</div>
+                            </div>
+                        }
+                        <button type="button" class="cn-doccard cn-doccard--import" disabled="@_importing" @onclick="Import">
+                            <span class="cn-doccard__plus" aria-hidden="true"><MudIcon Icon="@Icons.Material.Rounded.Add" /></span>
+                            <b>Impor dokumen</b>
+                            <span class="cn-small cn-muted">PDF, DOCX, TXT, atau MD · maks. 50 MB</span>
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <div class="cn-doclist" role="radiogroup" aria-label="Dokumen">
+                        <div class="cn-doclist__row cn-doclist__row--head" aria-hidden="true">
+                            <span>Nama</span><span>Format</span><span class="cn-right">Ukuran</span><span>Diimpor</span><span>Verifikasi terakhir</span><span></span>
+                        </div>
+                        @foreach (var c in Shown)
+                        {
+                            var card = c;
+                            var on = card.Doc.Id == _docId;
+                            <div class="cn-doclist__row @(on ? "is-selected" : "")">
+                                <button type="button" class="cn-doclist__main" role="radio" aria-checked="@on.ToString().ToLowerInvariant()" @onclick="@(() => _docId = card.Doc.Id)">
+                                    <span class="cn-doclist__name"><span class="cn-doclist__dot" aria-hidden="true"></span><span>@card.Doc.FileName</span></span>
+                                    <span class="cn-small">@card.FormatLabel</span>
+                                    <span class="cn-right cn-num">@card.SizeLabel</span>
+                                    <span class="cn-num">@card.ImportedLabel</span>
+                                    <span>@card.LastShort</span>
+                                </button>
+                                @DocMenu(card)
+                            </div>
+                        }
+                        <button type="button" class="cn-doclist__import" disabled="@_importing" @onclick="Import">
+                            <MudIcon Icon="@Icons.Material.Rounded.Add" Size="Size.Small" aria-hidden="true" />Impor dokumen
+                        </button>
+                    </div>
+                }
+            </section>
+
+            <aside class="cn-vpick__side" aria-label="Mulai verifikasi">
+                <section class="cn-vcard">
+                    <div>
+                        <p class="cn-small cn-muted mb-0">Dokumen terpilih</p>
+                        <h2 class="cn-vcard__doc">@(Selected?.Doc.FileName ?? "Belum ada dokumen terpilih")</h2>
+                        <p class="cn-small cn-muted mb-0">@(Selected is { } sc ? $"{sc.SizeLabel} · diimpor {sc.ImportedLabel}" : "Pilih atau impor naskah di sebelah kiri.")</p>
+                    </div>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" FullWidth="true" StartIcon="@Icons.Material.Rounded.FactCheck"
+                               Disabled="@(_docId is null || _busy)" OnClick="Parse">Ekstrak sitasi</MudButton>
+                    @if (_busy) { <MudProgressLinear Indeterminate="true" aria-label="Mengurai naskah" /> }
+                    <p class="cn-small cn-muted mb-0">Langkah ini hanya mengurai naskah: menemukan kalimat bersitasi dan daftar pustaka. Belum ada yang dicek ke sumber akademik.</p>
+                </section>
+
+                <section class="cn-vcard" aria-labelledby="ready-title">
+                    <h3 id="ready-title" class="cn-vcard__h">Kesiapan</h3>
+                    <ul class="cn-ready">
+                        <li><span class="cn-ready__dot @(EngineRunning ? "is-ok" : "is-warn")"></span><span>AI Engine</span><span class="cn-muted">@(EngineRunning ? $"berjalan{(EngineVersion is { } v ? $" · v{v}" : "")}" : "dijalankan saat ekstraksi")</span></li>
+                        @if (_readyModels is { } ready)
+                        {
+                            <li><span class="cn-ready__dot @(ready ? "is-ok" : "is-warn")"></span><span>Model pemeriksa (NLI)</span>
+                                @if (ready) { <span class="cn-muted">siap</span> } else { <a href="settings/models">Pasang model</a> }
+                            </li>
+                        }
+                        @if (_readyProviders is { } provs)
+                        {
+                            <li><span class="cn-ready__dot @(provs.Ok > 0 ? "is-ok" : "is-warn")"></span><span>Sumber akademik</span><span class="cn-muted">@provs.Ok dari @provs.Total terhubung</span></li>
+                            @foreach (var miss in provs.NeedKey)
+                            {
+                                <li><span class="cn-ready__dot is-warn"></span><span>@miss</span><a href="settings/academic-apis">Tambahkan kunci API</a></li>
+                            }
+                        }
+                    </ul>
+                </section>
+
+                <section class="cn-vcard cn-vcard--soft" aria-labelledby="next-title">
+                    <h3 id="next-title" class="cn-vcard__h">Setelah ekstraksi</h3>
+                    <ol class="cn-nextsteps">
+                        <li><span>2</span><div><b>Tinjau ekstraksi</b><span class="cn-muted">Cocokkan sitasi dengan daftar pustaka.</span></div></li>
+                        <li><span>3</span><div><b>Konfigurasi</b><span class="cn-muted">Pilih sumber dan bahasa naskah.</span></div></li>
+                        <li><span>4</span><div><b>Jalankan</b><span class="cn-muted">Berjalan di latar belakang; boleh pindah menu.</span></div></li>
+                    </ol>
+                </section>
+            </aside>
+        </div>
+    }
 }
 else if (_step == 2 && _parsed is not null)
 {
@@ -243,6 +401,18 @@ else if (_step == 5 && _status is not null)
     }
 
     private int _step = 1;
+    // Langkah 1: daftar naskah (menggantikan menu Dokumen)
+    private List<DocumentCard> _cards = [];
+    private string _view = "cards";
+    private string? _docQuery;
+    private bool _importing;
+    private bool _autoImport;
+    private bool? _readyModels;
+    private (int Ok, int Total, List<string> NeedKey)? _readyProviders;
+    private IReadOnlyList<DocumentCard> Shown => DocumentSummary.Filter(_cards, _docQuery);
+    private DocumentCard? Selected => _cards.FirstOrDefault(c => c.Doc.Id == _docId);
+    private bool EngineRunning => Coordinator.Host.State == CiteNalar.Application.Engine.EngineState.Running;
+    private string? EngineVersion => Coordinator.Host.Connection?.Version;
     private IReadOnlyList<CiteNalar.Domain.Documents.ProjectDocument>? _docs;
     private Guid? _docId;
     private ParseResultDto? _parsed;
@@ -263,18 +433,127 @@ else if (_step == 5 && _status is not null)
     protected override async Task OnInitializedAsync()
     {
         Tracker.Changed += OnTrackerChanged;
+        Coordinator.Host.StateChanged += OnEngineStateChanged;
         SyncFromTracker(); // job yang berjalan/selesai saat halaman ditinggalkan tetap terlihat
         if (await Workspace.EnsureActiveProjectAsync() is not { } pid) { return; }
+        var q = new Uri(Nav.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(kv => kv.Split('=', 2)).Where(kv => kv.Length == 2).ToDictionary(kv => kv[0], kv => Uri.UnescapeDataString(kv[1]));
+        // ?import=1 dari Dashboard, Command palette, atau alamat lama /documents: langsung buka pemilih berkas
+        _autoImport = q.TryGetValue("import", out var imp) && imp == "1";
+        Guid? wanted = q.TryGetValue("document", out var raw) && Guid.TryParse(raw, out var id) ? id : null;
+        await ReloadDocsAsync(pid, wanted);
+        _ = LoadReadinessAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _autoImport && Workspace.ActiveProjectId is not null && _step == 1)
+        {
+            _autoImport = false;
+            await Import();
+            StateHasChanged();
+        }
+    }
+
+    private async Task ReloadDocsAsync(Guid projectId, Guid? select = null)
+    {
         try
         {
-            _docs = await Workspace.ListDocumentsAsync(pid);
-            var q = new Uri(Nav.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
-                .Select(kv => kv.Split('=', 2)).Where(kv => kv.Length == 2).ToDictionary(kv => kv[0], kv => Uri.UnescapeDataString(kv[1]));
-            if (q.TryGetValue("document", out var raw) && Guid.TryParse(raw, out var id) && _docs.Any(d => d.Id == id)) { _docId = id; }
-            else if (_docs.Count > 0) { _docId = _docs[0].Id; }
+            _docs = await Workspace.ListDocumentsAsync(projectId);
+            var last = DocumentSummary.LastJobs(await Store.ListAllJobsAsync(), projectId);
+            var now = DateTimeOffset.Now;
+            _cards = _docs.Select(d => DocumentSummary.Build(d, last.GetValueOrDefault(d.Id), now, System.Globalization.CultureInfo.CurrentCulture)).ToList();
+            if (select is { } want && _docs.Any(d => d.Id == want)) { _docId = want; }
+            else if (_docId is null || _docs.All(d => d.Id != _docId)) { _docId = _docs.Count > 0 ? _docs[0].Id : null; }
+        }
+        catch (Exception ex) { _error = ex.Message; _docs ??= []; }
+    }
+
+    /// <summary>Panel Kesiapan: hanya dibaca bila engine sudah berjalan (halaman ini tidak menyalakan engine).</summary>
+    private async Task LoadReadinessAsync()
+    {
+        if (!EngineRunning) { return; }
+        try
+        {
+            var models = await Client.GetModelsAsync();
+            _readyModels = models.MlAvailable && models.Models.All(m => m.Installed);
+            var providers = (await Providers.GetProvidersAsync()).Where(p => p.AccessMode == "api").ToList();
+            var ok = providers.Count(p => p.Status is "available" or "connected");
+            var needKey = providers.Where(p => p.RequiresApiKey && !p.HasApiKey).Select(p => p.DisplayName).ToList();
+            _readyProviders = (ok, providers.Count, needKey);
+        }
+        catch (Exception)
+        {
+            // Kesiapan hanya informasi; kegagalan di sini tidak menghalangi ekstraksi.
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void OnEngineStateChanged(object? sender, EventArgs e)
+    {
+        _ = InvokeAsync(async () =>
+        {
+            StateHasChanged();
+            if (EngineRunning && _readyModels is null) { await LoadReadinessAsync(); }
+        });
+    }
+
+    private async Task Import()
+    {
+        if (Workspace.ActiveProjectId is not { } pid || _importing) { return; }
+        _importing = true; _error = null;
+        try
+        {
+            var file = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Pilih dokumen (PDF, DOCX, TXT, MD)" });
+            if (file is null) { return; }
+            if (WorkspaceService.FormatOf(file.FileName) is null) { _error = "Format didukung: PDF, DOCX, TXT, MD."; return; }
+            await using var stream = await file.OpenReadAsync();
+            var (doc, dup) = await Workspace.ImportDocumentAsync(pid, stream, file.FileName);
+            Snackbar.Add(dup ? $"{doc.FileName} sudah ada di proyek ini, jadi tidak diimpor dua kali." : $"{doc.FileName} diimpor dan dipilih. Tekan Ekstrak sitasi untuk mulai.",
+                dup ? Severity.Info : Severity.Success);
+            _docQuery = null;
+            await ReloadDocsAsync(pid, doc.Id);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _importing = false; }
+    }
+
+    private async Task DeleteDoc(DocumentCard card)
+    {
+        var history = DocumentSummary.DeleteHistoryText(card, System.Globalization.CultureInfo.CurrentCulture);
+        var ok = await Dialogs.ShowMessageBoxAsync("Hapus dokumen dari proyek?",
+            (MarkupString)($"<p class=\"mb-2\"><b>{System.Net.WebUtility.HtmlEncode(card.Doc.FileName)}</b></p><ul class=\"cn-bullets mb-0\">" +
+                "<li>Dokumen hilang dari daftar dan tidak bisa diverifikasi lagi tanpa diimpor ulang.</li>" +
+                $"<li>{System.Net.WebUtility.HtmlEncode(history)}</li>" +
+                "<li>Berkas asli di komputer Anda tidak tersentuh.</li></ul>"),
+            yesText: "Hapus dokumen", cancelText: "Batal");
+        if (ok != true || Workspace.ActiveProjectId is not { } pid) { return; }
+        try
+        {
+            await Workspace.DeleteDocumentAsync(card.Doc.Id);
+            if (_docId == card.Doc.Id) { _docId = null; }
+            Snackbar.Add($"{card.Doc.FileName} dihapus dari proyek.", Severity.Success);
+            await ReloadDocsAsync(pid);
         }
         catch (Exception ex) { _error = ex.Message; }
     }
+
+    private RenderFragment DocMenu(DocumentCard card) => __builder =>
+    {
+        <MudMenu Icon="@Icons.Material.Rounded.MoreVert" Size="Size.Small" AriaLabel="@($"Opsi untuk {card.Doc.FileName}")"
+                 AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true">
+            @if (card.LastJob is { } j)
+            {
+                <MudMenuItem Icon="@Icons.Material.Rounded.History" Href="@($"verify/history?job={j.Id}")">Lihat riwayat verifikasi</MudMenuItem>
+                <MudDivider />
+            }
+            <MudMenuItem Icon="@Icons.Material.Rounded.DeleteOutline" IconColor="Color.Error" OnClick="@(() => DeleteDoc(card))">
+                <span class="cn-danger-text">Hapus dari proyek</span>
+            </MudMenuItem>
+        </MudMenu>
+    };
+
+    private static string SegColor(string status) => status == "pending" ? "var(--cn-border)" : StatusChip.FillVar(status);
 
     private static int Stat(IReadOnlyDictionary<string, int> s, string k) => s.TryGetValue(k, out var v) ? v : 0;
 
@@ -410,6 +689,8 @@ else if (_step == 5 && _status is not null)
     {
         Tracker.Dismiss();
         _step = 1; _parsed = null; _status = null; _items = []; _entries = []; _record = null; _error = null;
+        // riwayat terbaru tampil di kartu dokumen
+        if (Workspace.ActiveProjectId is { } pid) { _ = InvokeAsync(async () => { await ReloadDocsAsync(pid); StateHasChanged(); }); }
     }
 
     private double Progress() => Tracker.Current?.Progress ?? 0;
@@ -425,6 +706,7 @@ else if (_step == 5 && _status is not null)
     public ValueTask DisposeAsync()
     {
         Tracker.Changed -= OnTrackerChanged; // job tetap berjalan; hanya halaman yang berhenti mendengarkan
+        Coordinator.Host.StateChanged -= OnEngineStateChanged;
         return ValueTask.CompletedTask;
     }
 }
