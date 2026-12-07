@@ -20,7 +20,7 @@ public static partial class ClaimCheck
         var text = (claim ?? "").Trim();
         if (text.Length == 0) { return []; }
         var hints = new List<ClaimHint>(4);
-        var words = Words().Matches(text).Count;
+        var words = Words().Count(text);
 
         hints.Add(words switch
         {
@@ -32,7 +32,7 @@ public static partial class ClaimCheck
         });
 
         var joins = Joins().Matches(text).Select(m => m.Value.Trim().ToLowerInvariant()).Distinct().ToList();
-        var ands = AndWords().Matches(text).Count;
+        var ands = AndWords().Count(text);
         hints.Add(joins.Count > 0 || ands >= 2
             ? new("ideas", false, "Mungkin lebih dari satu gagasan",
                 (joins.Count > 0 ? $"Ada penyambung “{string.Join("”, “", joins)}”. " : "") +
