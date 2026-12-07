@@ -25,7 +25,7 @@ description: Perangkat dan sistem operasi yang dibutuhkan CiteNalar, berdasarkan
 
 | Bagian | Ukuran |
 |---|---|
-| Installer Windows / DMG macOS | ±352 MiB / ±647 MiB |
+| Installer Windows / DMG macOS | ±229 MiB / ±451 MiB |
 | AI Engine inti (terpasang) | ±90–110 MiB |
 | Komponen AI (PyTorch, Transformers; terpasang) | ±1 GiB |
 | Model embedding (all-MiniLM-L6-v2) | ±91 MB, diunduh saat Anda memintanya |
