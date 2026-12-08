@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       stage:
-        description: "calibrate = memori + skala embedding; nli/embedding = kandidat (klaim Inggris); id = klaim Indonesia (MT)"
+        description: "calibrate; nli/embedding/nli-large/nli-multi/emb-bge = klaim Inggris; id = klaim Indonesia (MT)"
         type: choice
-        options: [calibrate, nli, embedding, id]
+        options: [calibrate, nli, embedding, id, nli-large, nli-multi, emb-bge]
         default: calibrate
       limit:
         description: "Batasi jumlah item per split (0 = semua)"
@@ -25,7 +25,7 @@ jobs:
   lab:
     # ubuntu-latest: banyak runner tersedia, jadi tahap-tahap bisa berjalan bersamaan (CPU saja)
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    timeout-minutes: 355
     defaults:
       run:
         working-directory: ai-engine
@@ -51,6 +51,9 @@ jobs:
             nli) IDS="minilm-l6-v2,deberta-v3-base-nli,deberta-v3-large-nli,mdeberta-v3-base-nli-multi" ;;
             embedding) IDS="minilm-l6-v2,deberta-v3-base-nli,multilingual-e5-base,bge-m3" ;;
             id) IDS="minilm-l6-v2,deberta-v3-base-nli,mdeberta-v3-base-nli-multi,multilingual-e5-base,bge-m3" ;;
+            nli-large) IDS="minilm-l6-v2,deberta-v3-base-nli,deberta-v3-large-nli" ;;
+            nli-multi) IDS="minilm-l6-v2,deberta-v3-base-nli,mdeberta-v3-base-nli-multi" ;;
+            emb-bge) IDS="minilm-l6-v2,deberta-v3-base-nli,bge-m3" ;;
           esac
           uv run python -c "import sys; from pathlib import Path; from app.model_management import ModelManager; \
           mm = ModelManager(Path('../.models')); [mm.download(m) for m in sys.argv[1].split(',') if not mm.state(m).installed]" "$IDS"
@@ -88,6 +91,9 @@ jobs:
           case "$STAGE" in
             nli) COMBOS="minilm-l6-v2|deberta-v3-base-nli minilm-l6-v2|deberta-v3-large-nli minilm-l6-v2|mdeberta-v3-base-nli-multi" ;;
             embedding) COMBOS="minilm-l6-v2|deberta-v3-base-nli multilingual-e5-base|deberta-v3-base-nli bge-m3|deberta-v3-base-nli" ;;
+            nli-large) COMBOS="minilm-l6-v2|deberta-v3-base-nli minilm-l6-v2|deberta-v3-large-nli" ;;
+            nli-multi) COMBOS="minilm-l6-v2|deberta-v3-base-nli minilm-l6-v2|mdeberta-v3-base-nli-multi" ;;
+            emb-bge) COMBOS="minilm-l6-v2|deberta-v3-base-nli bge-m3|deberta-v3-base-nli" ;;
             id) DS="$RUNNER_TEMP/scifact-id.jsonl"
                 COMBOS="minilm-l6-v2|deberta-v3-base-nli minilm-l6-v2|mdeberta-v3-base-nli-multi multilingual-e5-base|mdeberta-v3-base-nli-multi bge-m3|mdeberta-v3-base-nli-multi" ;;
           esac
