@@ -14,7 +14,7 @@ dependencies = [
     "psutil>=6.1",
     # Dependensi turunan FastAPI 0.165: opentelemetry-api 1.46 mengubah get_logger()
     # menjadi keyword-only sehingga FastAPI gagal per-request. Pin sampai upstream diperbaiki.
-    "opentelemetry-api>=1.44,<1.46",
+    "opentelemetry-api>=1.44,<1.47",
     "defusedxml>=0.7",
     "bibtexparser>=1.4,<2",
     "rispy>=0.9",
