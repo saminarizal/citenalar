@@ -3,7 +3,7 @@ using CiteNalar.Shared.Engine;
 
 namespace CiteNalar.Application.Verification;
 
-/// <summary>Kunci cache dan saringan peringkat jurnal (kuartil SJR dan SINTA).</summary>
+/// <summary>Kunci cache dan saringan peringkat jurnal (kuartil Scopus dan SINTA).</summary>
 public static class JournalRanks
 {
     /// <summary>Nilai saringan: "Q1".."Q4", "S1".."S6", dan "none" (tidak ada kuartil maupun peringkat SINTA).</summary>
@@ -22,7 +22,8 @@ public static class JournalRanks
         {
             return true;
         }
-        var q = rank?.Scopus?.Quartile;
+        // Jurnal yang tidak aktif lagi di Scopus tidak dihitung punya kuartil (kuartilnya kuartil lama).
+        var q = rank?.Scopus?.CurrentQuartile;
         var s = rank?.Sinta is { Status: "found", Grade: { } g } ? "S" + g.ToString(CultureInfo.InvariantCulture) : null;
         return (q is not null && filter.Contains(q))
             || (s is not null && filter.Contains(s))

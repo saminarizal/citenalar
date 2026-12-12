@@ -10,10 +10,10 @@ public sealed class JournalRanksTests
         new IdentifiersDto(null, null, null, null, null, null, null), [], null, null, null, [], [],
         new Dictionary<string, string>(), null, "single_source", [], [], []);
 
-    private static JournalRankDto Rank(string? q, int? sinta) => new(
+    private static JournalRankDto Rank(string? q, int? sinta, bool? active = true) => new(
         "k",
         q is null ? null : new ScopusRankDto("found", "J", "1", null, q, 80, "Software", 2.1, 2024, 0.2, 2024, [],
-            "https://www.scopus.com/sourceid/1", "CITESCORE", "2026-12-12T00:00:00+00:00", null),
+            "https://www.scopus.com/sourceid/1", "CITESCORE", "2026-12-12T00:00:00+00:00", null, 2011, 2025, active),
         sinta is null ? null : new SintaRankDto("found", sinta, "J", null, "https://sinta", null, "2026-12-12T00:00:00+00:00", null),
         "ID", null);
 
@@ -34,5 +34,16 @@ public sealed class JournalRanksTests
         Assert.True(JournalRanks.Matches(Rank("Q4", 2), ["S2"]));
         Assert.True(JournalRanks.Matches(null, ["none"]));
         Assert.False(JournalRanks.Matches(Rank(null, 3), ["none"]));
+    }
+
+    [Fact]
+    public void Inactive_scopus_journal_has_no_current_quartile()
+    {
+        // Mis. TELKOMNIKA/IJECE: masih ada di Scopus API dengan kuartil lama, tetapi sudah dihentikan.
+        var old = Rank("Q2", null, active: false);
+        Assert.Null(old.Scopus!.CurrentQuartile);
+        Assert.False(JournalRanks.Matches(old, ["Q2"]));
+        Assert.True(JournalRanks.Matches(old, ["none"]));
+        Assert.True(JournalRanks.Matches(Rank("Q2", null, active: null), ["Q2"]));
     }
 }

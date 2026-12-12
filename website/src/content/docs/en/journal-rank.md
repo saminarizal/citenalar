@@ -8,6 +8,7 @@ In **Search**, **Citation recommendations** and the **Verification** detail pane
 
 - **Scopus Q1–Q4**: the journal's quartile according to Scopus, computed from its CiteScore percentile in its Scopus subjects.
 - **Scopus** (no quartile): the journal is indexed in Scopus, but its percentile data was not available.
+- **Scopus nonaktif** (inactive): the journal was indexed in Scopus, but Scopus no longer updates it, usually because it was discontinued.
 - **SINTA 1–6**: the Indonesian national accreditation rank according to the SINTA site.
 
 Both labels can also filter results, for example only Q1–Q2 or only SINTA 1–2. A **No rank** option covers journals that have neither. Everything is automatic; there is no file to download or import.
@@ -22,7 +23,13 @@ CiteNalar uses the **Elsevier API key** you set under **API akademik** (academic
 - The quartile comes from the subject with the highest percentile: Q1 = percentile 75–99, Q2 = 50–74, Q3 = 25–49, Q4 = 0–24.
 - The CiteScore value links to the journal's Scopus page.
 
-Three things to know:
+### Journals discontinued by Scopus
+
+A journal discontinued by Scopus still shows up in the Scopus API with its old quartile. Its older articles stay indexed, but articles after its last covered issue do not. So CiteNalar marks a journal **Scopus nonaktif** when its latest complete CiteScore is older than the newest CiteScore year. CiteScore comes out every year around June, so in December 2026 the newest year is 2025. If a journal has no CiteScore, the end year of its coverage is used.
+
+Inactive journals do not match the Q1–Q4 filters. The detail panel still shows the old quartile with its year. This label is an estimate from Scopus data, not an official list. Before submitting, check the journal's status on its Scopus page or in Elsevier's *Discontinued Sources* list.
+
+Three other things to know:
 
 - This is the **CiteScore quartile** that Scopus itself shows. It can differ from the **SJR quartile** from SCImago. If your institution requires the SJR quartile, also check scimagojr.com.
 - Some API keys, especially those used outside a Scopus-subscribing campus network, do not get CiteScore percentile data. In that case the journal is still marked **Scopus** (indexed), without a quartile.

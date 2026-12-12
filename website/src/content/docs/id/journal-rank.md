@@ -8,6 +8,7 @@ Di **Pencarian**, **Rekomendasi sitasi**, dan panel detail **Verifikasi**, setia
 
 - **Scopus Q1–Q4**: kuartil jurnal menurut Scopus, dihitung dari persentil CiteScore jurnal itu di subjek Scopus-nya.
 - **Scopus** (tanpa kuartil): jurnal terindeks Scopus, tetapi data persentilnya tidak didapat.
+- **Scopus nonaktif**: jurnal pernah terindeks Scopus, tetapi Scopus tidak lagi memperbaruinya. Biasanya karena sudah dihentikan (discontinued).
 - **SINTA 1–6**: peringkat akreditasi jurnal nasional menurut laman SINTA.
 
 Kedua label juga bisa dipakai untuk menyaring hasil, misalnya hanya Q1–Q2 atau hanya SINTA 1–2. Ada juga pilihan **Tanpa peringkat** untuk jurnal yang tidak punya keduanya. Semuanya berjalan otomatis; tidak ada berkas yang perlu diunduh atau diimpor.
@@ -22,7 +23,13 @@ CiteNalar memakai **kunci API Elsevier** yang Anda pasang di menu **API akademik
 - Kuartil diambil dari subjek dengan persentil tertinggi: Q1 = persentil 75–99, Q2 = 50–74, Q3 = 25–49, Q4 = 0–24.
 - Nilai CiteScore ditautkan ke halaman jurnal di Scopus.
 
-Ada tiga hal yang perlu diketahui:
+### Jurnal yang dihentikan Scopus
+
+Jurnal yang dihentikan Scopus tetap muncul di Scopus API bersama kuartil lamanya. Artikel lamanya tetap terindeks, tetapi artikel sesudah cakupan terakhir tidak. Karena itu CiteNalar menandai jurnal sebagai **Scopus nonaktif** bila CiteScore lengkap terakhirnya lebih tua dari tahun CiteScore terbaru. CiteScore terbit setiap sekitar Juni, jadi pada Desember 2026 tahun terbarunya 2025. Bila jurnal tidak punya CiteScore, yang dipakai adalah tahun akhir cakupannya.
+
+Jurnal nonaktif tidak ikut saringan Q1–Q4. Kuartil lamanya tetap ditampilkan di panel detail, lengkap dengan tahunnya. Penanda ini perkiraan dari data Scopus, bukan daftar resmi. Sebelum mengirim naskah, cek status jurnal di halaman Scopus-nya atau di daftar *Discontinued Sources* dari Elsevier.
+
+Ada tiga hal lain yang perlu diketahui:
 
 - Kuartil ini adalah **kuartil CiteScore** yang ditampilkan Scopus sendiri. Hasilnya bisa berbeda dengan **kuartil SJR** dari SCImago. Bila kampus Anda mensyaratkan kuartil SJR, cek juga di scimagojr.com.
 - Sebagian kunci API, terutama yang dipakai di luar jaringan kampus pelanggan Scopus, tidak mendapat data persentil CiteScore. Dalam keadaan itu jurnal tetap ditandai **Scopus** (terindeks), tetapi tanpa kuartil.
