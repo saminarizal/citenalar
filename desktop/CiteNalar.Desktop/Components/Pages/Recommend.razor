@@ -423,7 +423,7 @@
         _rankLoading = true;
         try
         {
-            if (Ranks.SjrInfo is null) { await Ranks.RefreshInfoAsync(); }
+            if (Ranks.ScopusConfigured is null) { await Ranks.RefreshInfoAsync(); }
             if (await Ranks.EnsureAsync(fresh)) { StateHasChanged(); }
         }
         finally { _rankLoading = false; }

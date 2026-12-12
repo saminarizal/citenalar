@@ -9,9 +9,13 @@
     var r = Ranks.Get(Record); var c = System.Globalization.CultureInfo.CurrentCulture;
 @if (!Detailed)
 {
-    @if (r?.Sjr?.Quartile is { } q)
+    @if (r?.Scopus is { Status: "found", Quartile: { } q } sc)
     {
-        <span class="cn-rank cn-rank--@q.ToLowerInvariant()" title="@SjrTitle(r.Sjr)">Scopus @q</span>
+        <span class="cn-rank cn-rank--@q.ToLowerInvariant()" title="@ScopusTitle(sc)">Scopus @q</span>
+    }
+    else if (r?.Scopus is { Status: "found" } sc2)
+    {
+        <span class="cn-rank cn-rank--scopus" title="@ScopusTitle(sc2)">Scopus</span>
     }
     @if (r?.Sinta is { Status: "found", Grade: { } g })
     {
@@ -30,21 +34,33 @@ else
         {
             <dl class="cn-kv">
                 <div>
-                    <dt>Scopus (SJR)</dt>
+                    <dt>Scopus</dt>
                     <dd>
-                        @if (r?.Sjr is { } s)
+                        @switch (r?.Scopus)
                         {
-                            @if (s.Quartile is { } sq) { <span class="cn-rank cn-rank--@sq.ToLowerInvariant()">@sq</span> } else { <span>tanpa kuartil</span> }
-                            <span class="cn-small"> SJR @(s.Year?.ToString(c) ?? "") @(s.Sjr?.ToString("0.000", c) ?? "")@(BestCategory(s) is { } bc ? $" · {bc}" : "")</span>
-                            @if (s.Url is { } su) { <MudLink Class="cn-small ml-1" OnClick="@(() => Open(su))">SCImago</MudLink> }
-                        }
-                        else if (Ranks.SjrInfo is { Loaded: true } info)
-                        {
-                            <span class="cn-small">Tidak ada di data SJR @info.Year. Bisa jadi jurnal tidak terindeks Scopus, atau ISSN di metadata berbeda.</span>
-                        }
-                        else
-                        {
-                            <span class="cn-small">Data SJR belum diimpor. <MudLink Href="settings#peringkat" Class="cn-small">Impor di Pengaturan</MudLink></span>
+                            case { Status: "found" } s:
+                                @if (s.Quartile is { } sq) { <span class="cn-rank cn-rank--@sq.ToLowerInvariant()">@sq</span> } else { <span class="cn-rank cn-rank--scopus">Terindeks</span> }
+                                @if (s.Citescore is { } csv)
+                                {
+                                    @* Syarat Elsevier: nilai CiteScore ditautkan ke halaman sumber Scopus. *@
+                                    <MudLink Class="cn-small ml-1" OnClick="@(() => Open(s.ScopusUrl ?? ""))">CiteScore @s.CitescoreYear @csv.ToString("0.0", c)</MudLink>
+                                }
+                                @if (s.Percentile is { } pc) { <span class="cn-small"> · persentil @pc@(s.BestSubject is { } bs ? $" di {bs}" : "")</span> }
+                                @if (s.Sjr is { } sv) { <span class="cn-small cn-muted"> · SJR @s.SjrYear @sv.ToString("0.000", c)</span> }
+                                @if (s.Message is { } sm) { <span class="cn-small cn-muted"> @sm</span> }
+                                break;
+                            case { Status: "not_found" }:
+                                <span class="cn-small">Tidak ditemukan di Scopus untuk ISSN ini. Bisa jadi jurnal tidak terindeks Scopus, atau ISSN di metadata berbeda.</span>
+                                break;
+                            case { Status: "no_key" }:
+                                <span class="cn-small">Butuh kunci API Elsevier. <MudLink Href="settings/academic-apis" Class="cn-small">Atur di API akademik</MudLink></span>
+                                break;
+                            case { Status: "unavailable" } su:
+                                <span class="cn-small">Tidak bisa dicek: @su.Message</span>
+                                break;
+                            default:
+                                <span class="cn-small cn-muted">@(r is null ? "—" : "Tidak ada ISSN untuk dicek.")</span>
+                                break;
                         }
                     </dd>
                 </div>
@@ -109,15 +125,16 @@ else
 
     public void Dispose() => Ranks.Changed -= OnChanged;
 
-    private static string SjrTitle(SjrRankDto s)
+    private static string ScopusTitle(ScopusRankDto s)
     {
         var c = System.Globalization.CultureInfo.CurrentCulture;
-        var cat = BestCategory(s);
-        return $"Kuartil terbaik menurut SCImago (SJR {s.Year}){(s.Sjr is { } v ? $", SJR {v.ToString("0.000", c)}" : "")}{(cat is null ? "" : $", {cat}")}.";
+        if (s.Quartile is null)
+        {
+            return "Terindeks Scopus. Kuartil tidak tersedia (persentil CiteScore tidak didapat).";
+        }
+        return $"Kuartil Scopus dari persentil CiteScore {s.CitescoreYear}: persentil {s.Percentile}{(s.BestSubject is { } b ? $" di {b}" : "")}"
+            + $"{(s.Citescore is { } v ? $", CiteScore {v.ToString("0.0", c)}" : "")}.";
     }
-
-    private static string? BestCategory(SjrRankDto s) =>
-        s.Categories.Where(k => k.Quartile == s.Quartile).Select(k => k.Name).FirstOrDefault();
 
     private static string Day(string iso) =>
         DateTimeOffset.TryParse(iso, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)

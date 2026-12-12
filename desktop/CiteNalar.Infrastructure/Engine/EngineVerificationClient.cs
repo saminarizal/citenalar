@@ -65,17 +65,12 @@ public sealed class EngineVerificationClient(IEngineHost host) : IVerificationCl
     public Task<JournalRankStatusDto> GetJournalRankStatusAsync(CancellationToken ct = default) =>
         SendAsync(HttpMethod.Get, "v1/journal-rank/status", null, RankJson.JournalRankStatusDto, ct);
 
-    public Task<SjrInfoDto> ImportSjrAsync(SjrUploadDto upload, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Post, "v1/journal-rank/sjr", JsonContent.Create(upload, RankJson.SjrUploadDto), RankJson.SjrInfoDto, ct);
-
-    public Task DeleteSjrAsync(CancellationToken ct = default) => SendNoResultAsync(HttpMethod.Delete, "v1/journal-rank/sjr", ct);
-
     public Task<JournalRankLookupDto> LookupJournalRanksAsync(JournalRankLookupRequestDto request, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "v1/journal-rank/lookup", JsonContent.Create(request, RankJson.JournalRankLookupRequestDto),
             RankJson.JournalRankLookupDto, ct);
 
-    public Task ClearSintaCacheAsync(CancellationToken ct = default) =>
-        SendNoResultAsync(HttpMethod.Delete, "v1/journal-rank/sinta-cache", ct);
+    public Task ClearJournalRankCacheAsync(CancellationToken ct = default) =>
+        SendNoResultAsync(HttpMethod.Delete, "v1/journal-rank/cache", ct);
 
     private async Task SendNoResultAsync(HttpMethod method, string path, CancellationToken ct)
     {

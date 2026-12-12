@@ -95,6 +95,18 @@ class OpenAlexProvider(HttpProvider):
 
         return await self.guarded(call)
 
+    async def source_by_issn(self, issn: str) -> Any | None:
+        """Profil sumber (jurnal) OpenAlex berdasarkan ISSN: negara, nama, DOAJ. None = tidak dikenal."""
+        resp = await self.http.request(
+            "GET",
+            f"{BASE}/sources/issn:{issn}",
+            params=self._params(
+                {"select": "id,display_name,country_code,issn_l,issn,host_organization_name,is_in_doaj"}
+            ),
+            allow_404=True,
+        )
+        return resp.json() if resp is not None else None
+
     async def _resolve_author(self, name: str) -> tuple[str | None, str | None]:
         data = await self._get(
             "/authors", self._params({"search": name, "per_page": 1, "select": "id,display_name"}), "search"

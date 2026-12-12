@@ -12,9 +12,10 @@ public sealed class JournalRanksTests
 
     private static JournalRankDto Rank(string? q, int? sinta) => new(
         "k",
-        q is null ? null : new SjrRankDto("J", q, 1.0, 2024, [], "Indonesia", null),
+        q is null ? null : new ScopusRankDto("found", "J", "1", null, q, 80, "Software", 2.1, 2024, 0.2, 2024, [],
+            "https://www.scopus.com/sourceid/1", "CITESCORE", "2026-12-12T00:00:00+00:00", null),
         sinta is null ? null : new SintaRankDto("found", sinta, "J", null, "https://sinta", null, "2026-12-12T00:00:00+00:00", null),
-        null);
+        "ID", null);
 
     [Fact]
     public void Key_prefers_smallest_valid_issn_then_venue()

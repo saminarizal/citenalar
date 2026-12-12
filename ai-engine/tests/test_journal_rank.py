@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -11,31 +10,22 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.academic_retrieval.errors import ProviderError
+from app.academic_retrieval.providers.base_provider import ProviderStatus
 from app.application import create_app
 from app.config.settings import EngineSettings
+from app.core.errors import ErrorCode
 from app.core.security import new_session_token
 from app.journal_rank import (
+    CountryClient,
     JournalQuery,
+    ScopusRankClient,
     SintaClient,
-    SjrImportError,
-    SjrIndex,
     normalize_issn,
+    parse_serial_title,
     parse_sinta_search,
-    parse_sjr_csv,
+    quartile_of,
     rank_journals,
-)
-
-# Bentuk ekspor SCImago (pemisah ;, desimal koma, ISSN tanpa tanda hubung, kategori dengan kuartil).
-SJR_CSV = (
-    "﻿Rank;Sourceid;Title;Type;Issn;Publisher;Open Access;SJR;SJR Best Quartile;H index;"
-    "Total Docs. (2024);Total Docs. (3years);Country;Region;Coverage;Categories;Areas\n"
-    '1;28773;"Ca-A Cancer Journal for Clinicians";journal;"15424863, 00079235";"Wiley";No;"145,004";Q1;223;'
-    '43;122;United States;Northern America;"1950-2025";"Hematology (Q1); Oncology (Q1)";"Medicine"\n'
-    '9001;21100829147;"Jurnal Teknik Informatika Contoh";journal;"25483382";"Univ Contoh";Yes;"0,210";Q3;8;'
-    '60;180;Indonesia;Asiatic Region;"2019-2025";"Computer Science (miscellaneous) (Q3); Software (Q4)";'
-    '"Computer Science"\n'
-    '9002;123;"Unranked Proceedings";conference and proceedings;"-";"X";No;"";-;1;'
-    '10;20;Germany;Western Europe;"2020";"Engineering (miscellaneous)";"Engineering"\n'
 )
 
 SINTA_PAGE = """
@@ -62,30 +52,6 @@ def test_normalize_issn() -> None:
     assert normalize_issn("12-34") is None
 
 
-def test_parse_sjr_csv() -> None:
-    entries, year = parse_sjr_csv(SJR_CSV.encode())
-    assert year == 2024
-    ca = entries[0]
-    assert ca.issn == ["15424863", "00079235"] and ca.quartile == "Q1" and ca.sjr == pytest.approx(145.004)
-    assert [(c.name, c.quartile) for c in ca.categories] == [("Hematology", "Q1"), ("Oncology", "Q1")]
-    assert entries[1].country == "Indonesia" and entries[1].quartile == "Q3"
-    assert entries[2].quartile is None and entries[2].issn == []
-    with pytest.raises(SjrImportError):
-        parse_sjr_csv(b"a;b;c\n1;2;3\n")
-
-
-def test_sjr_index_roundtrip(tmp_path: Path) -> None:
-    idx = SjrIndex(tmp_path)
-    assert not idx.info().loaded
-    info = idx.import_csv(SJR_CSV.encode(), "scimagojr 2024.csv")
-    assert info.loaded and info.count == 3 and info.year == 2024
-    again = SjrIndex(tmp_path)  # dibaca ulang dari disk
-    hit = again.lookup(["0007-9235"])
-    assert hit is not None and hit.quartile == "Q1"
-    assert again.lookup([], "Ca A Cancer Journal for Clinicians") is not None
-    assert again.lookup(["9999-9999"]) is None
-
-
 def test_parse_sinta_search_matches_issn_only() -> None:
     status, data = parse_sinta_search(SINTA_PAGE, "2548-3382")
     assert status == "found"
@@ -98,9 +64,121 @@ def test_parse_sinta_search_matches_issn_only() -> None:
     assert parse_sinta_search("<html>halaman lain</html>", "2548-3382")[0] == "unavailable"
 
 
-async def test_rank_journals_uses_sjr_country_and_caches_sinta(tmp_path: Path) -> None:
-    sjr = SjrIndex(tmp_path)
-    sjr.import_csv(SJR_CSV.encode())
+async def test_sinta_403_is_unavailable_not_unaccredited(tmp_path: Path) -> None:
+    sinta = SintaClient(tmp_path, "test")
+    client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(403, text="Forbidden")))
+    r = await sinta.lookup("2548-3382", client)
+    await client.aclose()
+    assert r.status == "unavailable" and r.grade is None and "403" in (r.message or "")
+
+
+# Bentuk jawaban Serial Title API (view=CITESCORE), dipangkas.
+SERIAL = {
+    "serial-metadata-response": {
+        "entry": [
+            {
+                "dc:title": "Jurnal Teknik Informatika Contoh",
+                "dc:publisher": "Universitas Contoh",
+                "source-id": "21100829147",
+                "prism:issn": "25483374",
+                "prism:eIssn": "25483382",
+                "subject-area": [
+                    {"@code": "1712", "@abbrev": "COMP", "$": "Software"},
+                    {"@code": "1700", "@abbrev": "COMP", "$": "General Computer Science"},
+                ],
+                "SJRList": {"SJR": [{"@year": "2023", "$": "0.180"}, {"@year": "2024", "$": "0.210"}]},
+                "citeScoreYearInfoList": {
+                    "citeScoreCurrentMetric": "2.1",
+                    "citeScoreCurrentMetricYear": "2024",
+                    "citeScoreYearInfo": [
+                        {"@year": "2025", "@status": "In-Progress", "citeScoreInformationList": []},
+                        {
+                            "@year": "2024",
+                            "@status": "Complete",
+                            "citeScoreInformationList": [
+                                {
+                                    "citeScoreInfo": [
+                                        {
+                                            "docType": "all",
+                                            "citeScore": "2.1",
+                                            "citeScoreSubjectRank": [
+                                                {"subjectCode": "1712", "rank": "250", "percentile": "48"},
+                                                {"subjectCode": "1700", "rank": "90", "percentile": "61"},
+                                            ],
+                                        }
+                                    ]
+                                }
+                            ],
+                        },
+                    ],
+                },
+                "link": [{"@ref": "scopus-source", "@href": "https://www.scopus.com/sourceid/21100829147"}],
+            }
+        ]
+    }
+}
+
+
+def test_quartile_from_percentile() -> None:
+    assert [quartile_of(p) for p in (99, 75, 74, 50, 49, 25, 24, 0)] == [
+        "Q1",
+        "Q1",
+        "Q2",
+        "Q2",
+        "Q3",
+        "Q3",
+        "Q4",
+        "Q4",
+    ]
+    assert quartile_of(None) is None
+
+
+def test_parse_serial_title_best_subject() -> None:
+    r = parse_serial_title(SERIAL, "CITESCORE")
+    assert r.status == "found" and r.quartile == "Q2" and r.percentile == 61
+    assert r.best_subject == "General Computer Science"
+    assert r.citescore == pytest.approx(2.1) and r.citescore_year == 2024
+    assert r.sjr == pytest.approx(0.21) and r.sjr_year == 2024
+    assert r.scopus_url == "https://www.scopus.com/sourceid/21100829147"
+    assert (
+        parse_serial_title(
+            {"serial-metadata-response": {"entry": [{"error": "Result set was empty"}]}}, "X"
+        ).status
+        == "not_found"
+    )
+
+
+class _Creds:
+    def __init__(self, key: str | None) -> None:
+        self.api_key = key
+
+
+class _FakeScopus:
+    def __init__(self, key: str | None = "k", deny_citescore: bool = False) -> None:
+        self.credentials = _Creds(key)
+        self.calls: list[tuple[str, str]] = []
+        self.deny = deny_citescore
+
+    async def serial_title(self, issn: str, view: str = "CITESCORE") -> Any:
+        self.calls.append((issn, view))
+        if self.deny and view == "CITESCORE":
+            raise ProviderError(
+                "scopus", ErrorCode.PROVIDER_AUTH_REQUIRED, ProviderStatus.AUTHENTICATION_REQUIRED, "no", 401
+            )
+        if issn == "2548-3382" or issn == "1542-4863":
+            return SERIAL
+        return None
+
+
+class _FakeOpenAlex:
+    def __init__(self) -> None:
+        self.credentials = _Creds("k")
+
+    async def source_by_issn(self, issn: str) -> Any:
+        return {"country_code": "US" if issn == "1542-4863" else "ID", "display_name": "x"}
+
+
+async def test_rank_journals_scopus_country_sinta(tmp_path: Path) -> None:
     calls: list[str] = []
 
     def handler(req: httpx.Request) -> httpx.Response:
@@ -108,8 +186,8 @@ async def test_rank_journals_uses_sjr_country_and_caches_sinta(tmp_path: Path) -
         return httpx.Response(200, text=SINTA_PAGE)
 
     sinta = SintaClient(tmp_path, "test")
-    transport = httpx.MockTransport(handler)
     orig = httpx.AsyncClient
+    transport = httpx.MockTransport(handler)
 
     class _Client(orig):  # type: ignore[misc, valid-type]
         def __init__(self, *a: object, **k: object) -> None:
@@ -117,30 +195,33 @@ async def test_rank_journals_uses_sjr_country_and_caches_sinta(tmp_path: Path) -
 
     httpx.AsyncClient = _Client  # type: ignore[misc]
     try:
+        fs = _FakeScopus()
+        scopus = ScopusRankClient(tmp_path, fs)
+        countries = CountryClient(tmp_path, _FakeOpenAlex())
         qs = [
-            JournalQuery(key="ca", issn=["1542-4863"]),
+            JournalQuery(key="us", issn=["1542-4863"]),
             JournalQuery(key="id", issn=["2548-3382"]),
-            JournalQuery(key="none", venue="Tidak Ada ISSN"),
+            JournalQuery(key="none", venue="Tanpa ISSN"),
         ]
-        out = {r.key: r for r in await rank_journals(qs, sjr, sinta)}
-        assert out["ca"].sjr is not None and out["ca"].sjr.quartile == "Q1"
-        assert out["ca"].sinta is None and "United States" in (out["ca"].sinta_skipped or "")
-        assert out["id"].sjr is not None and out["id"].sjr.quartile == "Q3"
-        assert out["id"].sinta is not None and out["id"].sinta.grade == 2
-        assert out["none"].sinta_skipped
-        assert len(calls) == 1 and "2548-3382" in calls[0]
-        await rank_journals(qs, sjr, sinta)  # dari cache
-        assert len(calls) == 1
+        out = {r.key: r for r in await rank_journals(qs, scopus, countries, sinta)}
+        assert out["us"].scopus is not None and out["us"].scopus.quartile == "Q2"
+        assert out["us"].sinta is None and "US" in (out["us"].sinta_skipped or "")
+        assert out["id"].sinta is not None and out["id"].sinta.grade == 2 and out["id"].country == "ID"
+        assert out["none"].scopus is None and out["none"].sinta_skipped
+        assert len(calls) == 1 and len(fs.calls) == 2
+        await rank_journals(qs, scopus, countries, sinta)  # semua dari cache
+        assert len(calls) == 1 and len(fs.calls) == 2
     finally:
         httpx.AsyncClient = orig  # type: ignore[misc]
 
 
-async def test_sinta_403_is_unavailable_not_unaccredited(tmp_path: Path) -> None:
-    sinta = SintaClient(tmp_path, "test")
-    client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(403, text="Forbidden")))
-    r = await sinta.lookup("2548-3382", client)
-    await client.aclose()
-    assert r.status == "unavailable" and r.grade is None and "403" in (r.message or "")
+async def test_scopus_without_key_and_without_citescore_view(tmp_path: Path) -> None:
+    r = await ScopusRankClient(tmp_path / "a", _FakeScopus(key=None)).lookup("25483382")
+    assert r.status == "no_key" and r.quartile is None
+    fs = _FakeScopus(deny_citescore=True)
+    r = await ScopusRankClient(tmp_path / "b", fs).lookup("25483382")
+    assert [v for _, v in fs.calls] == ["CITESCORE", "STANDARD"]
+    assert r.status == "found" and r.view == "STANDARD" and "persentil" in (r.message or "")
 
 
 HOST = "127.0.0.1:50005"
@@ -155,21 +236,13 @@ def api(tmp_path: Path) -> Iterator[Any]:
         yield c
 
 
-def test_api_status_import_lookup(api: Any) -> None:
-    c = api
-    st = c.get("/v1/journal-rank/status").json()
-    assert st["sjr"]["loaded"] is False
-    bad = c.post(
-        "/v1/journal-rank/sjr",
-        json={"filename": "x.csv", "content_base64": base64.b64encode(b"a;b\n").decode()},
-    )
-    assert bad.status_code == 400
-    ok = c.post(
-        "/v1/journal-rank/sjr",
-        json={"filename": "scimagojr.csv", "content_base64": base64.b64encode(SJR_CSV.encode()).decode()},
-    )
-    assert ok.status_code == 200 and ok.json()["count"] == 3
-    r = c.post(
+def test_api_status_and_lookup_without_keys(api: Any) -> None:
+    st = api.get("/v1/journal-rank/status").json()
+    assert st["scopus"]["configured"] is False
+    r = api.post(
         "/v1/journal-rank/lookup", json={"journals": [{"key": "a", "issn": ["0007-9235"]}], "sinta": False}
-    ).json()
-    assert r["results"][0]["sjr"]["quartile"] == "Q1" and r["sjr"]["year"] == 2024
+    )
+    body = r.json()
+    assert r.status_code == 200 and body["scopus_configured"] is False
+    assert body["results"][0]["scopus"]["status"] == "no_key"
+    assert api.delete("/v1/journal-rank/cache").json() == {"cleared": True}

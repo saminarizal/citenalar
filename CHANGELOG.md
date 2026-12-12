@@ -5,11 +5,11 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 ## [Unreleased]
 
 ### Added
-- **Peringkat jurnal** di Pencarian, Rekomendasi sitasi, dan detail Verifikasi.
-  - Label **Scopus Q1–Q4** berasal dari data SJR SCImago yang Anda impor sendiri di **Pengaturan › Peringkat jurnal**. SCImago tidak mengizinkan pengunduhan otomatis, jadi CSV-nya diunduh manual lewat tombol **Download data**.
-  - Label **SINTA 1–6** dicek berdasarkan ISSN ke laman SINTA, lalu disimpan sementara. Jurnal yang menurut SCImago terbit di luar Indonesia tidak dicek. Bila laman SINTA menolak akses, statusnya "tidak bisa dicek", bukan "tidak terakreditasi".
-  - Saringan baru: Q1–Q4, SINTA 1–6, dan Tanpa peringkat.
-  - Panduan portal baru: Peringkat jurnal.
+- **Peringkat jurnal otomatis** di Pencarian, Rekomendasi sitasi, dan detail Verifikasi.
+  - Label **Scopus Q1–Q4** diambil dari Scopus API dengan kunci Elsevier Anda. Kuartil dihitung dari persentil CiteScore tertinggi, dan nilai CiteScore ditautkan ke halaman Scopus. Bila kunci tidak mendapat data persentil, jurnal tetap ditandai "Scopus" (terindeks) tanpa kuartil.
+  - Label **SINTA 1–6** dicek berdasarkan ISSN ke laman SINTA, hanya untuk jurnal yang menurut OpenAlex terbit di Indonesia atau yang negaranya tidak diketahui. Bila laman SINTA menolak akses, statusnya "tidak bisa dicek", bukan "tidak terakreditasi".
+  - Hasil disimpan sementara di komputer: Scopus 60 hari, SINTA 30 hari.
+  - Saringan baru: Q1–Q4, SINTA 1–6, dan Tanpa peringkat. Panduan portal baru: Peringkat jurnal.
 
 ## [0.1.10] - 2026-12-12 (rilis stabil)
 

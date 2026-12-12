@@ -12,13 +12,14 @@ public sealed class JournalRankService(IVerificationClient client, UiPreferences
     private readonly Dictionary<string, JournalRankDto> _cache = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public SjrInfoDto? SjrInfo { get; private set; }
+    /// <summary>Kunci API Elsevier terpasang (tanpa kunci, kuartil Scopus tidak bisa dicari). Null = belum diketahui.</summary>
+    public bool? ScopusConfigured { get; private set; }
 
     public bool SintaEnabled => prefs.SintaLookup;
 
     public async Task RefreshInfoAsync(CancellationToken ct = default)
     {
-        try { SjrInfo = (await client.GetJournalRankStatusAsync(ct).ConfigureAwait(false)).Sjr; }
+        try { ScopusConfigured = (await client.GetJournalRankStatusAsync(ct).ConfigureAwait(false)).Scopus.Configured; }
         catch (Exception ex) when (ex is not OperationCanceledException) { }
     }
 
@@ -53,11 +54,12 @@ public sealed class JournalRankService(IVerificationClient client, UiPreferences
             {
                 var res = await client.LookupJournalRanksAsync(new JournalRankLookupRequestDto(chunk, prefs.SintaLookup), ct)
                     .ConfigureAwait(false);
-                SjrInfo = res.Sjr;
+                ScopusConfigured = res.ScopusConfigured;
                 foreach (var r in res.Results)
                 {
                     // SINTA yang belum dicek (batas per permintaan) tidak disimpan, supaya dicoba lagi nanti.
-                    if (r.SintaSkipped?.StartsWith("Batas", StringComparison.Ordinal) == true)
+                    if (r.SintaSkipped?.StartsWith("Batas", StringComparison.Ordinal) == true
+                        || r.Scopus?.Status == "unavailable")
                     {
                         continue;
                     }

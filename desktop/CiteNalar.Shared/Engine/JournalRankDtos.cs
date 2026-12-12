@@ -7,27 +7,29 @@ public sealed record JournalQueryDto(string Key, IReadOnlyList<string> Issn, str
 
 public sealed record JournalRankLookupRequestDto(IReadOnlyList<JournalQueryDto> Journals, bool Sinta);
 
-public sealed record SjrCategoryDto(string Name, string? Quartile);
+public sealed record ScopusSubjectDto(string Code, string? Name, int? Percentile, int? Rank);
 
-/// <summary>Kuartil Scopus menurut SCImago (SJR Best Quartile) dari data yang diimpor pengguna.</summary>
-public sealed record SjrRankDto(string Title, string? Quartile, double? Sjr, int? Year,
-    IReadOnlyList<SjrCategoryDto> Categories, string? Country, string? Url);
+/// <summary>Metrik jurnal dari Scopus API. Kuartil = dari persentil CiteScore tertinggi di subjek Scopus-nya.</summary>
+/// <param name="Status">found | not_found | unavailable | no_key</param>
+public sealed record ScopusRankDto(string Status, string? Title, string? SourceId, string? Publisher, string? Quartile,
+    int? Percentile, string? BestSubject, double? Citescore, int? CitescoreYear, double? Sjr, int? SjrYear,
+    IReadOnlyList<ScopusSubjectDto> Subjects, string? ScopusUrl, string? View, string CheckedAt, string? Message);
 
 /// <param name="Status">found | not_found | unavailable (SINTA tidak bisa dicek; bukan berarti tidak terakreditasi).</param>
 public sealed record SintaRankDto(string Status, int? Grade, string? Name, string? ProfileUrl, string SearchUrl,
     bool? ScopusIndexed, string CheckedAt, string? Message);
 
-public sealed record JournalRankDto(string Key, SjrRankDto? Sjr, SintaRankDto? Sinta, string? SintaSkipped);
+public sealed record JournalRankDto(string Key, ScopusRankDto? Scopus, SintaRankDto? Sinta, string? Country, string? SintaSkipped);
 
-public sealed record SjrInfoDto(bool Loaded, int? Year, int Count, string? ImportedAt, string? SourceName);
+public sealed record JournalRankLookupDto(IReadOnlyList<JournalRankDto> Results, bool ScopusConfigured);
 
-public sealed record JournalRankLookupDto(IReadOnlyList<JournalRankDto> Results, SjrInfoDto Sjr);
+public sealed record RankSourceStatusDto(bool Configured, int Cached);
 
-public sealed record SintaCacheInfoDto(int Cached);
+public sealed record RankKeyStatusDto(bool Configured);
 
-public sealed record JournalRankStatusDto(SjrInfoDto Sjr, SintaCacheInfoDto Sinta);
+public sealed record RankCacheDto(int Cached);
 
-public sealed record SjrUploadDto(string Filename, string ContentBase64);
+public sealed record JournalRankStatusDto(RankSourceStatusDto Scopus, RankKeyStatusDto Openalex, RankCacheDto Sinta);
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
@@ -35,8 +37,6 @@ public sealed record SjrUploadDto(string Filename, string ContentBase64);
 [JsonSerializable(typeof(JournalRankLookupRequestDto))]
 [JsonSerializable(typeof(JournalRankLookupDto))]
 [JsonSerializable(typeof(JournalRankStatusDto))]
-[JsonSerializable(typeof(SjrUploadDto))]
-[JsonSerializable(typeof(SjrInfoDto))]
 public sealed partial class JournalRankJsonContext : JsonSerializerContext
 {
 }

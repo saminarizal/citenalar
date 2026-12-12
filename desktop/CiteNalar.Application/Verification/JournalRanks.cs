@@ -22,7 +22,7 @@ public static class JournalRanks
         {
             return true;
         }
-        var q = rank?.Sjr?.Quartile;
+        var q = rank?.Scopus?.Quartile;
         var s = rank?.Sinta is { Status: "found", Grade: { } g } ? "S" + g.ToString(CultureInfo.InvariantCulture) : null;
         return (q is not null && filter.Contains(q))
             || (s is not null && filter.Contains(s))
