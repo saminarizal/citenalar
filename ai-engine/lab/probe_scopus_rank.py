@@ -81,7 +81,7 @@ async def main() -> None:
         s = r.scopus
         lab = "-" if s is None else s.status
         if s and s.status == "found":
-            lab = f"Scopus {s.quartile or '(tanpa kuartil)'} p{s.percentile} CS{s.citescore}/{s.citescore_year} SJR{s.sjr}/{s.sjr_year} [{s.view}]"
+            lab = ("NONAKTIF " if s.active is False else "aktif ") + f"Scopus {s.quartile or '(tanpa kuartil)'} p{s.percentile} CS{s.citescore}/{s.citescore_year} SJR{s.sjr}/{s.sjr_year} [{s.view}]"
         sin = r.sinta.status + (f" S{r.sinta.grade}" if getattr(r.sinta, "grade", None) else "") if r.sinta else r.sinta_skipped
         print(f"- {name} ({issn}) harapan: {expect}\n    Scopus: {lab} {(s.message or '') if s else ''}\n    negara: {r.country}  SINTA: {sin}")
 
