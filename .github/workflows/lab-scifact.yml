@@ -1,79 +1,44 @@
 name: lab-scifact
-
-# Eksperimen DS-EXT (SciFact) dengan protokol docs/16: tune di val (claims_train), uji sekali di test (claims_dev).
-# HANYA dijalankan manual: keluarannya adalah hasil eksperimen nyata dan diunggah sebagai artifact.
-# Data SciFact diunduh saat run (tidak disimpan di repo); lisensi data: lihat allenai/scifact LICENSE.md.
+# Sementara (cabang lab saja): ambil contoh format halaman SINTA dan CSV SJR untuk menulis parser.
 on:
   workflow_dispatch:
-    inputs:
-      limit:
-        description: "Batasi jumlah item per split (0 = semua)"
-        default: "0"
-
 permissions:
   contents: read
-
 jobs:
-  scifact:
-    runs-on: xcode-27
-    timeout-minutes: 240
-    defaults:
-      run:
-        working-directory: ai-engine
-        shell: bash
-    env:
-      LIMIT: ${{ inputs.limit }}
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.12"
-      - uses: actions/cache@v4
-        with:
-          path: .models
-          key: models-${{ runner.os }}-${{ hashFiles('ai-engine/app/model_management/__init__.py') }}
-      - run: uv sync --locked --extra ml
-      - name: Ensure models (pinned revisions)
+      - name: SJR CSV
         run: |
-          uv run python -c "from pathlib import Path; from app.model_management import ModelManager, REGISTRY; \
-          mm = ModelManager(Path('../.models')); [mm.download(m) for m in REGISTRY if not mm.state(m).installed]"
-      - name: Download SciFact
+          set -x
+          curl -sSL -A "CiteNalar-probe (+https://citenalar.pages.dev)" -o sjr.csv -w "%{http_code} %{size_download} %{content_type}\n" "https://www.scimagojr.com/journalrank.php?out=xls" || true
+          head -c 1500 sjr.csv; echo; wc -l sjr.csv || true
+          grep -m3 -n "Sustainability\|0028-0836\|00280836" sjr.csv | cut -c1-600 || true
+      - name: SINTA search pages
         run: |
-          curl -sSfL https://scifact.s3-us-west-2.amazonaws.com/release/latest/data.tar.gz | tar -xz -C "$RUNNER_TEMP"
-          sha256sum "$RUNNER_TEMP"/data/*.jsonl | tee runs-data-sha256.txt
-      - name: Import
-        run: uv run python -m app.lab import-scifact "$RUNNER_TEMP/data" --out "$RUNNER_TEMP/scifact.jsonl"
-      - name: Run M2/M3/M6/M7 (val → tune → test)
-        run: |
-          set -euo pipefail
-          DS="$RUNNER_TEMP/scifact.jsonl"
-          for M in M2 M3 M6 M7; do
-            uv run python -m app.lab run --dataset "$DS" --method $M --split val --metadata-source provided \
-              --models-dir ../.models --out-dir runs/val --limit "$LIMIT"
-            RUN=$(ls -td runs/val/*-$M | head -1)
-            uv run python -m app.lab tune "$RUN" --out runs/tuned-$M.json
-            uv run python -m app.lab run --dataset "$DS" --method $M --split test --metadata-source provided \
-              --thresholds runs/tuned-$M.json --models-dir ../.models --out-dir runs/test --limit "$LIMIT"
-            if [ "$M" = M6 ] || [ "$M" = M7 ]; then
-              # Kalibrasi skor NLI: fit di val (Platt + isotonik), dinilai sekali di test (docs/16 §5)
-              uv run python -m app.lab calibrate "$RUN" --out runs/calibrators-$M.json
-              uv run python -m app.lab calibration-eval $(ls -td runs/test/*-$M | head -1) \
-                --calibrators runs/calibrators-$M.json > runs/calibration-test-$M.json
-            fi
+          for u in "https://sinta.kemdiktisaintek.go.id/journals?q=2655187X" \
+                   "https://sinta.kemdiktisaintek.go.id/journals/index/?q=2655187X" \
+                   "https://sinta.kemdiktisaintek.go.id/journals?q=2579-9363" \
+                   "https://sinta.kemdiktisaintek.go.id/journals?search=1&q=25799363" ; do
+            echo "=================== $u"
+            curl -sSL -A "CiteNalar-probe (+https://citenalar.pages.dev)" -o p.html -w "%{http_code} %{size_download} %{url_effective}\n" "$u" || true
+            python3 - <<'PY'
+          import re,html
+          s=open('p.html',encoding='utf-8',errors='replace').read()
+          print('len',len(s))
+          for m in re.finditer(r'(?i)(accredited|S[1-6]\b|journals/profile/\d+|P-ISSN|E-ISSN|Scopus Indexed|Total Journals)', s):
+              pass
+          i=s.find('P-ISSN')
+          print(re.sub(r'\s+',' ', s[max(0,i-2500):i+1500]) if i>=0 else re.sub(r'\s+',' ', s[:3000]))
+          print('--- profiles', sorted(set(re.findall(r'journals/profile/\d+', s)))[:10])
+          print('--- levels', sorted(set(re.findall(r'S[1-6] Accredited', s))))
+          PY
           done
-          uv run python -m app.lab compare $(ls -td runs/test/*-M2 | head -1) $(ls -td runs/test/*-M3 | head -1) \
-            $(ls -td runs/test/*-M6 | head -1) $(ls -td runs/test/*-M7 | head -1) | tee runs/compare-vs-M2.json
-          # Kontribusi retrieval diuji langsung (M7 vs M6), bukan disimpulkan dari selisih masing-masing ke M2
-          uv run python -m app.lab compare $(ls -td runs/test/*-M6 | head -1) $(ls -td runs/test/*-M7 | head -1) \
-            | tee runs/compare-M7-vs-M6.json
-          for f in runs/test/*/metrics.json; do echo "== $f"; python3 -c "import json,sys; d=json.load(open('$f')); m=d['all']; \
-            print({k: m[k] for k in ('n','macro_f1','macro_f1_ci95','accuracy','abstention_rate')}); \
-            c=d.get('calibration'); c and print({'aurc': c['selective']['aurc'], 'risk@cov': c['selective']['risk_at_coverage'], \
-            **{t: (c[t]['ece'], c[t]['brier'], c[t]['n']) for t in ('entail_supported','contradict_contradictory') if t in c}})"; done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: lab-scifact-runs
-          path: |
-            ai-engine/runs
-            ai-engine/runs-data-sha256.txt
+      - name: SINTA profile page
+        run: |
+          curl -sSL -A "CiteNalar-probe (+https://citenalar.pages.dev)" -o prof.html -w "%{http_code} %{size_download}\n" "https://sinta.kemdiktisaintek.go.id/journals/profile/4101" || true
+          python3 -c "
+          import re; s=open('prof.html',encoding='utf-8',errors='replace').read(); print(len(s))
+          i=s.find('ISSN'); print(re.sub(r'\s+',' ', s[max(0,i-2000):i+2500]))
+          print(sorted(set(re.findall(r'S[1-6] Accredited|Sinta [1-6]', s))))"
