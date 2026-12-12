@@ -8,6 +8,6 @@
     <Company>CiteNalar</Company>
     <Product>CiteNalar</Product>
     <Copyright>Copyright 2026 CiteNalar contributors. Licensed under Apache-2.0.</Copyright>
-    <Version>0.1.9</Version>
+    <Version>0.1.10</Version>
   </PropertyGroup>
 </Project>

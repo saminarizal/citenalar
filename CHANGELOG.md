@@ -4,6 +4,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-12 (rilis stabil)
+
+Catatan rilis: `docs/release-notes/v0.1.10.md`.
+
 ### Added
 - **Model AI tambahan (opsional)**, dipilih sesuai RAM perangkat. Dua model yang sekarang (all-MiniLM-L6-v2 dan DeBERTa-v3-base) tetap menjadi default. Di menu **Model AI** ada empat model tambahan: DeBERTa-v3-large (NLI bahasa Inggris, lebih teliti tetapi sekitar 3 kali lebih lambat), mDeBERTa-v3-base multibahasa (NLI untuk klaim berbahasa Indonesia), multilingual-e5-base dan BGE-M3 (embedding multibahasa). CiteNalar memakai paling banyak separuh RAM perangkat; model yang tidak muat bersama model aktif lain diberi tanda **RAM tidak cukup** dan tidak bisa diunduh. Setelah terpasang, tombol **Gunakan** mengaktifkannya; **Kembali ke default** mengembalikan pilihan. Klaim berbahasa Indonesia otomatis dinilai NLI multibahasa bila dipilih. Model yang tidak dipakai dilepas dari memori.
 - Skor model embedding tambahan dipetakan ke skala MiniLM (dipelajari di Lab pada SciFact), sehingga ambang relevansi yang sama tetap bermakna.
