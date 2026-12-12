@@ -77,6 +77,7 @@ async def lookup(body: LookupIn, request: Request) -> JSONResponse | dict[str, A
 @router.delete("/cache", response_model=None)
 async def clear_cache(request: Request) -> dict[str, Any]:
     scopus, countries, sinta = _stores(request)
+
     def clear_all() -> None:
         scopus.cache.clear()
         countries.cache.clear()
