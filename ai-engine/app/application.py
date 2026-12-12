@@ -11,7 +11,7 @@ from app import __version__
 from app.academic_retrieval.cache import SearchCache
 from app.academic_retrieval.orchestrator import SearchOrchestrator
 from app.academic_retrieval.registry import ProviderRegistry
-from app.api.v1 import paraphrase, providers, recommend, search, system, verification, zotero
+from app.api.v1 import journal_rank, paraphrase, providers, recommend, search, system, verification, zotero
 from app.config.settings import EngineSettings
 from app.core.security import LocalAuthMiddleware
 from app.metadata_verification import MetadataVerifier
@@ -67,4 +67,5 @@ def create_app(
     app.include_router(recommend.router)
     app.include_router(zotero.router)
     app.include_router(paraphrase.router)
+    app.include_router(journal_rank.router)
     return app

@@ -1,6 +1,10 @@
 @page "/settings"
 @inject UiPreferences Prefs
 @inject ISnackbar Snackbar
+@inject IVerificationClient Engine
+@inject JournalRankService Ranks
+@using CiteNalar.Application.Verification
+@using CiteNalar.Shared.Engine
 
 <PageTitle>Pengaturan — CiteNalar</PageTitle>
 
@@ -20,6 +24,36 @@
             <MudSwitch T="bool" Value="@Prefs.SidebarCollapsed" ValueChanged="@(v => Prefs.SidebarCollapsed = v)" Color="Color.Primary"
                        Label="Navigasi ringkas (hanya ikon)" />
             <p class="cn-field__hint">Pintasan: <kbd>Ctrl B</kbd> (<kbd>⌘ B</kbd> di macOS). Command palette: <kbd>Ctrl K</kbd> / <kbd>⌘ K</kbd>.</p>
+        </div>
+    </Panel>
+
+    <div id="peringkat"></div>
+    <Panel Title="Peringkat jurnal" Subtitle="Kuartil Scopus (Q1–Q4) dan peringkat SINTA (1–6) ditampilkan di Pencarian, Rekomendasi, dan Verifikasi. Semuanya otomatis.">
+        <div class="cn-field">
+            <div class="cn-field__label">Kuartil Scopus</div>
+            @if (_rank is { Scopus.Configured: true })
+            {
+                <p class="cn-small mb-1">Aktif: memakai kunci API Elsevier Anda (Scopus API). Kuartil dihitung dari persentil CiteScore jurnal di subjek Scopus-nya, sama seperti di laman Scopus.</p>
+            }
+            else
+            {
+                <p class="cn-small mb-1">Belum aktif. Kuartil Scopus butuh kunci API Elsevier (gratis untuk penggunaan non-komersial). <MudLink Href="settings/academic-apis" Class="cn-small">Atur di API akademik</MudLink></p>
+            }
+            <p class="cn-field__hint">
+                Q1 = persentil 75–99, Q2 = 50–74, Q3 = 25–49, Q4 = 0–24, memakai subjek dengan persentil tertinggi. Kuartil CiteScore bisa berbeda dengan kuartil SJR (SCImago).
+                Bila kunci Anda tidak mendapat data persentil CiteScore, jurnal tetap ditandai <b>Scopus</b> (terindeks) tanpa kuartil. Setiap jurnal dicek sekali, lalu disimpan 60 hari.
+            </p>
+        </div>
+        <div class="cn-field">
+            <MudSwitch T="bool" Value="@Prefs.SintaLookup" ValueChanged="@SetSinta" Color="Color.Primary" Label="Cek akreditasi SINTA untuk jurnal Indonesia" />
+            <p class="cn-field__hint">
+                CiteNalar mencari ISSN jurnal di laman sinta.kemdiktisaintek.go.id; yang dikirim hanya ISSN. Jurnal yang menurut OpenAlex terbit di luar Indonesia tidak dicek.
+                Hasil disimpan 30 hari. Laman SINTA bisa menolak akses dari luar Indonesia atau lewat VPN. Bila begitu, statusnya ditampilkan sebagai "tidak bisa dicek", bukan "tidak terakreditasi".
+            </p>
+            @if (_rank is { } rs && rs.Scopus.Cached + rs.Sinta.Cached > 0)
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="@_busy" OnClick="ClearCache">Kosongkan cache peringkat (@(rs.Scopus.Cached + rs.Sinta.Cached) jurnal)</MudButton>
+            }
         </div>
     </Panel>
 
@@ -55,6 +89,31 @@
         ("Data AI Engine", AppPaths.EngineDataDirectory),
         ("Ekspor laporan", AppPaths.ExportsDirectory),
     ];
+
+    private JournalRankStatusDto? _rank;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync() => await LoadRank();
+
+    private async Task LoadRank()
+    {
+        try { _rank = await Engine.GetJournalRankStatusAsync(); }
+        catch (Exception) { _rank = null; }
+    }
+
+    private async Task ClearCache()
+    {
+        _busy = true;
+        try { await Engine.ClearJournalRankCacheAsync(); Ranks.Invalidate(); Snackbar.Add("Cache peringkat jurnal dikosongkan.", Severity.Success); }
+        catch (Exception ex) { Snackbar.Add($"Gagal: {ex.Message}", Severity.Error); }
+        finally { _busy = false; await LoadRank(); }
+    }
+
+    private void SetSinta(bool v)
+    {
+        Prefs.SintaLookup = v;
+        Ranks.Invalidate();
+    }
 
     private async Task Copy(string path)
     {

@@ -23,6 +23,13 @@ public sealed class UiPreferences
         set { Preferences.Default.Set(ThemeKey, value.ToString()); Changed?.Invoke(); }
     }
 
+    /// <summary>Cek akreditasi SINTA di laman SINTA untuk jurnal Indonesia (bisa dimatikan; kuartil SJR tetap lokal).</summary>
+    public bool SintaLookup
+    {
+        get => Preferences.Default.Get("rank.sinta", true);
+        set { Preferences.Default.Set("rank.sinta", value); Changed?.Invoke(); }
+    }
+
     /// <summary>Lebar panel (px) untuk tata letak tiga panel, per halaman dan per panel.</summary>
     public int PaneWidth(string key, int fallback) => Preferences.Default.Get($"ui.pane.{key}", fallback);
 

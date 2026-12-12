@@ -8,6 +8,7 @@
 @inject NavigationManager Nav
 @inject LibraryService Library
 @inject WorkspaceService Workspace
+@inject JournalRankService Ranks
 
 <PageTitle>Pencarian akademik — CiteNalar</PageTitle>
 
@@ -95,6 +96,8 @@
                     <MudSelectItem Value="@t">@t</MudSelectItem>
                 }
             </MudSelect>
+            <div class="cn-field__label mt-3">Peringkat jurnal</div>
+            <JournalRankFilter Selected="@_rankFilter" SelectedChanged="@(v => _rankFilter = v)" />
         </div>
 
         <div class="cn-pane-sec">
@@ -241,6 +244,7 @@
                                 <div class="cn-result__by">@AuthorsShort(r.Authors)@(r.Venue is null ? "" : $" · {r.Venue}")@(r.Year is null ? "" : $" · {r.Year}")</div>
                                 <div class="cn-result__meta">
                                     <NoticeBadges Record="@r" />
+                                    <JournalRankBadges Record="@r" />
                                     @foreach (var src in r.Sources) { <span class="cn-chip-src">@src</span> }
                                     @if (r.Identifiers.Doi is { } doi) { <span class="cn-mono">@doi</span> }
                                     <span class="cn-num">Sitasi (@_citeProvider): @(r.CitationsFrom(_citeProvider)?.ToString(System.Globalization.CultureInfo.CurrentCulture) ?? "—")</span>
@@ -326,6 +330,7 @@
                 <p class="cn-detail__by">@string.Join("; ", s.Authors.Select(a => a.Name))</p>
                 <p class="cn-detail__venue">@s.Venue @(s.Year) @(s.Publisher is null ? "" : $"· {s.Publisher}") @(s.DocumentType is null ? "" : $"· {s.DocumentType}")</p>
                 <NoticeBadges Record="@s" Detailed="true" />
+                <JournalRankBadges Record="@s" Detailed="true" AutoLoad="true" />
 
                 <div class="cn-detail__actions">
                     @if (s.Identifiers.Doi is { } d2) { <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.OpenInNew" OnClick="@(() => Open($"https://doi.org/{d2}"))">Buka DOI</MudButton> }
@@ -633,6 +638,7 @@
             if (page.Items.Count == 0 || offset >= page.Total) { break; }
         }
         _records = all;
+        _ = LoadRanksAsync(all);
         var cp = CitationProviders();
         if (cp.Count > 0 && !cp.Contains(_citeProvider)) { _citeProvider = cp[0]; }
         if (cp.Count > 0 && !cp.Contains(_biblioProvider)) { _biblioProvider = cp[0]; }
@@ -727,12 +733,26 @@
         }
     }
 
+    private IReadOnlyCollection<string> _rankFilter = [];
+
+    /// <summary>Peringkat jurnal diisi bertahap (50 per permintaan) supaya label muncul tanpa menunggu semua.</summary>
+    private async Task LoadRanksAsync(IReadOnlyList<UnifiedRecordDto> records)
+    {
+        await Ranks.RefreshInfoAsync();
+        foreach (var chunk in records.Chunk(50))
+        {
+            if (!ReferenceEquals(records, _records)) { return; }
+            if (await Ranks.EnsureAsync(chunk)) { await InvokeAsync(StateHasChanged); }
+        }
+    }
+
     private IEnumerable<UnifiedRecordDto> Filtered()
     {
         if (_records is null) { return []; }
         IEnumerable<UnifiedRecordDto> items = _records;
         if (_onlyOa) { items = items.Where(r => r.IsOpenAccess == true); }
         if (_docType is { } dt) { items = items.Where(r => r.DocumentType == dt); }
+        if (_rankFilter.Count > 0) { items = items.Where(r => JournalRankService.Matches(Ranks.Get(r), _rankFilter)); }
         if (string.IsNullOrWhiteSpace(_within)) { return items; }
         var w = _within.Trim();
         return items.Where(r =>

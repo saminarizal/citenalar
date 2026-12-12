@@ -19,6 +19,11 @@ public interface IVerificationClient
     Task<ModelVerifyDto> VerifyModelAsync(string modelId, CancellationToken ct = default);
     Task<ModelDeleteDto> DeleteModelAsync(string modelId, CancellationToken ct = default);
     Task<ActiveModelsDto> SetActiveModelsAsync(SetActiveModelsDto request, CancellationToken ct = default);
+
+    // Peringkat jurnal (kuartil Scopus dari Scopus API dengan kunci Elsevier pengguna; akreditasi SINTA dari laman SINTA)
+    Task<JournalRankStatusDto> GetJournalRankStatusAsync(CancellationToken ct = default);
+    Task<JournalRankLookupDto> LookupJournalRanksAsync(JournalRankLookupRequestDto request, CancellationToken ct = default);
+    Task ClearJournalRankCacheAsync(CancellationToken ct = default);
 }
 
 /// <summary>Port: penyimpanan berkas dokumen di folder data engine (path relatif, anti path traversal).</summary>

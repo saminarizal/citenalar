@@ -43,6 +43,7 @@ from app.academic_retrieval.rate_limiter import RatePolicy
 from app.core.errors import ErrorCode
 
 BASE = "https://api.elsevier.com/content/search/scopus"
+SERIAL_TITLE = "https://api.elsevier.com/content/serial/title/issn/"
 PAGE = 25
 MAX_START = 5000  # tanpa cursor, Scopus Search membatasi 5.000 item
 
@@ -116,6 +117,15 @@ class ScopusProvider(HttpProvider):
 
     def status_mapper(self) -> StatusMapper | None:
         return _scopus_status_mapper(self.info.id)
+
+    async def serial_title(self, issn: str, view: str = "CITESCORE") -> Any | None:
+        """Serial Title API (metrik jurnal: CiteScore, persentil per subjek, SJR, SNIP).
+
+        None = tidak ada di Scopus."""
+        resp = await self.http.request(
+            "GET", SERIAL_TITLE + issn, params={"view": view}, headers=self._headers(), allow_404=True
+        )
+        return resp.json() if resp is not None else None
 
     def _headers(self) -> dict[str, str]:
         if not self.credentials.api_key:
