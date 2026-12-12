@@ -7,7 +7,7 @@ namespace CiteNalar.Desktop.Services;
 /// Peringkat jurnal untuk daftar publikasi (hasil pencarian, kandidat rekomendasi, sitasi yang diverifikasi).
 /// Satu jurnal dicari sekali per sesi aplikasi; hasil engine sendiri juga di-cache (SINTA di disk).
 /// </summary>
-public sealed class JournalRankService(IVerificationClient client, UiPreferences prefs)
+public sealed class JournalRankService(IVerificationClient client, UiPreferences prefs) : IDisposable
 {
     private readonly Dictionary<string, JournalRankDto> _cache = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -75,6 +75,8 @@ public sealed class JournalRankService(IVerificationClient client, UiPreferences
             _gate.Release();
         }
     }
+
+    public void Dispose() => _gate.Dispose();
 
     public void Invalidate()
     {
