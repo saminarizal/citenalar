@@ -4,6 +4,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-12 (rilis stabil)
+
+Catatan rilis: `docs/release-notes/v0.1.11.md`.
+
 ### Added
 - **Peringkat jurnal otomatis** di Pencarian, Rekomendasi sitasi, dan detail Verifikasi.
   - Label **Scopus Q1–Q4** diambil dari Scopus API dengan kunci Elsevier Anda. Kuartil dihitung dari persentil CiteScore tertinggi, dan nilai CiteScore ditautkan ke halaman Scopus. Bila kunci tidak mendapat data persentil, jurnal tetap ditandai "Scopus" (terindeks) tanpa kuartil.
