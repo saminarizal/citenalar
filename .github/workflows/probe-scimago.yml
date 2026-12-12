@@ -1,0 +1,46 @@
+name: probe-scimago
+# Sementara (cabang lab saja): struktur halaman pencarian dan profil jurnal SCImago (diizinkan robots.txt untuk *).
+on:
+  push:
+    branches: ["lab/probe-scimago"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          UA="CiteNalar/0.1.10 (+https://citenalar.pages.dev)"
+          for Q in 0007-9235 2548-3382 2071-1050; do
+            echo "===== search $Q"
+            curl -sS -A "$UA" -o s.html -w "HTTP %{http_code} %{size_download}\n" "https://www.scimagojr.com/journalsearch.php?q=$Q"
+            python3 - <<'PY'
+          import re
+          s = open("s.html", encoding="utf-8", errors="replace").read()
+          i = s.find("search_results")
+          print("search_results at", i)
+          print(re.sub(r"\s+", " ", s[i:i+1500]) if i >= 0 else re.sub(r"\s+"," ",s[:800]))
+          links = re.findall(r'href="(journalsearch\.php\?q=\d+[^"]*)"', s)
+          print("links", links[:5])
+          open("link.txt","w").write(links[0] if links else "")
+          PY
+            L=$(cat link.txt)
+            [ -n "$L" ] || continue
+            sleep 2
+            curl -sS -A "$UA" -o j.html -w "HTTP %{http_code} %{size_download}\n" "https://www.scimagojr.com/$(echo $L | sed 's/&amp;/\&/g')"
+            python3 - <<'PY'
+          import re
+          s = open("j.html", encoding="utf-8", errors="replace").read()
+          for key in ("<h1", "Country", "ISSN", "Quartile", "quartile", "SJR", "dataseries", "cellslide", "Subject Area and Category"):
+              i = s.find(key)
+              print(f"--- {key} at {i}")
+              if i >= 0:
+                  print(re.sub(r"\s+", " ", s[max(0,i-150):i+900])[:1050])
+          tables = re.findall(r"<table[^>]*>.*?</table>", s, re.S)
+          print("tables:", len(tables))
+          for t in tables[:4]:
+              print("TABLE:", re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "|", t))[:700])
+          PY
+            sleep 2
+          done
