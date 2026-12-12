@@ -204,8 +204,9 @@ def _sort(cands: list[Candidate]) -> list[Candidate]:
     return sorted(cands, key=key)
 
 
-def _load_models(models: Any) -> tuple[Any, Any]:
-    return models.embedder(), models.nli()
+def _load_models(models: Any, claim: str = "") -> tuple[Any, Any]:
+    nli_for = getattr(models, "nli_for", None)
+    return models.embedder(), (nli_for(claim) if nli_for else models.nli())
 
 
 def _assess_batch(
@@ -223,8 +224,11 @@ def _assess_batch(
     tanpa mengubah hasil."""
     out: list[Candidate] = []
     texts = [_text(r) for _, r in batch]
-    vecs = emb.encode([claim, *texts])
+    enc = getattr(emb, "encode_query_passages", None)
+    vecs = enc(claim, texts) if enc else emb.encode([claim, *texts])
+    cal = getattr(emb, "calibrate", None)
     rel = [float((vecs[0] * vecs[i + 1]).sum()) for i in range(len(batch))]
+    rel = [cal(x) for x in rel] if cal else rel
     plans: list[tuple[int, UnifiedRecord, list[Any], list[Any], float, float | None]] = []
     premises: list[str] = []
     for (rank, rec), r in zip(batch, rel, strict=True):
@@ -329,7 +333,7 @@ async def recommend(
     if pool:
         report("loading_models", 0, len(pool))
         try:
-            emb, nli = await asyncio.to_thread(_load_models, models)
+            emb, nli = await asyncio.to_thread(_load_models, models, claim)
             used = {"embedding": emb.tag, "nli": nli.tag}
         except ModelUnavailable as exc:
             model_status, model_message = "not_installed", str(exc)

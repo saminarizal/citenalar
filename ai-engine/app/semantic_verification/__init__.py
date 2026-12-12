@@ -28,9 +28,14 @@ def tokenize(text: str) -> list[str]:
 
 
 class Embedder:
-    """Sentence-Transformers dari direktori lokal (tanpa jaringan)."""
+    """Sentence-Transformers dari direktori lokal (tanpa jaringan).
 
-    def __init__(self, path: Path, tag: str) -> None:
+    `encode` = teks sumber (passage), `encode_queries` = klaim/kalimat yang dicari buktinya. Model seperti e5
+    meminta awalan berbeda untuk keduanya; untuk MiniLM awalannya kosong. `calibrate` memetakan skor kosinus
+    model ini ke skala MiniLM (lihat ModelSpec.score_map), supaya ambang yang sama tetap bermakna.
+    """
+
+    def __init__(self, path: Path, tag: str, spec: Any | None = None) -> None:
         import os
 
         os.environ.setdefault("HF_HUB_OFFLINE", "1")
@@ -41,10 +46,15 @@ class Embedder:
         configure_threads()
         self.device = select_device()
         self.model = SentenceTransformer(str(path), device=self.device)
+        self.spec = spec
+        self.query_prefix: str = getattr(spec, "query_prefix", "") or ""
+        self.passage_prefix: str = getattr(spec, "passage_prefix", "") or ""
+        max_len = getattr(spec, "max_seq_length", None)
+        if max_len:
+            self.model.max_seq_length = int(max_len)
         self.tag = tag
 
-    def encode(self, texts: list[str], batch_size: int = 32) -> Any:
-        """Vektor ter-normalisasi L2 (cosine = dot product). numpy array (n, d)."""
+    def _encode(self, texts: list[str], batch_size: int) -> Any:
         return self.model.encode(
             texts,
             batch_size=batch_size,
@@ -53,9 +63,37 @@ class Embedder:
             show_progress_bar=False,
         )
 
+    def encode(self, texts: list[str], batch_size: int = 32) -> Any:
+        """Vektor ter-normalisasi L2 (cosine = dot product) untuk teks sumber. numpy array (n, d)."""
+        p = self.passage_prefix
+        return self._encode([p + t for t in texts] if p else texts, batch_size)
+
+    def encode_queries(self, texts: list[str], batch_size: int = 32) -> Any:
+        p = self.query_prefix
+        return self._encode([p + t for t in texts] if p else texts, batch_size)
+
+    def encode_query_passages(self, query: str, passages: list[str], batch_size: int = 32) -> Any:
+        """Baris 0 = kueri, baris 1.. = sumber (bentuk yang sama dengan encode([query, *passages]))."""
+        import numpy as np
+
+        if not self.query_prefix and not self.passage_prefix:
+            return self._encode([query, *passages], batch_size)
+        q = self.encode_queries([query], batch_size)
+        if not passages:
+            return q
+        return np.vstack([q, self.encode(passages, batch_size)])
+
+    def calibrate(self, score: float) -> float:
+        if self.spec is None:
+            return score
+        from app.model_management import map_score
+
+        return map_score(self.spec, score)
+
     def similarity(self, a: str, b: str) -> float:
-        v = self.encode([a, b])
-        return float((v[0] * v[1]).sum())
+        """Kemiripan kueri `a` dengan teks sumber `b`, pada skala MiniLM."""
+        v = self.encode_query_passages(a, [b])
+        return self.calibrate(float((v[0] * v[1]).sum()))
 
 
 class TfidfModel:

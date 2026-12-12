@@ -476,7 +476,7 @@ else if (_step == 5 && _status is not null)
         try
         {
             var models = await Client.GetModelsAsync();
-            _readyModels = models.MlAvailable && models.Models.All(m => m.Installed);
+            _readyModels = models.MlAvailable && models.ActiveReady;
             var providers = (await Providers.GetProvidersAsync()).Where(p => p.AccessMode == "api").ToList();
             var ok = providers.Count(p => p.Status is "available" or "connected");
             var needKey = providers.Where(p => p.RequiresApiKey && !p.HasApiKey).Select(p => p.DisplayName).ToList();
@@ -600,7 +600,7 @@ else if (_step == 5 && _status is not null)
         try
         {
             var models = await Client.GetModelsAsync();
-            _modelsReady = models.MlAvailable && models.Models.All(m => m.Installed);
+            _modelsReady = models.MlAvailable && models.ActiveReady;
             _method = _modelsReady ? "M7" : "M1";
             var providers = await Providers.GetProvidersAsync();
             _providerChoices = providers.Where(p => p.AccessMode == "api").Select(p => new ProviderChoice

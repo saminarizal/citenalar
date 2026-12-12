@@ -61,7 +61,7 @@
                 else
                 {
                     <ul class="cn-modellist">
-                        @foreach (var m in Monitor.Models.Models)
+                        @foreach (var m in Monitor.Models.Models.Where(x => x.ActiveAs is not null || (Monitor.Models.Active is null && x.Spec.Default)))
                         {
                             <li>
                                 <MudIcon Icon="@(m.Installed ? Icons.Material.Rounded.CheckCircle : Icons.Material.Rounded.Download)" Size="Size.Small"

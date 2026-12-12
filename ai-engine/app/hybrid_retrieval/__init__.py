@@ -107,11 +107,12 @@ def retrieve(
     if mode in ("hybrid", "dense"):
         if embedder is None:
             raise ValueError("Retrieval dense membutuhkan model embedding.")
-        vecs = embedder.encode([claim, *texts])
+        vecs = _encode_query_passages(embedder, claim, texts)
         hits = ExactVectorIndex(vecs[1:]).search(vecs[0], len(texts))
+        cal = getattr(embedder, "calibrate", None)
         dense = [0.0] * len(texts)
         for i, s in hits:
-            dense[i] = round(s, 6)
+            dense[i] = round(cal(s) if cal else s, 6)
         dense_rank = _ranks(dense)
     fused: list[float] = []
     for i in range(len(texts)):
@@ -134,6 +135,11 @@ def retrieve(
         )
         for pos, i in enumerate(order, start=1)
     ]
+
+
+def _encode_query_passages(embedder: Any, query: str, passages: list[str]) -> Any:
+    f = getattr(embedder, "encode_query_passages", None)
+    return f(query, passages) if f else embedder.encode([query, *passages])
 
 
 def max_retrieval_score(hits: list[RetrievedEvidence]) -> float | None:

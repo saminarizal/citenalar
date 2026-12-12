@@ -69,8 +69,15 @@ public class VerificationIntegrationTests
         Assert.Contains("final_status", csv, StringComparison.Ordinal);
 
         var models = await client.GetModelsAsync();
-        Assert.Equal(2, models.Models.Count);
+        Assert.Equal(6, models.Models.Count);
+        Assert.Equal(2, models.Models.Count(m => m.Spec.Default));
         Assert.All(models.Models, m => Assert.False(string.IsNullOrEmpty(m.Spec.Revision)));
+        Assert.NotNull(models.Active);
+        Assert.Equal("minilm-l6-v2", models.Active!.Embedding);
+        Assert.Equal("deberta-v3-base-nli", models.Active.Nli);
+        Assert.False(models.ActiveReady);
+        Assert.NotNull(models.Memory);
+        Assert.True(models.Memory!.TotalMb > 0);
         await host.StopAsync();
     }
 }

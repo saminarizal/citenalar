@@ -229,15 +229,33 @@ public sealed record VerifyResultsPageDto(VerifyJobStatusDto Status, int Offset,
 
 // ------------------------------------------------------------ models
 public sealed record ModelSpecDto(
-    string Id, string RepoId, string Task, string License, string? Revision, int ApproxSizeMb, string Notes);
+    string Id, string RepoId, string Task, string License, string? Revision, int ApproxSizeMb, string Notes,
+    bool Default = false, string Lang = "en", int RamMb = 0, string Speed = "medium");
 
 public sealed record InstalledFileDto(string Path, long Size, [property: JsonPropertyName("sha256")] string Sha256);
 
 public sealed record ManifestDto(string Id, string RepoId, string Revision, string License, string InstalledAt, IReadOnlyList<InstalledFileDto> Files);
 
-public sealed record ModelStateDto(ModelSpecDto Spec, bool Installed, ManifestDto? Manifest, bool Downloading, string? Error);
+/// <param name="ActiveAs">"embedding", "nli", "nli_id" (NLI untuk klaim berbahasa Indonesia), atau null.</param>
+/// <param name="RamNeededMb">RAM yang dibutuhkan CiteNalar bila model ini dipakai bersama model aktif lainnya.</param>
+public sealed record ModelStateDto(ModelSpecDto Spec, bool Installed, ManifestDto? Manifest, bool Downloading, string? Error,
+    string? ActiveAs = null, int RamNeededMb = 0, bool RamOk = true);
 
-public sealed record ModelsDto(bool MlAvailable, IReadOnlyList<ModelStateDto> Models);
+public sealed record ActiveModelsDto(string Embedding, string Nli, string? NliId);
+
+/// <param name="BudgetMb">Batas RAM untuk CiteNalar (separuh RAM perangkat).</param>
+public sealed record SystemMemoryDto(int TotalMb, int BudgetMb, int BaseMb);
+
+/// <param name="Ready">Model embedding dan NLI yang aktif sudah terpasang (cukup untuk metode M7).</param>
+public sealed record ModelsDto(bool MlAvailable, IReadOnlyList<ModelStateDto> Models, ActiveModelsDto? Active = null,
+    bool Ready = false, SystemMemoryDto? Memory = null)
+{
+    /// <summary>Kompatibel dengan engine lama tanpa field ready: semua model default terpasang.</summary>
+    public bool ActiveReady => Active is null ? Models.All(m => m.Installed) : Ready;
+}
+
+/// <summary>Body PUT /v1/models/active. Null = model default (embedding/NLI) atau tanpa NLI khusus bahasa Indonesia.</summary>
+public sealed record SetActiveModelsDto(string? Embedding, string? Nli, string? NliId);
 
 public sealed record ModelVerifyDto(string ModelId, bool Ok, IReadOnlyList<string> MismatchedFiles);
 
@@ -257,6 +275,8 @@ public sealed record ModelDeleteDto(string ModelId, bool Removed);
 [JsonSerializable(typeof(ExtractionDto))]
 [JsonSerializable(typeof(ModelsDto))]
 [JsonSerializable(typeof(ModelStateDto))]
+[JsonSerializable(typeof(ActiveModelsDto))]
+[JsonSerializable(typeof(SetActiveModelsDto))]
 [JsonSerializable(typeof(ModelVerifyDto))]
 [JsonSerializable(typeof(ModelDeleteDto))]
 [JsonSerializable(typeof(ProviderErrorEnvelope))]

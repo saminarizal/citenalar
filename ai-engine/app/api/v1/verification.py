@@ -186,7 +186,35 @@ def _models(request: Request) -> ModelManager:
 
 @router.get("/models", response_model=None)
 async def list_models(request: Request) -> dict[str, Any]:
-    return {"ml_available": ml_available(), "models": [s.model_dump() for s in _models(request).states()]}
+    mm = _models(request)
+    mem = await asyncio.to_thread(mm.memory)
+    return {
+        "ml_available": ml_available(),
+        "models": [s.model_dump() for s in mm.states()],
+        "active": mm.active().model_dump(),
+        "ready": mm.ready(),
+        "memory": mem.model_dump() if mem else None,
+    }
+
+
+class ActiveModelsIn(BaseModel):
+    embedding: str | None = None
+    nli: str | None = None
+    nli_id: str | None = None
+
+
+@router.put("/models/active", response_model=None)
+async def set_active_models(body: ActiveModelsIn, request: Request) -> JSONResponse | dict[str, Any]:
+    """Pilih model yang dipakai. Kosong = model default (embedding/NLI), atau tanpa NLI khusus
+    bahasa Indonesia."""
+    mm = _models(request)
+    try:
+        a = await asyncio.to_thread(mm.set_active, body.embedding, body.nli, body.nli_id)
+    except ModelUnavailable as exc:
+        return error_response(409, ErrorCode.MODEL_NOT_INSTALLED, str(exc))
+    except ValueError as exc:
+        return error_response(400, ErrorCode.VALIDATION_ERROR, str(exc))
+    return a.model_dump()
 
 
 @router.post("/models/{model_id}/download", status_code=202, response_model=None)

@@ -38,6 +38,19 @@ Siapkan minimal 3 GB ruang kosong untuk instalasi lengkap dengan kedua model, di
 - RAM: target 8 GB. Verifikasi metadata saja (M1) jauh lebih ringan daripada HCV-RAG penuh (M7).
 - Internet dibutuhkan untuk pencarian, verifikasi metadata, dan mengunduh model. Membuka proyek dan hasil verifikasi yang tersimpan tidak membutuhkan internet.
 
+## Model tambahan (opsional)
+
+Dua model di atas adalah default dan cukup untuk semua fitur. Di menu **Model AI** ada empat model tambahan yang boleh dipakai bila RAM perangkat cukup. CiteNalar memakai paling banyak separuh RAM perangkat; model yang tidak muat diberi tanda **RAM tidak cukup** dan tidak bisa diunduh.
+
+| Model | Fungsi | Unduhan | Memori kerja (terukur) | Perangkat 8 GB |
+|---|---|---|---|---|
+| DeBERTa-v3-large (NLI) | Menilai isi klaim berbahasa Inggris; sekitar 3 kali lebih lambat | ±880 MB | ±1,3 GB | Bisa |
+| mDeBERTa-v3-base multibahasa (NLI) | Menilai isi klaim berbahasa Indonesia | ±580 MB | ±1,0 GB | Bisa |
+| multilingual-e5-base (embedding) | Relevansi untuk klaim berbahasa Indonesia | ±1,1 GB | ±1,3 GB | Bisa |
+| BGE-M3 (embedding) | Relevansi multibahasa, paling berat | ±2,3 GB | ±2,2 GB | Bisa, tetapi tidak bersamaan dengan model tambahan lain |
+
+Memori kerja diukur di Lab CiteNalar (kenaikan memori setelah model dimuat). Ambang keputusan untuk model tambahan masih sementara.
+
 ## Opsional: LLM lokal untuk parafrase berjejak
 
 Eksperimen parafrase berjejak membutuhkan [Ollama](https://ollama.com/download) yang terpasang di komputer yang sama, ditambah satu model (mis. `qwen2.5:3b`, ±2 GB disk). Fitur lain tidak membutuhkannya. Kecepatannya di laptop tanpa GPU belum diukur; panel di menu **Model AI** mengukurnya di perangkat Anda.

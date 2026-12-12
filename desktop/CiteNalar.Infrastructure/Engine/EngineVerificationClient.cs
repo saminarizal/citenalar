@@ -57,6 +57,9 @@ public sealed class EngineVerificationClient(IEngineHost host) : IVerificationCl
     public Task<ModelDeleteDto> DeleteModelAsync(string modelId, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Delete, $"v1/models/{Uri.EscapeDataString(modelId)}", null, Json.ModelDeleteDto, ct);
 
+    public Task<ActiveModelsDto> SetActiveModelsAsync(SetActiveModelsDto request, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Put, "v1/models/active", JsonContent.Create(request, Json.SetActiveModelsDto), Json.ActiveModelsDto, ct);
+
     private async Task<T> SendAsync<T>(HttpMethod method, string path, HttpContent? content, JsonTypeInfo<T> typeInfo,
         CancellationToken ct)
     {
