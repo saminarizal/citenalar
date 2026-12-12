@@ -25,7 +25,7 @@ import html
 import json
 import re
 import threading
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, ClassVar, Literal
 
@@ -115,8 +115,18 @@ class ScopusRank(BaseModel):
     subjects: list[ScopusSubject] = Field(default_factory=list)
     scopus_url: str | None = None
     view: str | None = None
+    coverage_start: int | None = None
+    coverage_end: int | None = None
+    # False = Scopus tidak lagi memperbarui jurnal ini (kemungkinan dihentikan). None = tidak diketahui.
+    active: bool | None = None
     checked_at: str
     message: str | None = None
+
+
+def expected_citescore_year(today: date | None = None) -> int:
+    """Tahun CiteScore lengkap terbaru yang mestinya sudah terbit (CiteScore tahunan rilis sekitar Juni)."""
+    d = today or datetime.now(UTC).date()
+    return d.year - 1 if d.month >= 7 else d.year - 2
 
 
 def quartile_of(percentile: int | None) -> Quartile | None:
@@ -141,7 +151,7 @@ def _as_list(x: Any) -> list[Any]:
     return x if isinstance(x, list) else [x] if x else []
 
 
-def parse_serial_title(payload: Any, view: str) -> ScopusRank:
+def parse_serial_title(payload: Any, view: str, today: date | None = None) -> ScopusRank:
     """Ambil metrik dari jawaban Serial Title API (JSON).
 
     Kuartil dari persentil CiteScore tahun lengkap terbaru."""
@@ -196,6 +206,21 @@ def parse_serial_title(payload: Any, view: str) -> ScopusRank:
     best = max(
         (x for x in subjects if x.percentile is not None), key=lambda x: x.percentile or 0, default=None
     )
+    cov_start, cov_end = _int(e.get("coverageStartYear")), _int(e.get("coverageEndYear"))
+    # Jurnal yang dihentikan Scopus tetap ada di API dengan metrik lama. Penanda utama: CiteScore lengkap
+    # terakhir lebih tua dari tahun CiteScore terbaru. Tahun akhir cakupan hanya dipakai bila CiteScore tidak
+    # ada, karena kadang keliru (mis. tercatat 2005-2005 padahal CiteScore 2025 ada). Jurnal baru tanpa
+    # CiteScore dan cakupan tidak ditandai.
+    expected = expected_citescore_year(today)
+    last = cs_year if cs_year is not None else cov_end
+    active: bool | None = None if last is None else last >= expected
+    message = None
+    if active is False:
+        message = (
+            f"Scopus tidak lagi memperbarui jurnal ini (data terakhir {last}). Kemungkinan besar sudah "
+            "dihentikan (discontinued) atau sedang dievaluasi ulang. Artikel sesudah cakupan terakhir "
+            "tidak terindeks Scopus. Kuartil yang ditampilkan adalah kuartil lama."
+        )
     return ScopusRank(
         status="found",
         title=e.get("dc:title"),
@@ -211,7 +236,11 @@ def parse_serial_title(payload: Any, view: str) -> ScopusRank:
         subjects=subjects,
         scopus_url=url,
         view=view,
+        coverage_start=cov_start,
+        coverage_end=cov_end,
+        active=active,
         checked_at=_now(),
+        message=message,
     )
 
 
@@ -264,9 +293,10 @@ class ScopusRankClient:
                 else ScopusRank(status="not_found", checked_at=_now(), view=view)
             )
             if view != "CITESCORE" and res.status == "found":
-                res.message = (
+                note = (
                     "Kunci API ini tidak mendapat data persentil CiteScore, jadi kuartil tidak bisa dihitung."
                 )
+                res.message = f"{res.message} {note}" if res.message else note
             break
         if res is None:
             res = ScopusRank(

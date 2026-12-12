@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -140,6 +141,34 @@ def test_parse_serial_title_best_subject() -> None:
     assert r.citescore == pytest.approx(2.1) and r.citescore_year == 2024
     assert r.sjr == pytest.approx(0.21) and r.sjr_year == 2024
     assert r.scopus_url == "https://www.scopus.com/sourceid/21100829147"
+    # Pada Juli 2025 CiteScore 2024 adalah yang terbaru: aktif. Pada Desember 2026 (CiteScore 2025 sudah
+    # terbit) jurnal yang berhenti di 2024 ditandai tidak aktif, tetapi metrik lamanya tetap terbaca.
+    assert parse_serial_title(SERIAL, "CITESCORE", today=date(2025, 7, 1)).active is True
+    old = parse_serial_title(SERIAL, "CITESCORE", today=date(2026, 12, 12))
+    assert old.active is False and old.quartile == "Q2" and "dihentikan" in (old.message or "")
+    assert parse_serial_title(SERIAL, "CITESCORE", today=date(2026, 6, 1)).active is True
+
+
+def test_discontinued_uses_citescore_year_over_coverage() -> None:
+    import copy
+
+    entry = SERIAL["serial-metadata-response"]["entry"][0]  # type: ignore[index]
+    # Cakupan tercatat 2005-2005 (data Scopus kadang begitu) tetapi CiteScore 2024 ada: tetap aktif.
+    odd = copy.deepcopy(SERIAL)
+    odd["serial-metadata-response"]["entry"][0] |= {"coverageStartYear": "2005", "coverageEndYear": "2005"}  # type: ignore[index]
+    r = parse_serial_title(odd, "CITESCORE", today=date(2025, 8, 1))
+    assert r.active is True and r.coverage_end == 2005
+    # Tanpa CiteScore: pakai tahun akhir cakupan.
+    bare = {
+        "serial-metadata-response": {
+            "entry": [{k: v for k, v in entry.items() if k != "citeScoreYearInfoList"}]
+        }
+    }
+    bare["serial-metadata-response"]["entry"][0] |= {"coverageEndYear": "2022"}
+    assert parse_serial_title(bare, "STANDARD", today=date(2026, 12, 12)).active is False
+    # Tanpa CiteScore maupun cakupan (mis. jurnal baru): tidak diketahui, tidak ditandai.
+    none = {"serial-metadata-response": {"entry": [{"dc:title": "Baru", "source-id": "1"}]}}
+    assert parse_serial_title(none, "STANDARD").active is None
     assert (
         parse_serial_title(
             {"serial-metadata-response": {"entry": [{"error": "Result set was empty"}]}}, "X"

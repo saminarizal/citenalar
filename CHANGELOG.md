@@ -8,6 +8,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 - **Peringkat jurnal otomatis** di Pencarian, Rekomendasi sitasi, dan detail Verifikasi.
   - Label **Scopus Q1–Q4** diambil dari Scopus API dengan kunci Elsevier Anda. Kuartil dihitung dari persentil CiteScore tertinggi, dan nilai CiteScore ditautkan ke halaman Scopus. Bila kunci tidak mendapat data persentil, jurnal tetap ditandai "Scopus" (terindeks) tanpa kuartil.
   - Label **SINTA 1–6** dicek berdasarkan ISSN ke laman SINTA, hanya untuk jurnal yang menurut OpenAlex terbit di Indonesia atau yang negaranya tidak diketahui. Bila laman SINTA menolak akses, statusnya "tidak bisa dicek", bukan "tidak terakreditasi".
+  - Jurnal yang dihentikan Scopus (masih tercatat dengan kuartil lama, mis. TELKOMNIKA, IJECE, IJEECS) diberi label **Scopus nonaktif** dan tidak ikut saringan Q1–Q4.
   - Hasil disimpan sementara di komputer: Scopus 60 hari, SINTA 30 hari.
   - Saringan baru: Q1–Q4, SINTA 1–6, dan Tanpa peringkat. Panduan portal baru: Peringkat jurnal.
 

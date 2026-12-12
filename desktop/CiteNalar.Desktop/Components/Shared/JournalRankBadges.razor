@@ -1,4 +1,4 @@
-@* JournalRankBadges: kuartil Scopus (SJR SCImago) dan peringkat SINTA untuk jurnal sebuah publikasi.
+@* JournalRankBadges: kuartil Scopus (persentil CiteScore) dan peringkat SINTA untuk jurnal sebuah publikasi.
    Ringkas (daftar): label kecil. Detailed: baris penjelasan + tautan sumber. AutoLoad: cari sendiri bila belum ada. *@
 @using CiteNalar.Shared.Engine
 @inject JournalRankService Ranks
@@ -9,7 +9,11 @@
     var r = Ranks.Get(Record); var c = System.Globalization.CultureInfo.CurrentCulture;
 @if (!Detailed)
 {
-    @if (r?.Scopus is { Status: "found", Quartile: { } q } sc)
+    @if (r?.Scopus is { Status: "found", Active: false } si)
+    {
+        <span class="cn-rank cn-rank--inactive" title="@ScopusTitle(si)">Scopus nonaktif</span>
+    }
+    else if (r?.Scopus is { Status: "found", Quartile: { } q } sc)
     {
         <span class="cn-rank cn-rank--@q.ToLowerInvariant()" title="@ScopusTitle(sc)">Scopus @q</span>
     }
@@ -38,6 +42,19 @@ else
                     <dd>
                         @switch (r?.Scopus)
                         {
+                            case { Status: "found", Active: false } si:
+                                <span class="cn-rank cn-rank--inactive">Tidak aktif</span>
+                                <span class="cn-small"> @si.Message</span>
+                                @if (si.Quartile is { } oq)
+                                {
+                                    <span class="cn-small cn-muted"> Kuartil terakhir @oq@(si.CitescoreYear is { } oy ? $" (CiteScore {oy})" : "").</span>
+                                }
+                                @if (si.CoverageStart is { } a && si.CoverageEnd is { } b)
+                                {
+                                    <span class="cn-small cn-muted"> Cakupan Scopus @a–@b.</span>
+                                }
+                                @if (si.ScopusUrl is { } siu) { <MudLink Class="cn-small ml-1" OnClick="@(() => Open(siu))">Cek di Scopus</MudLink> }
+                                break;
                             case { Status: "found" } s:
                                 @if (s.Quartile is { } sq) { <span class="cn-rank cn-rank--@sq.ToLowerInvariant()">@sq</span> } else { <span class="cn-rank cn-rank--scopus">Terindeks</span> }
                                 @if (s.Citescore is { } csv)
@@ -128,6 +145,11 @@ else
     private static string ScopusTitle(ScopusRankDto s)
     {
         var c = System.Globalization.CultureInfo.CurrentCulture;
+        if (s.Active == false)
+        {
+            return "Scopus tidak lagi memperbarui jurnal ini; kemungkinan sudah dihentikan (discontinued). "
+                + "Artikel sesudah cakupan terakhir tidak terindeks Scopus.";
+        }
         if (s.Quartile is null)
         {
             return "Terindeks Scopus. Kuartil tidak tersedia (persentil CiteScore tidak didapat).";
