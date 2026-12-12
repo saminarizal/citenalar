@@ -11,6 +11,7 @@
     </div>
     <NoticeBadges Record="@Result.Metadata.Matched" Detailed="true" />
     <StatusExplainer Status="@d.FinalStatus" Retracted="@(Result.Metadata.Matched?.IsRetracted ?? false)" />
+    <JournalRankBadges Record="@Result.Metadata.Matched" Detailed="true" AutoLoad="true" />
     <p class="cn-verdict__text">@Result.Explanation.Text</p>
     @if (Result.Explanation.Points.Count > 0)
     {

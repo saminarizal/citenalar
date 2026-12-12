@@ -1,6 +1,10 @@
 @page "/settings"
 @inject UiPreferences Prefs
 @inject ISnackbar Snackbar
+@inject IVerificationClient Engine
+@inject JournalRankService Ranks
+@using CiteNalar.Application.Verification
+@using CiteNalar.Shared.Engine
 
 <PageTitle>Pengaturan — CiteNalar</PageTitle>
 
@@ -20,6 +24,46 @@
             <MudSwitch T="bool" Value="@Prefs.SidebarCollapsed" ValueChanged="@(v => Prefs.SidebarCollapsed = v)" Color="Color.Primary"
                        Label="Navigasi ringkas (hanya ikon)" />
             <p class="cn-field__hint">Pintasan: <kbd>Ctrl B</kbd> (<kbd>⌘ B</kbd> di macOS). Command palette: <kbd>Ctrl K</kbd> / <kbd>⌘ K</kbd>.</p>
+        </div>
+    </Panel>
+
+    <div id="peringkat"></div>
+    <Panel Title="Peringkat jurnal" Subtitle="Kuartil Scopus (Q1–Q4) dan peringkat SINTA (1–6) ditampilkan di Pencarian, Rekomendasi, dan Verifikasi.">
+        <div class="cn-field">
+            <div class="cn-field__label">Kuartil Scopus (SJR SCImago)</div>
+            @if (_rank is { Sjr: { Loaded: true } sjr })
+            {
+                <p class="cn-small mb-1">Data SJR @sjr.Year terpasang: @sjr.Count.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("id-ID")) jurnal, diimpor @Day(sjr.ImportedAt)@(sjr.SourceName is { } sn ? $" dari {sn}" : "").</p>
+            }
+            else
+            {
+                <p class="cn-small mb-1">Belum ada data SJR. Kuartil Scopus tidak ditampilkan sampai data diimpor.</p>
+            }
+            <ol class="cn-small mb-2" style="padding-left:18px">
+                <li>Buka SCImago, pilih <b>Journal Rankings</b>, lalu tekan <b>Download data</b>. Berkasnya berformat CSV.</li>
+                <li>Tekan <b>Impor CSV SJR</b> dan pilih berkas itu. Data diolah di komputer ini.</li>
+                <li>Ulangi setahun sekali, setelah SCImago menerbitkan edisi baru.</li>
+            </ol>
+            <div class="d-flex gap-2" style="flex-wrap:wrap">
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.OpenInNew" OnClick="OpenScimago">Buka SCImago</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.UploadFile" Disabled="@_busy" OnClick="ImportSjr">Impor CSV SJR</MudButton>
+                @if (_rank is { Sjr.Loaded: true })
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" Disabled="@_busy" OnClick="DeleteSjr">Hapus data SJR</MudButton>
+                }
+            </div>
+            <p class="cn-field__hint">Kuartil yang dipakai adalah kuartil terbaik jurnal di kategori Scopus-nya menurut SCImago (SJR Best Quartile). Sumber: SCImago Journal &amp; Country Rank, berdasarkan data Scopus®.</p>
+        </div>
+        <div class="cn-field">
+            <MudSwitch T="bool" Value="@Prefs.SintaLookup" ValueChanged="@SetSinta" Color="Color.Primary" Label="Cek akreditasi SINTA untuk jurnal Indonesia" />
+            <p class="cn-field__hint">
+                CiteNalar mencari ISSN jurnal di laman sinta.kemdiktisaintek.go.id; yang dikirim hanya ISSN. Jurnal yang menurut SCImago terbit di luar Indonesia tidak dicek.
+                Hasil disimpan 30 hari. Laman SINTA bisa menolak akses dari luar Indonesia atau lewat VPN. Bila begitu, statusnya ditampilkan sebagai "tidak bisa dicek", bukan "tidak terakreditasi".
+            </p>
+            @if (_rank is { Sinta.Cached: > 0 } rs)
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="@_busy" OnClick="ClearSinta">Kosongkan cache SINTA (@rs.Sinta.Cached jurnal)</MudButton>
+            }
         </div>
     </Panel>
 
@@ -55,6 +99,72 @@
         ("Data AI Engine", AppPaths.EngineDataDirectory),
         ("Ekspor laporan", AppPaths.ExportsDirectory),
     ];
+
+    private JournalRankStatusDto? _rank;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync() => await LoadRank();
+
+    private async Task LoadRank()
+    {
+        try { _rank = await Engine.GetJournalRankStatusAsync(); }
+        catch (Exception) { _rank = null; }
+    }
+
+    private static async Task OpenScimago() => await Launcher.Default.OpenAsync(new Uri("https://www.scimagojr.com/journalrank.php"));
+
+    private async Task ImportSjr()
+    {
+        try
+        {
+            var file = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Pilih CSV SJR dari SCImago" });
+            if (file is null) { return; }
+            _busy = true;
+            await using var stream = await file.OpenReadAsync();
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            var info = await Engine.ImportSjrAsync(new SjrUploadDto(file.FileName, Convert.ToBase64String(ms.ToArray())));
+            Ranks.Invalidate();
+            await Ranks.RefreshInfoAsync();
+            Snackbar.Add($"Data SJR {info.Year} diimpor: {info.Count:N0} jurnal.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Impor gagal: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+            await LoadRank();
+        }
+    }
+
+    private async Task DeleteSjr()
+    {
+        _busy = true;
+        try { await Engine.DeleteSjrAsync(); Ranks.Invalidate(); await Ranks.RefreshInfoAsync(); Snackbar.Add("Data SJR dihapus.", Severity.Success); }
+        catch (Exception ex) { Snackbar.Add($"Gagal: {ex.Message}", Severity.Error); }
+        finally { _busy = false; await LoadRank(); }
+    }
+
+    private async Task ClearSinta()
+    {
+        _busy = true;
+        try { await Engine.ClearSintaCacheAsync(); Ranks.Invalidate(); Snackbar.Add("Cache SINTA dikosongkan.", Severity.Success); }
+        catch (Exception ex) { Snackbar.Add($"Gagal: {ex.Message}", Severity.Error); }
+        finally { _busy = false; await LoadRank(); }
+    }
+
+    private void SetSinta(bool v)
+    {
+        Prefs.SintaLookup = v;
+        Ranks.Invalidate();
+    }
+
+    private static string Day(string? iso) =>
+        DateTimeOffset.TryParse(iso, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
+            ? d.ToLocalTime().ToString("d MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("id-ID"))
+            : "—";
 
     private async Task Copy(string path)
     {

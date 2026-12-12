@@ -1,0 +1,43 @@
+@* JournalRankFilter: saring berdasarkan kuartil Scopus (SJR) dan peringkat SINTA. Kosong = semua. *@
+@inject JournalRankService Ranks
+
+<div class="cn-rankfilter" role="group" aria-label="Saring menurut peringkat jurnal">
+    <span class="cn-rankfilter__label">Scopus</span>
+    @foreach (var q in new[] { "Q1", "Q2", "Q3", "Q4" }) { @Toggle(q, q) }
+</div>
+<div class="cn-rankfilter mt-1" role="group" aria-label="Saring menurut peringkat SINTA">
+    <span class="cn-rankfilter__label">SINTA</span>
+    @for (var i = 1; i <= 6; i++) { var v = $"S{i}"; @Toggle(v, i.ToString(System.Globalization.CultureInfo.InvariantCulture)) }
+</div>
+<div class="cn-rankfilter mt-1">
+    @Toggle("none", "Tanpa peringkat")
+    @if (Selected.Count > 0)
+    {
+        <button type="button" class="cn-linkbtn cn-small" @onclick="Clear">Hapus saringan</button>
+    }
+</div>
+@if (Ranks.SjrInfo is { Loaded: false })
+{
+    <p class="cn-hint mt-1 mb-0">Kuartil Scopus butuh data SJR. <MudLink Href="settings#peringkat" Class="cn-small">Impor di Pengaturan</MudLink></p>
+}
+
+@code {
+    [Parameter] public IReadOnlyCollection<string> Selected { get; set; } = [];
+    [Parameter] public EventCallback<IReadOnlyCollection<string>> SelectedChanged { get; set; }
+
+    private RenderFragment Toggle(string value, string label) => __builder =>
+    {
+        var on = Selected.Contains(value);
+        <button type="button" class="cn-rank @(value.StartsWith('Q') ? $"cn-rank--{value.ToLowerInvariant()}" : value == "none" ? "" : "cn-rank--sinta") cn-rankfilter__btn @(on ? "is-on" : "")"
+                aria-pressed="@(on ? "true" : "false")" @onclick="@(() => Flip(value))">@label</button>
+    };
+
+    private async Task Flip(string value)
+    {
+        var next = new HashSet<string>(Selected, StringComparer.Ordinal);
+        if (!next.Add(value)) { next.Remove(value); }
+        await SelectedChanged.InvokeAsync(next);
+    }
+
+    private async Task Clear() => await SelectedChanged.InvokeAsync(Array.Empty<string>());
+}

@@ -1,0 +1,134 @@
+@* JournalRankBadges: kuartil Scopus (SJR SCImago) dan peringkat SINTA untuk jurnal sebuah publikasi.
+   Ringkas (daftar): label kecil. Detailed: baris penjelasan + tautan sumber. AutoLoad: cari sendiri bila belum ada. *@
+@using CiteNalar.Shared.Engine
+@inject JournalRankService Ranks
+@implements IDisposable
+
+@if (Record is not null)
+{
+    var r = Ranks.Get(Record); var c = System.Globalization.CultureInfo.CurrentCulture;
+@if (!Detailed)
+{
+    @if (r?.Sjr?.Quartile is { } q)
+    {
+        <span class="cn-rank cn-rank--@q.ToLowerInvariant()" title="@SjrTitle(r.Sjr)">Scopus @q</span>
+    }
+    @if (r?.Sinta is { Status: "found", Grade: { } g })
+    {
+        <span class="cn-rank cn-rank--sinta" title="Terakreditasi SINTA @g menurut laman SINTA (dicek @Day(r.Sinta.CheckedAt)).">SINTA @g</span>
+    }
+}
+else
+{
+    <section class="cn-rankbox" aria-label="Peringkat jurnal">
+        <div class="cn-rankbox__head"><b>Peringkat jurnal</b>@if (Record.Venue is { } v) { <span class="cn-muted"> · @v</span> }</div>
+        @if (_loading && r is null)
+        {
+            <p class="cn-small cn-muted mb-0">Memeriksa peringkat jurnal…</p>
+        }
+        else
+        {
+            <dl class="cn-kv">
+                <div>
+                    <dt>Scopus (SJR)</dt>
+                    <dd>
+                        @if (r?.Sjr is { } s)
+                        {
+                            @if (s.Quartile is { } sq) { <span class="cn-rank cn-rank--@sq.ToLowerInvariant()">@sq</span> } else { <span>tanpa kuartil</span> }
+                            <span class="cn-small"> SJR @(s.Year?.ToString(c) ?? "") @(s.Sjr?.ToString("0.000", c) ?? "")@(BestCategory(s) is { } bc ? $" · {bc}" : "")</span>
+                            @if (s.Url is { } su) { <MudLink Class="cn-small ml-1" OnClick="@(() => Open(su))">SCImago</MudLink> }
+                        }
+                        else if (Ranks.SjrInfo is { Loaded: true } info)
+                        {
+                            <span class="cn-small">Tidak ada di data SJR @info.Year. Bisa jadi jurnal tidak terindeks Scopus, atau ISSN di metadata berbeda.</span>
+                        }
+                        else
+                        {
+                            <span class="cn-small">Data SJR belum diimpor. <MudLink Href="settings#peringkat" Class="cn-small">Impor di Pengaturan</MudLink></span>
+                        }
+                    </dd>
+                </div>
+                <div>
+                    <dt>SINTA</dt>
+                    <dd>
+                        @switch (r?.Sinta)
+                        {
+                            case { Status: "found" } f:
+                                @if (f.Grade is { } fg) { <span class="cn-rank cn-rank--sinta">SINTA @fg</span> } else { <span class="cn-small">terdaftar, peringkat tidak terbaca</span> }
+                                <span class="cn-small cn-muted"> dicek @Day(f.CheckedAt)</span>
+                                @if (f.ProfileUrl is { } pu) { <MudLink Class="cn-small ml-1" OnClick="@(() => Open(pu))">Profil SINTA</MudLink> }
+                                break;
+                            case { Status: "not_found" } nf:
+                                <span class="cn-small">Tidak ditemukan di SINTA untuk ISSN ini.</span>
+                                <MudLink Class="cn-small ml-1" OnClick="@(() => Open(nf.SearchUrl))">Cek manual</MudLink>
+                                break;
+                            case { Status: "unavailable" } un:
+                                <span class="cn-small">Tidak bisa dicek: @un.Message Ini bukan berarti jurnal tidak terakreditasi.</span>
+                                <MudLink Class="cn-small ml-1" OnClick="@(() => Open(un.SearchUrl))">Cek manual</MudLink>
+                                break;
+                            default:
+                                <span class="cn-small cn-muted">@(r?.SintaSkipped ?? (Ranks.SintaEnabled ? "—" : "Pengecekan SINTA dimatikan di Pengaturan."))</span>
+                                break;
+                        }
+                    </dd>
+                </div>
+            </dl>
+            <p class="cn-small cn-muted mb-0">Peringkat menilai jurnalnya, bukan kebenaran isi artikel atau kecocokannya dengan klaim.</p>
+        }
+    </section>
+}
+}
+
+@code {
+    [Parameter] public UnifiedRecordDto? Record { get; set; }
+    [Parameter] public bool Detailed { get; set; }
+    /// <summary>Cari peringkat sendiri bila belum ada di cache (untuk satu publikasi, mis. panel detail).</summary>
+    [Parameter] public bool AutoLoad { get; set; }
+
+    private bool _loading;
+    private UnifiedRecordDto? _last;
+
+    protected override void OnInitialized() => Ranks.Changed += OnChanged;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!AutoLoad || Record is null || ReferenceEquals(Record, _last))
+        {
+            return;
+        }
+        _last = Record;
+        if (Ranks.Get(Record) is null)
+        {
+            _loading = true;
+            await Ranks.EnsureAsync([Record]);
+            _loading = false;
+        }
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Ranks.Changed -= OnChanged;
+
+    private static string SjrTitle(SjrRankDto s)
+    {
+        var c = System.Globalization.CultureInfo.CurrentCulture;
+        var cat = BestCategory(s);
+        return $"Kuartil terbaik menurut SCImago (SJR {s.Year}){(s.Sjr is { } v ? $", SJR {v.ToString("0.000", c)}" : "")}{(cat is null ? "" : $", {cat}")}.";
+    }
+
+    private static string? BestCategory(SjrRankDto s) =>
+        s.Categories.Where(k => k.Quartile == s.Quartile).Select(k => k.Name).FirstOrDefault();
+
+    private static string Day(string iso) =>
+        DateTimeOffset.TryParse(iso, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
+            ? d.ToLocalTime().ToString("d MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("id-ID"))
+            : iso;
+
+    private static async Task Open(string url)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
+        {
+            await Launcher.Default.OpenAsync(uri);
+        }
+    }
+}

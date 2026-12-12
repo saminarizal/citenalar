@@ -7,6 +7,7 @@
 @inject ISnackbar Snackbar
 @inject RecommendationTracker Tracker
 @inject IDialogService Dialogs
+@inject JournalRankService Ranks
 @implements IDisposable
 
 <PageTitle>Rekomendasi sitasi — CiteNalar</PageTitle>
@@ -182,6 +183,13 @@
                         Kueri <span class="cn-mono">@res.Query</span>@(res.QueryGenerated ? " (dibentuk dari klaim)" : "").
                         @res.TotalFound hasil dari @string.Join(", ", res.ProvidersSearched.Select(ProviderName)); @res.Assessed dinilai.
                     </p>
+                    @if (res.Candidates.Count > 0)
+                    {
+                        <details class="cn-small" open="@(_rankFilter.Count > 0)">
+                            <summary>Saring menurut peringkat jurnal@(_rankFilter.Count > 0 ? $" ({_rankFilter.Count} dipilih)" : "")</summary>
+                            <div class="mt-2"><JournalRankFilter Selected="@_rankFilter" SelectedChanged="@(v => _rankFilter = v)" /></div>
+                        </details>
+                    }
                     @foreach (var e in res.Errors) { <MudAlert Severity="Severity.Warning" Dense="true">@ProviderName(e.Provider): @e.Message</MudAlert> }
                     @if (_picked.Count > 0 || _para is not null || _paraBusy)
                     {
@@ -237,7 +245,7 @@
                         var ev = BestEvidence(cc);
                         <article class="cn-cand @(cc == _selected ? "is-on" : "")" @onclick="() => _selected = cc" tabindex="0" @onkeydown="@(e => { if (e.Key == "Enter") { _selected = cc; } })">
                             <div class="d-flex justify-space-between align-center gap-2">
-                                <span class="d-flex align-center gap-2"><StatusChip Status="@cc.Status" /><NoticeBadges Record="@cc.Record" /></span>
+                                <span class="d-flex align-center gap-2"><StatusChip Status="@cc.Status" /><NoticeBadges Record="@cc.Record" /><JournalRankBadges Record="@cc.Record" /></span>
                                 @if (cc.Assessed) { <span class="cn-small cn-muted cn-num">dukungan @F(cc.Entail) · bertentangan @F(cc.Contradict)</span> }
                                 else if (cc.LexicalSimilarity is { } lx) { <span class="cn-small cn-muted cn-num">kemiripan kata @F(lx)</span> }
                             </div>
@@ -287,6 +295,7 @@
                 <div class="mt-2"><StatusChip Status="@s.Status" Strong="true" /></div>
                 <NoticeBadges Record="@r" Detailed="true" />
                 <StatusExplainer Status="@(s.Assessed ? s.Status : "not_assessed")" Recommend="true" />
+                <JournalRankBadges Record="@r" Detailed="true" AutoLoad="true" />
 
                 <h3>Penilaian terhadap klaim</h3>
                 @if (s.Assessed)
@@ -398,7 +407,27 @@
         .OrderBy(c => ClaimSource.Rank(c.Status));
 
     private IEnumerable<RecommendCandidateDto> VisibleCandidates =>
-        _result is null ? [] : _result.Candidates.Where(c => _filter == "all" || c.Status == _filter);
+        _result is null ? [] : _result.Candidates.Where(c => (_filter == "all" || c.Status == _filter)
+            && (_rankFilter.Count == 0 || JournalRankService.Matches(Ranks.Get(c.Record), _rankFilter)));
+
+    private IReadOnlyCollection<string> _rankFilter = [];
+    private readonly HashSet<string> _rankTried = new(StringComparer.Ordinal);
+    private bool _rankLoading;
+
+    /// <summary>Kandidat datang bertahap dari pencarian di latar belakang; peringkat jurnal dicari untuk yang baru.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_rankLoading || _result is not { } res) { return; }
+        var fresh = res.Candidates.Select(c => c.Record).Where(r => _rankTried.Add(JournalRankService.KeyOf(r))).ToList();
+        if (fresh.Count == 0) { return; }
+        _rankLoading = true;
+        try
+        {
+            if (Ranks.SjrInfo is null) { await Ranks.RefreshInfoAsync(); }
+            if (await Ranks.EnsureAsync(fresh)) { StateHasChanged(); }
+        }
+        finally { _rankLoading = false; }
+    }
 
     protected override async Task OnInitializedAsync()
     {

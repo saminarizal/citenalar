@@ -1,0 +1,37 @@
+using CiteNalar.Application.Verification;
+using CiteNalar.Shared.Engine;
+
+namespace CiteNalar.Tests;
+
+public sealed class JournalRanksTests
+{
+    private static UnifiedRecordDto Rec(string? venue, params string[] issn) => new(
+        "c1", "t", [], 2024, venue, null, issn, null, null, null, false,
+        new IdentifiersDto(null, null, null, null, null, null, null), [], null, null, null, [], [],
+        new Dictionary<string, string>(), null, "single_source", [], [], []);
+
+    private static JournalRankDto Rank(string? q, int? sinta) => new(
+        "k",
+        q is null ? null : new SjrRankDto("J", q, 1.0, 2024, [], "Indonesia", null),
+        sinta is null ? null : new SintaRankDto("found", sinta, "J", null, "https://sinta", null, "2026-12-12T00:00:00+00:00", null),
+        null);
+
+    [Fact]
+    public void Key_prefers_smallest_valid_issn_then_venue()
+    {
+        Assert.Equal("issn:25483382", JournalRanks.KeyOf(Rec("X", "2548-3382", "2548-3374x")));
+        Assert.Equal("issn:1234567X", JournalRanks.KeyOf(Rec("X", "1234-567x")));
+        Assert.Equal("venue:jurnal a", JournalRanks.KeyOf(Rec(" Jurnal A ")));
+    }
+
+    [Fact]
+    public void Filter_matches_quartile_or_sinta_or_none()
+    {
+        Assert.True(JournalRanks.Matches(null, []));
+        Assert.True(JournalRanks.Matches(Rank("Q1", null), ["Q1", "Q2"]));
+        Assert.False(JournalRanks.Matches(Rank("Q3", null), ["Q1", "Q2"]));
+        Assert.True(JournalRanks.Matches(Rank("Q4", 2), ["S2"]));
+        Assert.True(JournalRanks.Matches(null, ["none"]));
+        Assert.False(JournalRanks.Matches(Rank(null, 3), ["none"]));
+    }
+}
