@@ -1,79 +1,96 @@
 name: lab-scifact
 
-# Eksperimen DS-EXT (SciFact) dengan protokol docs/16: tune di val (claims_train), uji sekali di test (claims_dev).
-# HANYA dijalankan manual: keluarannya adalah hasil eksperimen nyata dan diunggah sebagai artifact.
-# Data SciFact diunduh saat run (tidak disimpan di repo); lisensi data: lihat allenai/scifact LICENSE.md.
+# Cabang lab/llm-judge-resume: lanjutkan M5/M4 dari run 49213333605 (hanya item yang gagal dikirim ulang),
+# lalu bandingkan dengan M2/M6/M7 laporan Phase 4 (run 47469145139). Model lokal tidak dijalankan lagi.
 on:
   workflow_dispatch:
     inputs:
       limit:
-        description: "Batasi jumlah item per split (0 = semua)"
+        description: "tidak dipakai"
         default: "0"
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  scifact:
-    runs-on: xcode-27
-    timeout-minutes: 240
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
     defaults:
       run:
         working-directory: ai-engine
         shell: bash
-    env:
-      LIMIT: ${{ inputs.limit }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
-      - uses: actions/cache@v4
+      - run: uv sync --locked
+      - uses: actions/download-artifact@v4
         with:
-          path: .models
-          key: models-${{ runner.os }}-${{ hashFiles('ai-engine/app/model_management/__init__.py') }}
-      - run: uv sync --locked --extra ml
-      - name: Ensure models (pinned revisions)
-        run: |
-          uv run python -c "from pathlib import Path; from app.model_management import ModelManager, REGISTRY; \
-          mm = ModelManager(Path('../.models')); [mm.download(m) for m in REGISTRY if not mm.state(m).installed]"
-      - name: Download SciFact
-        run: |
-          curl -sSfL https://scifact.s3-us-west-2.amazonaws.com/release/latest/data.tar.gz | tar -xz -C "$RUNNER_TEMP"
-          sha256sum "$RUNNER_TEMP"/data/*.jsonl | tee runs-data-sha256.txt
-      - name: Import
-        run: uv run python -m app.lab import-scifact "$RUNNER_TEMP/data" --out "$RUNNER_TEMP/scifact.jsonl"
-      - name: Run M2/M3/M6/M7 (val → tune → test)
+          name: lab-scifact-runs
+          path: ai-engine/local
+          run-id: 47469145139
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: runs-llm
+          path: ai-engine/llm1
+          run-id: 49213333605
+          github-token: ${{ github.token }}
+      - name: Lanjutkan M5 dan M4 (item gagal saja)
+        timeout-minutes: 240
+        env:
+          LLM_BASE_URL: ${{ secrets.NINEROUTER_BASE_URL }}
+          LLM_API_KEY: ${{ secrets.NINEROUTER_API_KEY }}
         run: |
           set -euo pipefail
-          DS="$RUNNER_TEMP/scifact.jsonl"
-          for M in M2 M3 M6 M7; do
-            uv run python -m app.lab run --dataset "$DS" --method $M --split val --metadata-source provided \
-              --models-dir ../.models --out-dir runs/val --limit "$LIMIT"
-            RUN=$(ls -td runs/val/*-$M | head -1)
-            uv run python -m app.lab tune "$RUN" --out runs/tuned-$M.json
-            uv run python -m app.lab run --dataset "$DS" --method $M --split test --metadata-source provided \
-              --thresholds runs/tuned-$M.json --models-dir ../.models --out-dir runs/test --limit "$LIMIT"
-            if [ "$M" = M6 ] || [ "$M" = M7 ]; then
-              # Kalibrasi skor NLI: fit di val (Platt + isotonik), dinilai sekali di test (docs/16 §5)
-              uv run python -m app.lab calibrate "$RUN" --out runs/calibrators-$M.json
-              uv run python -m app.lab calibration-eval $(ls -td runs/test/*-$M | head -1) \
-                --calibrators runs/calibrators-$M.json > runs/calibration-test-$M.json
-            fi
+          curl -sSfL https://scifact.s3-us-west-2.amazonaws.com/release/latest/data.tar.gz | tar -xz -C "$RUNNER_TEMP"
+          mkdir -p llm && sha256sum "$RUNNER_TEMP"/data/*.jsonl | tee llm/runs-data-sha256.txt
+          uv run python -m app.lab import-scifact "$RUNNER_TEMP/data" --out "$RUNNER_TEMP/scifact.jsonl"
+          for M in M5 M4; do
+            PREV=$(ls -td llm1/runs/test/*-$M | head -1)
+            uv run python -m app.lab llm-judge --dataset "$RUNNER_TEMP/scifact.jsonl" --method $M --split test \
+              --model CiteNalar --allow-http --concurrency 2 --retries 6 --resume "$PREV" --out-dir llm/runs/test
           done
-          uv run python -m app.lab compare $(ls -td runs/test/*-M2 | head -1) $(ls -td runs/test/*-M3 | head -1) \
-            $(ls -td runs/test/*-M6 | head -1) $(ls -td runs/test/*-M7 | head -1) | tee runs/compare-vs-M2.json
-          # Kontribusi retrieval diuji langsung (M7 vs M6), bukan disimpulkan dari selisih masing-masing ke M2
-          uv run python -m app.lab compare $(ls -td runs/test/*-M6 | head -1) $(ls -td runs/test/*-M7 | head -1) \
-            | tee runs/compare-M7-vs-M6.json
-          for f in runs/test/*/metrics.json; do echo "== $f"; python3 -c "import json,sys; d=json.load(open('$f')); m=d['all']; \
-            print({k: m[k] for k in ('n','macro_f1','macro_f1_ci95','accuracy','abstention_rate')}); \
-            c=d.get('calibration'); c and print({'aurc': c['selective']['aurc'], 'risk@cov': c['selective']['risk_at_coverage'], \
-            **{t: (c[t]['ece'], c[t]['brier'], c[t]['n']) for t in ('entail_supported','contradict_contradictory') if t in c}})"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: lab-scifact-runs
-          path: |
-            ai-engine/runs
-            ai-engine/runs-data-sha256.txt
+          name: runs-llm-final
+          path: ai-engine/llm
+      - name: Galat 9Router
+        run: |
+          for M in M5 M4; do d=$(ls -td llm/runs/test/*-$M | head -1); echo "== $M"; python3 -c "
+          import json, collections
+          rows=[json.loads(l) for l in open('$d/trace.jsonl') if l.strip()]
+          bad=[r for r in rows if not r['parse_ok']]
+          print('gagal', len(bad), 'dari', len(rows))
+          for e, n in collections.Counter(r['error'] for r in bad).most_common(4): print(n, 'x', e)
+          print('urutan gagal (indeks):', [i for i, r in enumerate(rows) if not r['parse_ok']][:60])
+          "; done
+      - name: Bandingkan
+        run: |
+          set -euo pipefail
+          echo "SciFact mentah lama:"; cat local/runs-data-sha256.txt; echo "SciFact mentah baru:"; cat llm/runs-data-sha256.txt
+          R() { ls -td "$1"/runs/test/*-"$2" | head -1; }
+          mkdir -p cmp
+          uv run python -m app.lab compare "$(R local M7)" "$(R llm M5)" "$(R llm M4)" | tee cmp/vs-M7.json
+          uv run python -m app.lab compare "$(R local M6)" "$(R llm M5)" | tee cmp/M5-vs-M6.json
+          uv run python -m app.lab compare "$(R local M2)" "$(R llm M5)" "$(R llm M4)" | tee cmp/vs-M2.json
+          uv run python -m app.lab compare "$(R llm M5)" "$(R llm M4)" | tee cmp/M4-vs-M5.json
+          python3 - "$(R local M7)" "$(R llm M5)" <<'PY'
+          import json, sys
+          a = {json.loads(l)["citation_id"] for l in open(sys.argv[1] + "/predictions.jsonl") if l.strip()}
+          b = {json.loads(l)["citation_id"] for l in open(sys.argv[2] + "/predictions.jsonl") if l.strip()}
+          print(f"item M7 lama={len(a)} M5={len(b)} sama={len(a & b)} hanya-lama={len(a - b)} hanya-baru={len(b - a)}")
+          PY
+          for M in M2 M6 M7; do f="$(R local $M)/metrics.json"; echo "== $M"; python3 -c "import json; m=json.load(open('$f'))['all']; \
+            print({k: m[k] for k in ('n','macro_f1','macro_f1_ci95','accuracy','abstention_rate')}); print('per_class', {c: (v['f1'], v['support']) for c, v in m['per_class'].items()})"; done
+          for M in M5 M4; do d="$(R llm $M)"; echo "== $M"; python3 -c "import json; m=json.load(open('$d/metrics.json'))['all']; c=json.load(open('$d/config.json')); \
+            print({k: m[k] for k in ('n','macro_f1','macro_f1_ci95','accuracy','abstention_rate')}); print('per_class', {k: (v['f1'], v['support']) for k, v in m['per_class'].items()}); \
+            print('confusion', m['confusion']); print('summary', json.dumps(c['summary'])); print('duration_s', c['duration_s'])"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compare
+          path: ai-engine/cmp
