@@ -28,6 +28,6 @@ jobs:
         env:
           NINEROUTER_BASE_URL: ${{ secrets.NINEROUTER_BASE_URL }}
           NINEROUTER_API_KEY: ${{ secrets.NINEROUTER_API_KEY }}
-          NINEROUTER_MODEL: AgentCombo
+          NINEROUTER_MODEL: "AgentCombo,nvidia/meta/llama-3.3-70b-instruct"
           ALLOW_INSECURE_HTTP: "1"
         run: uv run python lab/probe_ninerouter.py

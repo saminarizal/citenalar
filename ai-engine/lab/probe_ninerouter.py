@@ -16,7 +16,8 @@ import httpx
 
 BASE = os.environ.get("NINEROUTER_BASE_URL", "").strip().rstrip("/")
 KEY = os.environ.get("NINEROUTER_API_KEY", "").strip()
-MODEL = os.environ.get("NINEROUTER_MODEL", "AgentCombo").strip()
+MODELS = [m.strip() for m in os.environ.get("NINEROUTER_MODEL", "AgentCombo").split(",") if m.strip()]
+MODEL = MODELS[0]
 ALLOW_HTTP = os.environ.get("ALLOW_INSECURE_HTTP", "") == "1"
 
 PROMPT = (
@@ -33,7 +34,7 @@ CASES = [
     (
         "CONTRADICT",
         "Vitamin X supplementation reduces fracture risk in older women.",
-        "In a randomized trial of 2,000 women aged over 70, vitamin X supplementation did not reduce fractures; "
+        "In a randomized trial of 2,000 women over 70, vitamin X supplementation did not reduce fractures; "
         "the supplemented group had a higher fracture rate (hazard ratio 1.26).",
     ),
     (
@@ -95,48 +96,52 @@ def main() -> int:
         r = c.get(f"{BASE}/models")
         print(f"GET /models TANPA kunci -> {r.status_code} (harus 401/403 bila 'require API key' aktif)")
 
-        ok = 0
-        for rnd in range(2):
-            for gold, claim, abstract in CASES:
-                body = {
-                    "model": MODEL,
-                    "stream": False,
-                    "temperature": 0,
-                    "max_tokens": 200,
-                    "messages": [
-                        {"role": "system", "content": PROMPT},
-                        {"role": "user", "content": f"Claim: {claim}\nAbstract: {abstract}"},
-                    ],
-                }
-                t = time.perf_counter()
-                try:
-                    r = c.post(f"{BASE}/chat/completions", headers=h, json=body)
-                except Exception as exc:
-                    print(f"[{rnd}] {gold}: GALAT {type(exc).__name__} {str(exc)[:150]}")
-                    continue
-                dt = time.perf_counter() - t
-                if r.status_code != 200:
-                    print(f"[{rnd}] {gold}: HTTP {r.status_code} {r.text[:200]}")
-                    continue
-                j, txt, fmt = parse_body(r.text)
-                if rnd == 0 and gold == "SUPPORT":
-                    print(
-                        f"  format jawaban: {fmt}; content-type={r.headers.get('content-type')}; "
-                        f"200 char awal: {r.text[:200]!r}"
-                    )
-                label = None
-                if "{" in txt and "}" in txt:
+        for model in MODELS:
+            print(f"\n=== model diminta: {model} ===")
+            ok = 0
+            for rnd in range(2):
+                for gold, claim, abstract in CASES:
+                    body = {
+                        "model": model,
+                        "stream": False,
+                        "temperature": 0,
+                        "max_tokens": 4096,
+                        "messages": [
+                            {"role": "system", "content": PROMPT},
+                            {"role": "user", "content": f"Claim: {claim}\nAbstract: {abstract}"},
+                        ],
+                    }
+                    t = time.perf_counter()
                     try:
-                        label = json.loads(txt[txt.index("{") : txt.rindex("}") + 1]).get("label")
-                    except json.JSONDecodeError:
-                        label = None
-                ok += label == gold
-                hdr = {k: v for k, v in r.headers.items() if "model" in k.lower() or "provider" in k.lower()}
-                print(
-                    f"[{rnd}] gold={gold} pred={label} | model_dijawab={j.get('model')!r} hdr={hdr} "
-                    f"| {dt:.1f}s | usage={j.get('usage')}"
-                )
-        print(f"\nBenar {ok}/{2 * len(CASES)} (uji koneksi, BUKAN evaluasi).")
+                        r = c.post(f"{BASE}/chat/completions", headers=h, json=body)
+                    except Exception as exc:
+                        print(f"[{rnd}] {gold}: GALAT {type(exc).__name__} {str(exc)[:150]}")
+                        continue
+                    dt = time.perf_counter() - t
+                    if r.status_code != 200:
+                        print(f"[{rnd}] {gold}: HTTP {r.status_code} {r.text[:200]}")
+                        continue
+                    j, txt, fmt = parse_body(r.text)
+                    if rnd == 0 and gold == "SUPPORT":
+                        print(
+                            f"  format jawaban: {fmt}; content-type={r.headers.get('content-type')}; "
+                            f"200 char awal: {r.text[:200]!r}"
+                        )
+                    label = None
+                    if "{" in txt and "}" in txt:
+                        try:
+                            label = json.loads(txt[txt.index("{") : txt.rindex("}") + 1]).get("label")
+                        except json.JSONDecodeError:
+                            label = None
+                    ok += label == gold
+                    hdr = {
+                        k: v for k, v in r.headers.items() if "model" in k.lower() or "provider" in k.lower()
+                    }
+                    print(
+                        f"[{rnd}] gold={gold} pred={label} | model_dijawab={j.get('model')!r} hdr={hdr} "
+                        f"| {dt:.1f}s | usage={j.get('usage')}"
+                    )
+            print(f"\nBenar {ok}/{2 * len(CASES)} (uji koneksi, BUKAN evaluasi).")
     return 0
 
 
