@@ -1,0 +1,98 @@
+"""Uji koneksi 9Router untuk baseline LLM-judge (Lab tesis). Kunci dibaca dari env dan tidak dicetak.
+
+Hanya mengirim pasangan klaim-abstrak SINTETIS (bukan data pengguna). Mencatat model yang benar-benar
+menjawab di setiap panggilan, karena model "combo" 9Router bisa berpindah model lewat fallback.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from urllib.parse import urlparse
+
+import httpx
+
+BASE = os.environ.get("NINEROUTER_BASE_URL", "").strip().rstrip("/")
+KEY = os.environ.get("NINEROUTER_API_KEY", "").strip()
+MODEL = os.environ.get("NINEROUTER_MODEL", "AgentCombo").strip()
+ALLOW_HTTP = os.environ.get("ALLOW_INSECURE_HTTP", "") == "1"
+
+PROMPT = (
+    "You verify whether an abstract supports a scientific claim. Reply with ONE JSON object only: "
+    '{"label": "SUPPORT" | "CONTRADICT" | "NOT_ENOUGH_INFO", "rationale": "<one sentence>"}.'
+)
+CASES = [
+    ("SUPPORT", "Regular aerobic exercise lowers resting blood pressure in adults with hypertension.",
+     "In a 12-week randomized trial of 120 adults with stage 1 hypertension, the aerobic training group "
+     "showed a mean reduction of 7 mmHg in resting systolic blood pressure versus no change in controls."),
+    ("CONTRADICT", "Vitamin X supplementation reduces fracture risk in older women.",
+     "In a randomized trial of 2,000 women aged over 70, vitamin X supplementation did not reduce fractures; "
+     "the supplemented group had a higher fracture rate (hazard ratio 1.26)."),
+    ("NOT_ENOUGH_INFO", "Drug Y improves memory in patients with Alzheimer's disease.",
+     "We describe the synthesis and crystal structure of compound Y and its solubility in water and ethanol."),
+]
+
+
+def main() -> int:
+    print("base_url ada:", bool(BASE), "| kunci ada:", bool(KEY), "| model:", MODEL)
+    if not BASE or not KEY:
+        print("GAGAL: secret NINEROUTER_BASE_URL / NINEROUTER_API_KEY tidak terbaca.")
+        return 1
+    u = urlparse(BASE)
+    print("skema:", u.scheme, "| host:", u.hostname, "| port:", u.port)
+    if u.scheme != "https":
+        if not ALLOW_HTTP:
+            print("DITOLAK: alamat bukan https dan ALLOW_INSECURE_HTTP tidak diset.")
+            return 1
+        print("PERINGATAN: koneksi TIDAK terenkripsi (http). Kunci dikirim tanpa enkripsi.")
+    h = {"Authorization": f"Bearer {KEY}"}
+    with httpx.Client(timeout=120) as c:
+        t = time.perf_counter()
+        try:
+            r = c.get(f"{BASE}/models", headers=h)
+            ids = [m.get("id") for m in r.json().get("data", [])] if r.status_code == 200 else []
+            print(f"GET /models -> {r.status_code} ({time.perf_counter() - t:.1f}s), {len(ids)} model;"
+                  f" '{MODEL}' ada: {MODEL in ids}")
+            print("  contoh model:", ids[:15])
+        except Exception as exc:  # noqa: BLE001
+            print("GET /models GALAT:", type(exc).__name__, str(exc)[:200])
+            return 1
+        r = c.get(f"{BASE}/models")
+        print(f"GET /models TANPA kunci -> {r.status_code} (harus 401/403 bila 'require API key' aktif)")
+
+        ok = 0
+        for rnd in range(2):
+            for gold, claim, abstract in CASES:
+                body = {"model": MODEL, "temperature": 0, "max_tokens": 200, "messages": [
+                    {"role": "system", "content": PROMPT},
+                    {"role": "user", "content": f"Claim: {claim}\nAbstract: {abstract}"}]}
+                t = time.perf_counter()
+                try:
+                    r = c.post(f"{BASE}/chat/completions", headers=h, json=body)
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[{rnd}] {gold}: GALAT {type(exc).__name__} {str(exc)[:150]}")
+                    continue
+                dt = time.perf_counter() - t
+                if r.status_code != 200:
+                    print(f"[{rnd}] {gold}: HTTP {r.status_code} {r.text[:200]}")
+                    continue
+                j = r.json()
+                txt = (j.get("choices") or [{}])[0].get("message", {}).get("content") or ""
+                label = None
+                try:
+                    s = txt[txt.index("{"): txt.rindex("}") + 1]
+                    label = json.loads(s).get("label")
+                except Exception:  # noqa: BLE001
+                    pass
+                ok += label == gold
+                hdr = {k: v for k, v in r.headers.items() if "model" in k.lower() or "provider" in k.lower()}
+                print(f"[{rnd}] gold={gold} pred={label} | model_dijawab={j.get('model')!r} hdr={hdr} "
+                      f"| {dt:.1f}s | usage={j.get('usage')}")
+        print(f"\nBenar {ok}/{2 * len(CASES)} (uji koneksi, BUKAN evaluasi).")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
