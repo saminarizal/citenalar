@@ -24,15 +24,46 @@ PROMPT = (
     '{"label": "SUPPORT" | "CONTRADICT" | "NOT_ENOUGH_INFO", "rationale": "<one sentence>"}.'
 )
 CASES = [
-    ("SUPPORT", "Regular aerobic exercise lowers resting blood pressure in adults with hypertension.",
-     "In a 12-week randomized trial of 120 adults with stage 1 hypertension, the aerobic training group "
-     "showed a mean reduction of 7 mmHg in resting systolic blood pressure versus no change in controls."),
-    ("CONTRADICT", "Vitamin X supplementation reduces fracture risk in older women.",
-     "In a randomized trial of 2,000 women aged over 70, vitamin X supplementation did not reduce fractures; "
-     "the supplemented group had a higher fracture rate (hazard ratio 1.26)."),
-    ("NOT_ENOUGH_INFO", "Drug Y improves memory in patients with Alzheimer's disease.",
-     "We describe the synthesis and crystal structure of compound Y and its solubility in water and ethanol."),
+    (
+        "SUPPORT",
+        "Regular aerobic exercise lowers resting blood pressure in adults with hypertension.",
+        "In a 12-week randomized trial of 120 adults with stage 1 hypertension, the aerobic training group "
+        "showed a mean reduction of 7 mmHg in resting systolic blood pressure versus no change in controls.",
+    ),
+    (
+        "CONTRADICT",
+        "Vitamin X supplementation reduces fracture risk in older women.",
+        "In a randomized trial of 2,000 women aged over 70, vitamin X supplementation did not reduce fractures; "
+        "the supplemented group had a higher fracture rate (hazard ratio 1.26).",
+    ),
+    (
+        "NOT_ENOUGH_INFO",
+        "Drug Y improves memory in patients with Alzheimer's disease.",
+        "We describe the synthesis and crystal structure of compound Y and its solubility in water.",
+    ),
 ]
+
+
+def parse_body(raw: str) -> tuple[dict, str, str]:
+    """JSON biasa, atau stream (SSE 'data: ...' / JSON per baris): gabungkan potongan isi."""
+    try:
+        j = json.loads(raw)
+        return j, (j.get("choices") or [{}])[0].get("message", {}).get("content") or "", "json"
+    except json.JSONDecodeError:
+        pass
+    parts, last = [], {}
+    for line in raw.splitlines():
+        line = line.strip().removeprefix("data:").strip()
+        if not line or line == "[DONE]":
+            continue
+        try:
+            chunk = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        last = chunk | {"usage": chunk.get("usage") or last.get("usage")}
+        ch = (chunk.get("choices") or [{}])[0]
+        parts.append((ch.get("delta") or {}).get("content") or (ch.get("message") or {}).get("content") or "")
+    return last, "".join(parts), "stream"
 
 
 def main() -> int:
@@ -53,10 +84,12 @@ def main() -> int:
         try:
             r = c.get(f"{BASE}/models", headers=h)
             ids = [m.get("id") for m in r.json().get("data", [])] if r.status_code == 200 else []
-            print(f"GET /models -> {r.status_code} ({time.perf_counter() - t:.1f}s), {len(ids)} model;"
-                  f" '{MODEL}' ada: {MODEL in ids}")
+            print(
+                f"GET /models -> {r.status_code} ({time.perf_counter() - t:.1f}s), {len(ids)} model;"
+                f" '{MODEL}' ada: {MODEL in ids}"
+            )
             print("  contoh model:", ids[:15])
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             print("GET /models GALAT:", type(exc).__name__, str(exc)[:200])
             return 1
         r = c.get(f"{BASE}/models")
@@ -65,31 +98,44 @@ def main() -> int:
         ok = 0
         for rnd in range(2):
             for gold, claim, abstract in CASES:
-                body = {"model": MODEL, "temperature": 0, "max_tokens": 200, "messages": [
-                    {"role": "system", "content": PROMPT},
-                    {"role": "user", "content": f"Claim: {claim}\nAbstract: {abstract}"}]}
+                body = {
+                    "model": MODEL,
+                    "stream": False,
+                    "temperature": 0,
+                    "max_tokens": 200,
+                    "messages": [
+                        {"role": "system", "content": PROMPT},
+                        {"role": "user", "content": f"Claim: {claim}\nAbstract: {abstract}"},
+                    ],
+                }
                 t = time.perf_counter()
                 try:
                     r = c.post(f"{BASE}/chat/completions", headers=h, json=body)
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     print(f"[{rnd}] {gold}: GALAT {type(exc).__name__} {str(exc)[:150]}")
                     continue
                 dt = time.perf_counter() - t
                 if r.status_code != 200:
                     print(f"[{rnd}] {gold}: HTTP {r.status_code} {r.text[:200]}")
                     continue
-                j = r.json()
-                txt = (j.get("choices") or [{}])[0].get("message", {}).get("content") or ""
+                j, txt, fmt = parse_body(r.text)
+                if rnd == 0 and gold == "SUPPORT":
+                    print(
+                        f"  format jawaban: {fmt}; content-type={r.headers.get('content-type')}; "
+                        f"200 char awal: {r.text[:200]!r}"
+                    )
                 label = None
-                try:
-                    s = txt[txt.index("{"): txt.rindex("}") + 1]
-                    label = json.loads(s).get("label")
-                except Exception:  # noqa: BLE001
-                    pass
+                if "{" in txt and "}" in txt:
+                    try:
+                        label = json.loads(txt[txt.index("{") : txt.rindex("}") + 1]).get("label")
+                    except json.JSONDecodeError:
+                        label = None
                 ok += label == gold
                 hdr = {k: v for k, v in r.headers.items() if "model" in k.lower() or "provider" in k.lower()}
-                print(f"[{rnd}] gold={gold} pred={label} | model_dijawab={j.get('model')!r} hdr={hdr} "
-                      f"| {dt:.1f}s | usage={j.get('usage')}")
+                print(
+                    f"[{rnd}] gold={gold} pred={label} | model_dijawab={j.get('model')!r} hdr={hdr} "
+                    f"| {dt:.1f}s | usage={j.get('usage')}"
+                )
         print(f"\nBenar {ok}/{2 * len(CASES)} (uji koneksi, BUKAN evaluasi).")
     return 0
 
