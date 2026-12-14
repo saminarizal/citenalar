@@ -87,7 +87,7 @@ def main() -> int:
             ids = [m.get("id") for m in r.json().get("data", [])] if r.status_code == 200 else []
             print(
                 f"GET /models -> {r.status_code} ({time.perf_counter() - t:.1f}s), {len(ids)} model;"
-                f" '{MODEL}' ada: {MODEL in ids}"
+                f" '{MODEL}' ada: {MODEL in ids}; mirip: {[i for i in ids if 'citenalar' in str(i).lower()]}"
             )
             print("  contoh model:", ids[:15])
         except Exception as exc:
