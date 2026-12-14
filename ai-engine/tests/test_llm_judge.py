@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -97,3 +98,60 @@ def test_judge_items_records_answering_model_and_failures(monkeypatch: pytest.Mo
     assert s["parse_ok"] == 2 and s["failed"] == 2
     assert s["models_answered"]["nvidia/model-b"] == 1
     assert "rahasia" not in json.dumps([t.model_dump() for t in traces])
+
+
+def test_transient_upstream_errors_are_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lj, "BACKOFF", 0.0)
+    calls = {"n": 0}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] < 3:  # 9Router membungkus galat upstream sementara sebagai 400
+            return httpx.Response(
+                400, text='{"error":{"message":"Upstream request failed: Model is unavailable."}}'
+            )
+        return httpx.Response(200, json=_reply('{"label": "NOT_ENOUGH_INFO"}'))
+
+    ep = lj.Endpoint(base_url="https://router.example/v1", api_key="k", model="CiteNalar")
+    rows = asyncio.run(
+        lj.judge_items(
+            [_item(9)], ep, "M5", retries=3, progress_every=0, transport=httpx.MockTransport(handler)
+        )
+    )
+    assert rows[0][0].pred == "insufficient_evidence" and rows[0][1].attempts == 3
+    assert lj.transient(400, "Model is unavailable") and not lj.transient(400, "invalid model name")
+    assert lj.transient(429, "") and lj.transient(503, "") and not lj.transient(410, "end of life")
+
+
+def test_resume_reuses_only_successful_items(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lj, "BACKOFF", 0.0)
+    from app.lab import write_jsonl
+
+    items = [_item(0), _item(1)]
+    ok = lj.Trace(
+        citation_id="x-0", model_requested="CiteNalar", model_answered="m", label_raw="SUPPORT", parse_ok=True
+    )
+    bad = lj.Trace(citation_id="x-1", model_requested="CiteNalar", error="HTTP 400: unavailable")
+    write_jsonl(
+        tmp_path / "predictions.jsonl",
+        [lj.to_prediction(items[0], ok, "M5"), lj.to_prediction(items[1], bad, "M5")],
+    )
+    write_jsonl(tmp_path / "trace.jsonl", [ok, bad])
+    cfg = {"method": "M5", "llm": {"model_requested": "CiteNalar", "prompt_sha256": lj.prompt_sha256()}}
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    reuse = lj.load_reusable(tmp_path, "CiteNalar", "M5")
+    assert set(reuse) == {"x-0"}
+    with pytest.raises(ValueError):
+        lj.load_reusable(tmp_path, "model-lain", "M5")
+    sent: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(req.content)["messages"][1]["content"])
+        return httpx.Response(200, json=_reply('{"label": "CONTRADICT"}'))
+
+    ep = lj.Endpoint(base_url="https://router.example/v1", api_key="k", model="CiteNalar")
+    rows = asyncio.run(
+        lj.judge_items(items, ep, "M5", progress_every=0, transport=httpx.MockTransport(handler), reuse=reuse)
+    )
+    assert [p.pred for p, _ in rows] == ["supported", "contradictory"]
+    assert len(sent) == 1 and "Klaim sintetis 1." in sent[0]

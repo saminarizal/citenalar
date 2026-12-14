@@ -15,6 +15,7 @@ import hashlib
 import json
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlparse
 
@@ -97,6 +98,18 @@ def parse_content(text: str) -> tuple[str | None, str | None]:
     return (hits[0], None) if len(hits) == 1 else (None, None)
 
 
+TRANSIENT_HINTS = ("unavailable", "rate limit", "rate_limit", "quota", "overloaded", "capacity", "try again")
+
+
+def transient(status: int, text: str) -> bool:
+    """Galat yang bisa pulih: 408/429/5xx, atau 400 dari router yang membungkus galat upstream sementara
+    (mis. 9Router: 'Upstream request failed: Model is unavailable')."""
+    if status in (408, 409, 425, 429) or status >= 500:
+        return True
+    low = text.lower()
+    return any(h in low for h in TRANSIENT_HINTS)
+
+
 def user_message(method: LlmMethod, item: LabItem) -> str:
     return PROMPTS[method].format(
         claim=item.claim_text, title=item.reference_title or "(no title)", abstract=item.abstract or ""
@@ -134,10 +147,10 @@ async def judge_one(
             await asyncio.sleep(min(30, 2**attempt) * BACKOFF)
             continue
         if r.status_code != 200:
-            tr.error = f"HTTP {r.status_code}: {r.text[:160]}"
-            if r.status_code in (400, 401, 403, 404, 410):
+            tr.error = f"HTTP {r.status_code}: {r.text[:240]}"
+            if r.status_code in (400, 401, 403, 404, 410) and not transient(r.status_code, r.text):
                 break  # tidak akan pulih dengan mengulang
-            await asyncio.sleep(min(60, 2 ** (attempt + 1)) * BACKOFF)
+            await asyncio.sleep(min(120, 5 * 2**attempt) * BACKOFF)
             continue
         try:
             j = r.json()
@@ -185,8 +198,11 @@ async def judge_items(
     retries: int = 3,
     progress_every: int = 25,
     transport: httpx.AsyncBaseTransport | None = None,
+    reuse: dict[str, tuple[Prediction, Trace]] | None = None,
 ) -> list[tuple[Prediction, Trace]]:
+    """reuse: item yang sudah terbaca dari run sebelumnya (model & prompt sama) tidak dikirim ulang."""
     ep.check()
+    todo = [i for i in items if not reuse or i.citation_id not in reuse]
     sem = asyncio.Semaphore(concurrency)
     done = 0
 
@@ -198,10 +214,39 @@ async def judge_items(
                 tr = await judge_one(client, ep, method, it, max_tokens, retries)
             done += 1
             if progress_every and done % progress_every == 0:
-                print(f"  {method}: {done}/{len(items)}", flush=True)
+                print(f"  {method}: {done}/{len(todo)}", flush=True)
             return to_prediction(it, tr, method), tr
 
-        return list(await asyncio.gather(*(one(i) for i in items)))
+        rows = list(await asyncio.gather(*(one(i) for i in todo)))
+    by_id = {p.citation_id: (p, t) for p, t in rows} | (reuse or {})
+    return [by_id[i.citation_id] for i in items]
+
+
+def load_reusable(run_dir: Path, model: str, method: LlmMethod) -> dict[str, tuple[Prediction, Trace]]:
+    """Ambil item yang berhasil dari run sebelumnya; tolak bila model, metode, atau prompt berbeda."""
+    cfg = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
+    llm = cfg.get("llm") or {}
+    if (
+        cfg.get("method") != method
+        or llm.get("model_requested") != model
+        or llm.get("prompt_sha256") != prompt_sha256()
+    ):
+        raise ValueError("run sebelumnya memakai metode/model/prompt lain; tidak bisa dilanjutkan")
+    preds = {
+        p.citation_id: p
+        for p in (
+            Prediction.model_validate_json(x)
+            for x in (run_dir / "predictions.jsonl").read_text(encoding="utf-8").splitlines()
+            if x.strip()
+        )
+    }
+    out: dict[str, tuple[Prediction, Trace]] = {}
+    for line in (run_dir / "trace.jsonl").read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            t = Trace.model_validate_json(line)
+            if t.parse_ok and t.citation_id in preds:
+                out[t.citation_id] = (preds[t.citation_id], t)
+    return out
 
 
 def summarize(traces: list[Trace]) -> dict[str, Any]:

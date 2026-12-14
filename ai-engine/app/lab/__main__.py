@@ -588,9 +588,20 @@ def cmd_llm_judge(a: argparse.Namespace) -> int:
     if not items:
         raise SystemExit("Tidak ada item untuk split ini.")
     ep = lj.Endpoint(base_url=base, api_key=key, model=a.model, allow_http=a.allow_http)
+    reuse = lj.load_reusable(Path(a.resume), a.model, a.method) if a.resume else None
+    if reuse is not None:
+        print(f"Melanjutkan {a.resume}: {len(reuse)} item dipakai ulang, sisanya dikirim lagi.")
     t0 = time.perf_counter()
     rows = asyncio.run(
-        lj.judge_items(items, ep, a.method, concurrency=a.concurrency, max_tokens=a.max_tokens)
+        lj.judge_items(
+            items,
+            ep,
+            a.method,
+            concurrency=a.concurrency,
+            max_tokens=a.max_tokens,
+            retries=a.retries,
+            reuse=reuse,
+        )
     )
     preds, traces = [p for p, _ in rows], [t for _, t in rows]
     out = Path(a.out_dir) / now_id(a.method)
@@ -624,6 +635,8 @@ def cmd_llm_judge(a: argparse.Namespace) -> int:
         "summary": summary,
         "dataset": {"path": a.dataset, "sha256": sha256_file(Path(a.dataset))},
         "seed": a.seed,
+        "resumed_from": a.resume,
+        "reused_items": len(reuse or {}),
         "duration_s": elapsed(t0),
     }
     (out / "config.json").write_text(json.dumps(config, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -763,6 +776,8 @@ def main(argv: list[str] | None = None) -> int:
     lj.add_argument("--allow-http", action="store_true", help="izinkan endpoint http (tidak terenkripsi)")
     lj.add_argument("--concurrency", type=int, default=3)
     lj.add_argument("--max-tokens", type=int, default=4096)
+    lj.add_argument("--retries", type=int, default=6)
+    lj.add_argument("--resume", help="direktori run sebelumnya: item yang berhasil dipakai ulang")
     lj.add_argument("--limit", type=int, default=0)
     lj.add_argument("--seed", type=int, default=13)
     lj.add_argument("--out-dir", default="runs")
