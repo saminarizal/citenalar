@@ -569,6 +569,73 @@ def cmd_meta_errors(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_llm_judge(a: argparse.Namespace) -> int:
+    """Baseline M4/M5 lewat endpoint kompatibel OpenAI (khusus eksperimen, D7). Kunci dari env."""
+    import os
+    from urllib.parse import urlparse
+
+    from app.lab import llm_judge as lj
+
+    base = os.environ.get(a.base_url_env, "").strip()
+    key = os.environ.get(a.api_key_env, "").strip()
+    if not base or not key:
+        raise SystemExit(f"Env {a.base_url_env} / {a.api_key_env} kosong.")
+    items = load_items(Path(a.dataset))
+    if a.split != "all":
+        items = [i for i in items if i.split == a.split]
+    if a.limit:
+        items = items[: a.limit]
+    if not items:
+        raise SystemExit("Tidak ada item untuk split ini.")
+    ep = lj.Endpoint(base_url=base, api_key=key, model=a.model, allow_http=a.allow_http)
+    t0 = time.perf_counter()
+    rows = asyncio.run(
+        lj.judge_items(items, ep, a.method, concurrency=a.concurrency, max_tokens=a.max_tokens)
+    )
+    preds, traces = [p for p, _ in rows], [t for _, t in rows]
+    out = Path(a.out_dir) / now_id(a.method)
+    out.mkdir(parents=True, exist_ok=True)
+    write_jsonl(out / "predictions.jsonl", preds)
+    write_jsonl(out / "trace.jsonl", traces)
+    metrics = {
+        "all": compute_metrics([p.gold for p in preds], [p.pred for p in preds], seed=a.seed).model_dump()
+    }
+    (out / "metrics.json").write_text(json.dumps(metrics, indent=2, ensure_ascii=False), encoding="utf-8")
+    summary = lj.summarize(traces)
+    u = urlparse(base)
+    config = {
+        "run_id": out.name,
+        "method": a.method,
+        "split": a.split,
+        "n_items": len(items),
+        "llm": {
+            "model_requested": a.model,
+            "endpoint_host": u.hostname,
+            "endpoint_scheme": u.scheme,
+            "temperature": 0,
+            "max_tokens": a.max_tokens,
+            "prompt_version": lj.PROMPT_VERSION,
+            "prompt_sha256": lj.prompt_sha256(),
+            "system_prompt": lj.SYSTEM,
+            "user_template": lj.PROMPTS[a.method],
+            "label_map": lj.LABEL_MAP,
+            "unparsed_label": lj.PARSE_FAILED,
+        },
+        "summary": summary,
+        "dataset": {"path": a.dataset, "sha256": sha256_file(Path(a.dataset))},
+        "seed": a.seed,
+        "duration_s": elapsed(t0),
+    }
+    (out / "config.json").write_text(json.dumps(config, indent=2, ensure_ascii=False), encoding="utf-8")
+    m = metrics["all"]
+    print(
+        f"{out}: n={m['n']} macro-F1={m['macro_f1']} CI95={m['macro_f1_ci95']} "
+        f"akurasi={m['accuracy']} abstain={m['abstention_rate']}"
+    )
+    print(json.dumps(summary, ensure_ascii=False))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m app.lab")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -686,6 +753,20 @@ def main(argv: list[str] | None = None) -> int:
     ad.add_argument("--out", required=True)
     ad.add_argument("--version", default="ds-support-pilot-0.1.0")
     ad.set_defaults(fn=cmd_adjudicate)
+    lj = sub.add_parser("llm-judge", help="baseline M4/M5 lewat endpoint LLM kompatibel OpenAI (D7)")
+    lj.add_argument("--dataset", required=True)
+    lj.add_argument("--method", required=True, choices=["M4", "M5"])
+    lj.add_argument("--split", default="test", choices=["train", "val", "test", "all"])
+    lj.add_argument("--model", required=True)
+    lj.add_argument("--base-url-env", default="LLM_BASE_URL")
+    lj.add_argument("--api-key-env", default="LLM_API_KEY")
+    lj.add_argument("--allow-http", action="store_true", help="izinkan endpoint http (tidak terenkripsi)")
+    lj.add_argument("--concurrency", type=int, default=3)
+    lj.add_argument("--max-tokens", type=int, default=4096)
+    lj.add_argument("--limit", type=int, default=0)
+    lj.add_argument("--seed", type=int, default=13)
+    lj.add_argument("--out-dir", default="runs")
+    lj.set_defaults(fn=cmd_llm_judge)
     a = ap.parse_args(argv)
     return int(a.fn(a))
 
