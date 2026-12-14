@@ -38,6 +38,16 @@ jobs:
           path: ai-engine/llm
           run-id: 49213333605
           github-token: ${{ github.token }}
+      - name: Galat 9Router
+        run: |
+          for M in M5 M4; do d=$(ls -td llm/runs/test/*-$M | head -1); echo "== $M"; python3 -c "
+          import json, collections
+          rows=[json.loads(l) for l in open('$d/trace.jsonl') if l.strip()]
+          bad=[r for r in rows if not r['parse_ok']]
+          print('gagal', len(bad), 'dari', len(rows))
+          for e, n in collections.Counter(r['error'] for r in bad).most_common(4): print(n, 'x', e)
+          print('urutan gagal (indeks):', [i for i, r in enumerate(rows) if not r['parse_ok']][:60])
+          "; done
       - name: Bandingkan
         run: |
           set -euo pipefail
