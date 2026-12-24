@@ -155,3 +155,63 @@ def test_resume_reuses_only_successful_items(tmp_path: Path, monkeypatch: pytest
     )
     assert [p.pred for p, _ in rows] == ["supported", "contradictory"]
     assert len(sent) == 1 and "Klaim sintetis 1." in sent[0]
+
+
+def _ep() -> lj.Endpoint:
+    return lj.Endpoint(base_url="https://router.example/v1", api_key="k", model="CiteNalar")
+
+
+def test_status_offline_when_server_is_off() -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused", request=req)
+
+    st = asyncio.run(lj.check_status(_ep(), transport=httpx.MockTransport(handler)))
+    assert st.state == "offline" and "mati" in st.message
+
+
+def test_status_states() -> None:
+    def make(models: int, chat: int, text: str = "") -> httpx.MockTransport:
+        def handler(req: httpx.Request) -> httpx.Response:
+            if req.url.path.endswith("/models"):
+                return httpx.Response(models, json={"data": [{"id": "CiteNalar"}]})
+            if chat == 200:
+                return httpx.Response(200, json=_reply("OK", model="nvidia/x"))
+            return httpx.Response(chat, text=text)
+
+        return httpx.MockTransport(handler)
+
+    ok = asyncio.run(lj.check_status(_ep(), transport=make(200, 200)))
+    assert ok.state == "connected" and ok.answered_by == "nvidia/x" and ok.model_listed is True
+    assert asyncio.run(lj.check_status(_ep(), transport=make(401, 200))).state == "unauthorized"
+    busy = make(200, 400, '{"error":{"message":"Upstream request failed: Model is unavailable."}}')
+    assert asyncio.run(lj.check_status(_ep(), transport=busy)).state == "model_unavailable"
+    assert asyncio.run(lj.check_status(_ep(), transport=make(500, 200))).state == "error"
+
+
+def test_server_switched_off_mid_run_skips_rest(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lj, "BACKOFF", 0.0)
+    calls = {"n": 0}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] <= 2:
+            return httpx.Response(200, json=_reply('{"label": "SUPPORT"}'))
+        raise httpx.ConnectError("connection refused", request=req)
+
+    rows = asyncio.run(
+        lj.judge_items(
+            [_item(i) for i in range(10)],
+            _ep(),
+            "M5",
+            concurrency=1,
+            retries=3,
+            progress_every=0,
+            transport=httpx.MockTransport(handler),
+        )
+    )
+    traces = [t for _, t in rows]
+    assert sum(t.parse_ok for t in traces) == 2
+    assert all(t.skipped and t.error == lj.OFFLINE_SKIP for t in traces[3:])
+    s = lj.summarize(traces)
+    assert s["skipped_offline"] >= 7 and s["failed"] <= 1
+    assert calls["n"] <= 2 + 4  # berhenti setelah 4 galat koneksi berturut-turut, tidak menembak 8 item lagi

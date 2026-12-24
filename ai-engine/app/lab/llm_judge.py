@@ -66,6 +66,7 @@ class Trace(BaseModel):
     completion_tokens: int | None = None
     reasoning_tokens: int | None = None
     error: str | None = None
+    skipped: bool = False  # tidak terkirim karena 9Router/endpoint terputus; diulang lewat --resume
 
 
 @dataclass(frozen=True)
@@ -81,6 +82,97 @@ class Endpoint:
             raise ValueError("base_url tidak valid")
         if u.scheme == "http" and not self.allow_http:
             raise ValueError("base_url memakai http; set allow_http untuk eksperimen ini secara eksplisit")
+
+
+OFFLINE_SKIP = "dilewati: endpoint LLM terputus (server mati atau tidak terjangkau)"
+CONNECTION_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.RemoteProtocolError)
+StatusState = Literal["connected", "offline", "unauthorized", "model_unavailable", "error"]
+STATUS_TEXT: dict[str, str] = {
+    "connected": "Terhubung: endpoint aktif dan model menjawab.",
+    "offline": "Tidak terhubung: server mati atau tidak terjangkau. Nyalakan 9Router lalu cek lagi.",
+    "unauthorized": "Ditolak: kunci API salah atau sudah dicabut.",
+    "model_unavailable": "Server aktif, tetapi model sedang tidak tersedia (kuota/penyedia). Coba lagi.",
+    "error": "Galat lain; lihat detail.",
+}
+
+
+class LinkStatus(BaseModel):
+    state: StatusState
+    message: str
+    detail: str | None = None
+    latency_ms: int | None = None
+    models_listed: int | None = None
+    model_listed: bool | None = None
+    answered_by: str | None = None
+
+
+class Link:
+    """Pemutus sirkuit: setelah `limit` galat koneksi berturut-turut, endpoint dianggap mati dan sisa item
+    tidak dikirim (ditandai skipped) agar tidak tercatat sebagai jawaban model."""
+
+    def __init__(self, limit: int = 4) -> None:
+        self.limit, self.streak, self.offline = limit, 0, False
+
+    def failed(self) -> None:
+        self.streak += 1
+        if self.streak >= self.limit:
+            self.offline = True
+
+    def ok(self) -> None:
+        self.streak = 0
+
+
+async def check_status(ep: Endpoint, transport: httpx.AsyncBaseTransport | None = None) -> LinkStatus:
+    """Cek status sebelum dipakai: GET /models (dengan kunci), lalu satu panggilan kecil ke model."""
+    ep.check()
+    base = ep.base_url.rstrip("/")
+    h = {"Authorization": f"Bearer {ep.api_key}"}
+
+    def st(state: StatusState, **kw: Any) -> LinkStatus:
+        return LinkStatus(state=state, message=STATUS_TEXT[state], **kw)
+
+    t0 = time.perf_counter()
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=10), transport=transport) as c:
+        try:
+            r = await c.get(f"{base}/models", headers=h)
+        except (*CONNECTION_ERRORS, httpx.ReadTimeout) as exc:
+            return st("offline", detail=type(exc).__name__)
+        except httpx.HTTPError as exc:
+            return st("error", detail=type(exc).__name__)
+        if r.status_code in (401, 403):
+            return st("unauthorized", detail=f"HTTP {r.status_code}")
+        if r.status_code != 200:
+            return st("error", detail=f"GET /models HTTP {r.status_code}: {r.text[:160]}")
+        try:
+            ids = [m.get("id") for m in r.json().get("data", [])]
+        except (json.JSONDecodeError, AttributeError):
+            ids = []
+        body = {
+            "model": ep.model,
+            "stream": False,
+            "temperature": 0,
+            "max_tokens": 512,
+            "messages": [{"role": "user", "content": "Reply with the single word OK."}],
+        }
+        try:
+            r2 = await c.post(f"{base}/chat/completions", headers=h, json=body)
+        except (*CONNECTION_ERRORS, httpx.ReadTimeout) as exc:
+            return st("offline", detail=f"chat: {type(exc).__name__}", models_listed=len(ids))
+        except httpx.HTTPError as exc:
+            return st("error", detail=f"chat: {type(exc).__name__}", models_listed=len(ids))
+    ms = int((time.perf_counter() - t0) * 1000)
+    common = {"latency_ms": ms, "models_listed": len(ids), "model_listed": ep.model in ids}
+    if r2.status_code == 200:
+        try:
+            who = r2.json().get("model")
+        except json.JSONDecodeError:
+            who = None
+        return st("connected", answered_by=who, **common)
+    if r2.status_code in (401, 403):
+        return st("unauthorized", detail=f"chat HTTP {r2.status_code}", **common)
+    if transient(r2.status_code, r2.text):
+        return st("model_unavailable", detail=f"chat HTTP {r2.status_code}: {r2.text[:160]}", **common)
+    return st("error", detail=f"chat HTTP {r2.status_code}: {r2.text[:160]}", **common)
 
 
 def parse_content(text: str) -> tuple[str | None, str | None]:
@@ -123,7 +215,13 @@ def _usage(j: dict[str, Any]) -> tuple[int | None, int | None, int | None]:
 
 
 async def judge_one(
-    client: httpx.AsyncClient, ep: Endpoint, method: LlmMethod, item: LabItem, max_tokens: int, retries: int
+    client: httpx.AsyncClient,
+    ep: Endpoint,
+    method: LlmMethod,
+    item: LabItem,
+    max_tokens: int,
+    retries: int,
+    link: Link | None = None,
 ) -> Trace:
     tr = Trace(citation_id=item.citation_id, model_requested=ep.model)
     body = {
@@ -139,13 +237,20 @@ async def judge_one(
     url = ep.base_url.rstrip("/") + "/chat/completions"
     t0 = time.perf_counter()
     for attempt in range(1, retries + 2):
+        if link is not None and link.offline:
+            tr.error, tr.skipped = OFFLINE_SKIP, True
+            break
         tr.attempts = attempt
         try:
             r = await client.post(url, json=body, headers={"Authorization": f"Bearer {ep.api_key}"})
         except httpx.HTTPError as exc:
             tr.error = f"{type(exc).__name__}"
+            if link is not None and isinstance(exc, CONNECTION_ERRORS):
+                link.failed()
             await asyncio.sleep(min(30, 2**attempt) * BACKOFF)
             continue
+        if link is not None:
+            link.ok()
         if r.status_code != 200:
             tr.error = f"HTTP {r.status_code}: {r.text[:240]}"
             if r.status_code in (400, 401, 403, 404, 410) and not transient(r.status_code, r.text):
@@ -204,6 +309,7 @@ async def judge_items(
     ep.check()
     todo = [i for i in items if not reuse or i.citation_id not in reuse]
     sem = asyncio.Semaphore(concurrency)
+    link = Link()
     done = 0
 
     async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=20), transport=transport) as client:
@@ -211,7 +317,7 @@ async def judge_items(
         async def one(it: LabItem) -> tuple[Prediction, Trace]:
             nonlocal done
             async with sem:
-                tr = await judge_one(client, ep, method, it, max_tokens, retries)
+                tr = await judge_one(client, ep, method, it, max_tokens, retries, link)
             done += 1
             if progress_every and done % progress_every == 0:
                 print(f"  {method}: {done}/{len(todo)}", flush=True)
@@ -258,7 +364,8 @@ def summarize(traces: list[Trace]) -> dict[str, Any]:
     return {
         "n": len(traces),
         "parse_ok": sum(t.parse_ok for t in traces),
-        "failed": sum(not t.parse_ok for t in traces),
+        "failed": sum(not t.parse_ok and not t.skipped for t in traces),
+        "skipped_offline": sum(t.skipped for t in traces),
         "errors": dict(Counter((t.error or "")[:60] for t in traces if t.error).most_common(8)),
         "models_answered": dict(Counter(t.model_answered or "(tidak ada)" for t in traces)),
         "latency_ms_median": lat[len(lat) // 2] if lat else None,

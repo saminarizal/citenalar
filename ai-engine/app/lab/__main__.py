@@ -588,6 +588,15 @@ def cmd_llm_judge(a: argparse.Namespace) -> int:
     if not items:
         raise SystemExit("Tidak ada item untuk split ini.")
     ep = lj.Endpoint(base_url=base, api_key=key, model=a.model, allow_http=a.allow_http)
+    if not a.skip_status_check:
+        status = asyncio.run(lj.check_status(ep))
+        print(
+            f"Status endpoint LLM: {status.state} - {status.message}"
+            + (f" ({status.detail})" if status.detail else "")
+        )
+        if status.state != "connected":
+            print("Eksperimen tidak dimulai. Tidak ada item yang dicatat.")
+            return 3
     reuse = lj.load_reusable(Path(a.resume), a.model, a.method) if a.resume else None
     if reuse is not None:
         print(f"Melanjutkan {a.resume}: {len(reuse)} item dipakai ulang, sisanya dikirim lagi.")
@@ -640,13 +649,40 @@ def cmd_llm_judge(a: argparse.Namespace) -> int:
         "duration_s": elapsed(t0),
     }
     (out / "config.json").write_text(json.dumps(config, indent=2, ensure_ascii=False), encoding="utf-8")
+    skipped = summary["skipped_offline"]
+    if skipped:
+        config["aborted"] = True
+        (out / "config.json").write_text(json.dumps(config, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(
+            f"PERINGATAN: endpoint terputus di tengah run; {skipped} item belum dikirim. "
+            "Run ini BELUM lengkap dan metriknya jangan dipakai. "
+            f"Lanjutkan setelah server menyala: --resume {out}"
+        )
     m = metrics["all"]
     print(
         f"{out}: n={m['n']} macro-F1={m['macro_f1']} CI95={m['macro_f1_ci95']} "
         f"akurasi={m['accuracy']} abstain={m['abstention_rate']}"
     )
     print(json.dumps(summary, ensure_ascii=False))
-    return 0
+    return 4 if skipped else 0
+
+
+def cmd_llm_status(a: argparse.Namespace) -> int:
+    """Cek apakah endpoint LLM (mis. 9Router) menyala dan modelnya menjawab. Exit 0 = terhubung, 3 = tidak."""
+    import os
+
+    from app.lab import llm_judge as lj
+
+    base = os.environ.get(a.base_url_env, "").strip()
+    key = os.environ.get(a.api_key_env, "").strip()
+    if not base or not key:
+        print(f"Belum dikonfigurasi: env {a.base_url_env} / {a.api_key_env} kosong.")
+        return 3
+    ep = lj.Endpoint(base_url=base, api_key=key, model=a.model, allow_http=a.allow_http)
+    st = asyncio.run(lj.check_status(ep))
+    print(f"{st.state}: {st.message}")
+    print(json.dumps(st.model_dump(exclude_none=True), ensure_ascii=False))
+    return 0 if st.state == "connected" else 3
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -778,6 +814,15 @@ def main(argv: list[str] | None = None) -> int:
     lj.add_argument("--max-tokens", type=int, default=4096)
     lj.add_argument("--retries", type=int, default=6)
     lj.add_argument("--resume", help="direktori run sebelumnya: item yang berhasil dipakai ulang")
+    lj.add_argument(
+        "--skip-status-check", action="store_true", help="lewati cek status endpoint sebelum mulai"
+    )
+    ls = sub.add_parser("llm-status", help="cek status koneksi endpoint LLM (mis. 9Router)")
+    ls.add_argument("--model", required=True)
+    ls.add_argument("--base-url-env", default="LLM_BASE_URL")
+    ls.add_argument("--api-key-env", default="LLM_API_KEY")
+    ls.add_argument("--allow-http", action="store_true")
+    ls.set_defaults(fn=cmd_llm_status)
     lj.add_argument("--limit", type=int, default=0)
     lj.add_argument("--seed", type=int, default=13)
     lj.add_argument("--out-dir", default="runs")
