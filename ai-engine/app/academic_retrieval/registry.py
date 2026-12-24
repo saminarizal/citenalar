@@ -18,6 +18,7 @@ from app.academic_retrieval.providers.openalex_provider import OpenAlexProvider
 from app.academic_retrieval.providers.pubmed_provider import PubMedProvider
 from app.academic_retrieval.providers.scopus_provider import ScopusProvider
 from app.academic_retrieval.providers.semantic_scholar_provider import SemanticScholarProvider
+from app.academic_retrieval.providers.serpapi_scholar_provider import SerpApiScholarProvider
 
 
 class ProviderRegistry:
@@ -30,6 +31,7 @@ class ProviderRegistry:
             PubMedProvider(**http_kwargs),
             SemanticScholarProvider(**http_kwargs),
             ScopusProvider(**http_kwargs),
+            SerpApiScholarProvider(**http_kwargs),
             GoogleScholarProvider(),
             GoogleScholarProfileProvider(),
         ]

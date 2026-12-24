@@ -28,6 +28,7 @@ ENV_KEYS = {
     "pubmed": ("NCBI_API_KEY", None),
     "s2": ("S2_API_KEY", None),
     "scopus": ("ELSEVIER_API_KEY", "ELSEVIER_INSTTOKEN"),
+    "gscholar_serpapi": ("SERPAPI_API_KEY", None),
 }
 
 

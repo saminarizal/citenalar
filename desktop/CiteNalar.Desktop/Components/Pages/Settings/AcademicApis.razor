@@ -64,6 +64,13 @@ else if (_providers is not null)
                                 <MudTextField @bind-Value="form.Insttoken" Label="Institutional Token (opsional)"
                                               InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
                             }
+                            @if (p.Id == "gscholar_serpapi")
+                            {
+                                <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
+                                    Opsional dan memakai layanan pihak ketiga. Bila diisi, sumber ini muncul di Pencarian tetapi
+                                    tidak dicentang otomatis. Test Connection memakai Account API SerpApi dan tidak mengurangi kuota.
+                                </MudAlert>
+                            }
                             @if (p.KeySignupUrl is not null)
                             {
                                 <MudLink Href="@p.KeySignupUrl" Target="_blank" Typo="Typo.body2">Cara mendapatkan API key</MudLink>
@@ -74,7 +81,7 @@ else if (_providers is not null)
                             <MudAlert Severity="@(form.Result.Status == "connected" ? Severity.Success : Severity.Warning)" Dense="true" Class="mt-3">
                                 @form.Result.Detail
                                 @if (form.Result.LatencyMs is not null) { <span> (@form.Result.LatencyMs ms)</span> }
-                                @if (form.Result.Quota is { } q) { <div><code>@q.ToString()</code></div> }
+                                @if (form.Result.Quota is { } q && p.Id != "gscholar_serpapi") { <div><code>@q.ToString()</code></div> }
                             </MudAlert>
                         }
                         @if (!string.IsNullOrEmpty(p.LastError))

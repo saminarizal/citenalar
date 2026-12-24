@@ -8,7 +8,7 @@ namespace CiteNalar.Application.Providers;
 /// </summary>
 public sealed class ProviderCredentialService(ISecretStore secrets, IProviderClient engine)
 {
-    public static readonly IReadOnlyList<string> KeyedProviders = ["openalex", "pubmed", "s2", "scopus"];
+    public static readonly IReadOnlyList<string> KeyedProviders = ["openalex", "pubmed", "s2", "scopus", "gscholar_serpapi"];
     private const string ContactKey = "contact.email";
 
     private static string ApiKeyName(string providerId) => $"provider.{providerId}.api_key";

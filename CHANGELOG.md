@@ -4,6 +4,13 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 
 ## [Unreleased]
 
+### Added
+- **Google Scholar lewat SerpApi** (opsional) sebagai sumber di Pencarian, dengan kunci API SerpApi Anda sendiri di menu API Akademik.
+  - Kata kunci, frasa, `OR`, `-kata`, judul, penulis, jurnal, dan rentang tahun diterjemahkan ke sintaks Google Scholar.
+  - Setiap 20 hasil memakai 1 pencarian kuota; satu kueri dibatasi 100 hasil. Sumber ini tidak pernah dicentang otomatis.
+  - Test Connection memakai Account API SerpApi (tidak mengurangi kuota) dan menampilkan sisa pencarian.
+  - Cuplikan Google tidak disimpan sebagai abstrak dan tidak dipakai sebagai bukti verifikasi. Penulis/jurnal yang terpotong diberi catatan.
+
 ## [0.1.11] - 2026-12-12 (rilis stabil)
 
 Catatan rilis: `docs/release-notes/v0.1.11.md`.

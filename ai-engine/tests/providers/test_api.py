@@ -33,7 +33,17 @@ def client(tmp_path: Path) -> TestClient:
 
 def test_list_providers_shows_category_and_status(client: TestClient) -> None:
     data = {p["id"]: p for p in client.get("/v1/providers").json()}
-    assert set(data) == {"crossref", "openalex", "pubmed", "s2", "scopus", "gscholar", "gscholar_profile"}
+    assert set(data) == {
+        "crossref",
+        "openalex",
+        "pubmed",
+        "s2",
+        "scopus",
+        "gscholar_serpapi",
+        "gscholar",
+        "gscholar_profile",
+    }
+    assert data["gscholar_serpapi"]["status"] == "not_configured"
     assert data["openalex"]["status"] == "not_configured" and data["openalex"]["reference_category"] == "A"
     assert data["gscholar"]["status"] == "manual_import_only"
     assert data["scopus"]["reference_category"] == "B"
