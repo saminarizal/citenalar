@@ -34,7 +34,7 @@ jobs:
       LIMIT: ${{ inputs.limit || '0' }}
       STAGE: ${{ inputs.stage || (github.ref_name == 'lab/models-nli' && 'nli') || (github.ref_name == 'lab/models-embedding' && 'embedding') || (github.ref_name == 'lab/models-id' && 'id') || 'calibrate' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"

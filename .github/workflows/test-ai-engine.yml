@@ -24,7 +24,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, xcode-27]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
@@ -46,7 +46,7 @@ jobs:
         os: [windows-latest, xcode-27]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
@@ -71,7 +71,7 @@ jobs:
     env:
       CITENALAR_TEST_MODELS_DIR: ${{ github.workspace }}/.models
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
