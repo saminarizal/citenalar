@@ -66,6 +66,15 @@ def test_doi_from_url() -> None:
     assert doi_from_url("https://doi.org/10.1038/nature14539") == "10.1038/nature14539"
     assert doi_from_url("https://ieeexplore.ieee.org/abstract/document/123") is None
     assert doi_from_url("https://link.springer.com/article/10.1007/s11042-020-1.") == "10.1007/s11042-020-1"
+    # Ditemukan di hasil asli (medRxiv): akhiran halaman bukan bagian DOI.
+    url = "https://www.medrxiv.org/content/10.64898/2026.04.02.26350091.abstract"
+    assert doi_from_url(url) == "10.64898/2026.04.02.26350091"
+    assert doi_from_url("https://www.biorxiv.org/content/10.1101/2020.01.01.123456v2.full.pdf") == (
+        "10.1101/2020.01.01.123456v2"
+    )
+    assert (
+        doi_from_url("https://pubs.acs.org/doi/full/10.1021/acs.jcim.3c00001") == "10.1021/acs.jcim.3c00001"
+    )
 
 
 def test_translate_google_scholar_syntax() -> None:

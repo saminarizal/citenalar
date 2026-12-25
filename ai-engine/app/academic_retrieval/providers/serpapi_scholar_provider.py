@@ -99,11 +99,22 @@ def parse_summary(summary: str | None) -> dict[str, Any]:
     return out
 
 
+# Akhiran halaman penerbit yang menempel di URL setelah DOI (mis. medRxiv "…26350091.abstract",
+# "…/full.pdf"), bukan bagian DOI.
+_URL_SUFFIX = re.compile(
+    r"(?:[./](?:abstract|full|pdf|html|epdf|full-text|fulltext|supplemental))+$", re.IGNORECASE
+)
+
+
 def doi_from_url(url: str | None) -> str | None:
     if not url:
         return None
     m = _DOI_IN_URL.search(url)
-    return normalize_doi(m.group(1).rstrip(".")) if m else None
+    if not m:
+        return None
+    doi = m.group(1).rstrip(".")
+    doi = _URL_SUFFIX.sub("", doi).rstrip("./")
+    return normalize_doi(doi)
 
 
 class SerpApiScholarProvider(HttpProvider):
