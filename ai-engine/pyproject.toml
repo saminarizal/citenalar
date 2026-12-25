@@ -16,7 +16,7 @@ dependencies = [
     # menjadi keyword-only sehingga FastAPI gagal per-request. Pin sampai upstream diperbaiki.
     "opentelemetry-api>=1.44,<1.46",
     "defusedxml>=0.7",
-    "bibtexparser>=1.4,<2",
+    "bibtexparser>=1.4,<3",
     "rispy>=0.9",
     # Parsing dokumen inti (HCV-RAG S1; ADR-0007 tanpa PyMuPDF)
     "pypdfium2>=4.30",
