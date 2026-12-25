@@ -1,7 +1,8 @@
 """LIVE tests terhadap API asli (`pytest -m live`). Dijalankan di CI (.github/workflows/live-providers.yml).
 
 Kredensial dibaca dari environment (GitHub Secrets) dan tidak pernah dicetak:
-  CITENALAR_CONTACT_EMAIL, OPENALEX_API_KEY, NCBI_API_KEY, S2_API_KEY, ELSEVIER_API_KEY, ELSEVIER_INSTTOKEN
+  CITENALAR_CONTACT_EMAIL, OPENALEX_API_KEY, NCBI_API_KEY, S2_API_KEY, ELSEVIER_API_KEY, ELSEVIER_INSTTOKEN,
+  SERPAPI_API_KEY (opsional; uji Google Scholar via SerpApi memakai 1 pencarian kuota per run)
 Provider yang butuh key di-SKIP (bukan lulus) bila key tidak tersedia.
 Referensi uji: Deep learning (LeCun, Bengio, Hinton), Nature 2015, DOI 10.1038/nature14539, PMID 26017442.
 """
@@ -22,6 +23,7 @@ from app.academic_retrieval.providers.openalex_provider import OpenAlexProvider
 from app.academic_retrieval.providers.pubmed_provider import PubMedProvider
 from app.academic_retrieval.providers.scopus_provider import ScopusProvider
 from app.academic_retrieval.providers.semantic_scholar_provider import SemanticScholarProvider
+from app.academic_retrieval.providers.serpapi_scholar_provider import SerpApiScholarProvider
 
 pytestmark = pytest.mark.live
 
@@ -309,3 +311,21 @@ async def test_reference_verification_live() -> None:
         assert decide(fake).final_status == "suspected_fabricated"
     finally:
         await reg.aclose()
+
+
+async def test_serpapi_scholar_live() -> None:
+    """Uji koneksi (Account API, gratis) + satu pencarian 10 hasil (1 kuota)."""
+    p = await _make(SerpApiScholarProvider, "SERPAPI_API_KEY", required=True)
+    try:
+        conn = await p.test_connection()
+        if conn.status is ProviderStatus.RATE_LIMITED:
+            pytest.skip("SerpApi: kuota bulan ini habis — pencarian tidak diuji (BUKAN lulus)")
+        assert conn.status is ProviderStatus.CONNECTED
+        res = await p.search(SearchQuery(title="Deep learning", author="LeCun", max_results=10))
+        assert res.items, "Google Scholar via SerpApi tidak mengembalikan hasil"
+        top = res.items[0]
+        assert top.title and "deep learning" in top.title.lower()
+        assert top.abstract is None and top.citation_count is not None and top.citation_count.count > 10000
+        assert any(i.year == 2015 for i in res.items[:3])
+    finally:
+        await p.aclose()

@@ -382,6 +382,13 @@ def translate(provider: str, q: SearchQuery) -> Translation:
     """Terjemahkan query untuk satu provider. QuerySyntaxError untuk input tidak valid."""
     ast = validate(q)
     t = Translation(provider=provider)
+    if (q.doi or q.pmid) and provider in KEYWORD_ID_PROVIDERS:
+        # Google Scholar tidak punya lookup identifier: DOI/PMID dicari sebagai teks.
+        t.mode, t.params = "search", {"q": f'"{normalize_doi(q.doi) or q.doi}"' if q.doi else str(q.pmid)}
+        t.warnings.append("Google Scholar tidak punya lookup DOI/PMID; identifier dicari sebagai kata kunci.")
+        if _has_other_criteria(q):
+            t.warnings.append("Pencarian berdasarkan identifier: kriteria lain diabaikan.")
+        return t
     if q.doi or q.pmid:
         if q.doi:
             t.mode, t.params = "doi", {"doi": normalize_doi(q.doi)}
@@ -666,12 +673,74 @@ def _render_s2(t: Translation, q: SearchQuery, ast: Node | None) -> None:
     t.params = params
 
 
+_GS_UNSAFE = re.compile(r'["()]')
+
+
+def _gs_term(t: Term) -> str:
+    text = _GS_UNSAFE.sub(" ", t.text).strip()
+    text = " ".join(text.split())
+    if t.field == "author":
+        return f'author:"{text}"'
+    body = f'"{text}"' if (t.exact or (t.field == "title" and " " in text)) else text
+    return f"intitle:{body}" if t.field == "title" else body
+
+
+def _gs_render(node: Node) -> str:
+    """Sintaks Google Scholar: spasi = AND, OR (huruf besar), -istilah untuk pengecualian."""
+    if isinstance(node, Term):
+        return _gs_term(node)
+    if isinstance(node, Not):
+        inner = node.item
+        if not isinstance(inner, Term):
+            raise TranslationUnsupported("Google Scholar hanya mendukung NOT untuk satu istilah (-kata).")
+        return f"-{_gs_term(inner)}"
+    if isinstance(node, Or):
+        if any(isinstance(it, Not) for it in node.items):
+            raise TranslationUnsupported("'OR NOT …' tidak dapat diterjemahkan ke Google Scholar.")
+        if any(not isinstance(it, Term) for it in node.items):
+            raise TranslationUnsupported("Google Scholar tidak mendukung kurung di dalam OR.")
+        return " OR ".join(_gs_term(it) for it in node.items)  # type: ignore[arg-type]
+    return " ".join(_gs_render(it) for it in node.items)
+
+
+def _render_gscholar(t: Translation, q: SearchQuery, ast: Node | None) -> None:
+    parts: list[str] = []
+    if ast is not None:
+        pos, neg = split_top(ast)
+        if not pos and not q.journal:
+            raise TranslationUnsupported("Google Scholar memerlukan minimal satu kata kunci positif.")
+        if any(isinstance(n, Or) for n in pos) and len(pos) > 1:
+            t.warnings.append(
+                "Google Scholar tidak mendukung kurung; OR berlaku pada istilah di kiri-kanannya saja."
+            )
+        parts.extend(_gs_render(n) for n in pos)
+        parts.extend(_gs_render(Not(n)) if not isinstance(n, Not) else _gs_render(n) for n in neg)
+    if q.journal:
+        parts.append(f'source:"{_GS_UNSAFE.sub(" ", q.journal).strip()}"')
+    if not parts:
+        raise TranslationUnsupported("Google Scholar memerlukan kata kunci, judul, penulis, atau jurnal.")
+    params: dict[str, Any] = {"q": " ".join(parts)}
+    if q.year_from:
+        params["as_ylo"] = q.year_from
+    if q.year_to:
+        params["as_yhi"] = q.year_to
+    if q.issn:
+        t.post_filters.issn = q.normalized_issn()
+        t.warnings.append(
+            "Google Scholar tidak punya filter ISSN dan hasilnya tidak memuat ISSN; filter ISSN akan "
+            "membuang semua hasil. Gunakan nama jurnal."
+        )
+    t.params = params
+
+
 _RENDERERS: dict[str, Any] = {
     "pubmed": _render_pubmed,
     "scopus": _render_scopus,
     "openalex": _render_openalex,
     "crossref": _render_crossref,
     "s2": _render_s2,
+    "gscholar_serpapi": _render_gscholar,
 }
+KEYWORD_ID_PROVIDERS = frozenset({"gscholar_serpapi"})
 
 SEARCHABLE_PROVIDERS = tuple(_RENDERERS)

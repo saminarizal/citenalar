@@ -1,8 +1,10 @@
 name: live-providers
 
-# Live test terhadap API akademik asli (Crossref, OpenAlex, PubMed, Semantic Scholar, Scopus).
+# Live test terhadap API akademik asli (Crossref, OpenAlex, PubMed, Semantic Scholar, Scopus,
+# Google Scholar via SerpApi).
 # Secret opsional (Settings → Secrets and variables → Actions):
-#   CITENALAR_CONTACT_EMAIL, OPENALEX_API_KEY, NCBI_API_KEY, S2_API_KEY, ELSEVIER_API_KEY, ELSEVIER_INSTTOKEN
+#   CITENALAR_CONTACT_EMAIL, OPENALEX_API_KEY, NCBI_API_KEY, S2_API_KEY, ELSEVIER_API_KEY, ELSEVIER_INSTTOKEN,
+#   SERPAPI_API_KEY (1 pencarian kuota per run)
 # Provider yang butuh key di-skip (bukan lulus) bila secret belum diisi.
 on:
   push:
@@ -39,4 +41,5 @@ jobs:
           S2_API_KEY: ${{ secrets.S2_API_KEY }}
           ELSEVIER_API_KEY: ${{ secrets.ELSEVIER_API_KEY }}
           ELSEVIER_INSTTOKEN: ${{ secrets.ELSEVIER_INSTTOKEN }}
+          SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
         run: uv run pytest -m live -o addopts="" -rs -v tests/live

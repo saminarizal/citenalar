@@ -39,10 +39,15 @@ public class ProviderIntegrationTests
         await host.StartAsync();
 
         var providers = await client.GetProvidersAsync();
-        Assert.Equal(7, providers.Count);
+        Assert.Equal(8, providers.Count);
         var openalex = providers.Single(p => p.Id == "openalex");
         Assert.Equal("not_configured", openalex.Status);
         Assert.Equal("A", openalex.ReferenceCategory);
+        // Google Scholar via SerpApi: opsional, butuh kunci pengguna, tampil sebagai sumber API.
+        var serp = providers.Single(p => p.Id == "gscholar_serpapi");
+        Assert.Equal("not_configured", serp.Status);
+        Assert.Equal("api", serp.AccessMode);
+        Assert.Contains("gscholar_serpapi", ProviderCredentialService.KeyedProviders);
         Assert.Equal("manual_import_only", providers.Single(p => p.Id == "gscholar").Status);
 
         // Kredensial: disimpan di secret store, diteruskan ke engine, tidak pernah dikembalikan

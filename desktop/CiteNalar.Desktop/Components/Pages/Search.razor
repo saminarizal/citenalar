@@ -50,6 +50,10 @@
                     <li>
                         <MudCheckBox T="bool" @bind-Value="c.Selected" Label="@c.Name" Disabled="@_running" Dense="true" Size="Size.Small" />
                         <ProviderStatusIndicator Status="@c.Status" />
+                        @if (QuotaProviders.Contains(c.Id))
+                        {
+                            <div class="cn-small cn-muted cn-checklist__note">Memakai kuota SerpApi Anda: 1 pencarian per 20 hasil (maks. 100). Kata kunci dikirim ke SerpApi.</div>
+                        }
                     </li>
                 }
                 <li>
@@ -126,7 +130,7 @@
                     {
                         <span class="cn-run cn-run--@RunTone(r.State)" title="@RunTitle(r)">
                             <span class="cn-dot" aria-hidden="true"></span>
-                            <span>@r.Provider</span>
+                            <span>@Name(r.Provider)</span>
                             <span class="cn-num">@(r.State == "completed" ? r.Count.ToString(System.Globalization.CultureInfo.CurrentCulture) : RunLabel(r))</span>
                         </span>
                     }
@@ -155,7 +159,7 @@
                         @foreach (var t in _preview.Translations)
                         {
                             <tr>
-                                <th scope="row">@t.Provider</th>
+                                <th scope="row">@Name(t.Provider)</th>
                                 <td>@if (t.Supported) { <code style="white-space:pre-wrap">@Json(t.Native)</code> } else { <i>tidak dijalankan</i> }</td>
                                 <td class="cn-small">
                                     @if (t.Reason is not null) { <div>Tidak dijalankan: @t.Reason</div> }
@@ -196,7 +200,7 @@
                     <MudSelect T="string" @bind-Value="_citeProvider" Label="Sitasi dari" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:160px">
                         @foreach (var p in CitationProviders())
                         {
-                            <MudSelectItem Value="@p">@p</MudSelectItem>
+                            <MudSelectItem Value="@p">@Name(p)</MudSelectItem>
                         }
                     </MudSelect>
                     <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Rounded.LibraryAdd" Disabled="@(_busy || !Filtered().Any())"
@@ -247,7 +251,7 @@
                                     <JournalRankBadges Record="@r" />
                                     @foreach (var src in r.Sources) { <span class="cn-chip-src">@src</span> }
                                     @if (r.Identifiers.Doi is { } doi) { <span class="cn-mono">@doi</span> }
-                                    <span class="cn-num">Sitasi (@_citeProvider): @(r.CitationsFrom(_citeProvider)?.ToString(System.Globalization.CultureInfo.CurrentCulture) ?? "—")</span>
+                                    <span class="cn-num">Sitasi (@Name(_citeProvider)): @(r.CitationsFrom(_citeProvider)?.ToString(System.Globalization.CultureInfo.CurrentCulture) ?? "—")</span>
                                     <span class="cn-tag @(r.MetadataStatus == "conflict" ? "cn-tag--warn" : r.MetadataStatus == "consistent" ? "cn-tag--ok" : "")" title="@MetaTooltip(r)">
                                         Metadata @MetaLabel(r.MetadataStatus)
                                     </span>
@@ -266,7 +270,7 @@
                         <MudSelect T="string" @bind-Value="_biblioProvider" Label="Jumlah sitasi dari" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:220px">
                             @foreach (var p in CitationProviders())
                             {
-                                <MudSelectItem Value="@p">@p</MudSelectItem>
+                                <MudSelectItem Value="@p">@Name(p)</MudSelectItem>
                             }
                         </MudSelect>
                         <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_running || _busy)" OnClick="ComputeBiblio">Hitung</MudButton>
@@ -350,7 +354,7 @@
                     <ul class="cn-cites">
                         @foreach (var c in s.CitationCounts)
                         {
-                            <li><span class="cn-cites__n cn-num">@c.Count</span><span>@c.Provider</span><span class="cn-cites__when cn-num">diambil @c.RetrievedAt</span></li>
+                            <li><span class="cn-cites__n cn-num">@c.Count</span><span>@Name(c.Provider)</span><span class="cn-cites__when cn-num">diambil @c.RetrievedAt</span></li>
                         }
                     </ul>
                 }
@@ -393,7 +397,7 @@
                 <ul class="cn-cites">
                     @foreach (var m in s.Members)
                     {
-                        <li><span class="cn-chip-src">@m.Provider</span><span class="cn-small">#@((m.Rank ?? 0) + 1) — @m.Title (@m.Year)</span></li>
+                        <li><span class="cn-chip-src">@Name(m.Provider)</span><span class="cn-small">#@((m.Rank ?? 0) + 1) — @m.Title (@m.Year)</span></li>
                     }
                 </ul>
 
@@ -462,6 +466,8 @@
     }
 
     private static readonly HashSet<string> DefaultOn = ["crossref", "pubmed"];
+    /// <summary>Sumber berbayar/berkuota: tidak pernah dicentang otomatis walau kuncinya tersimpan.</summary>
+    private static readonly HashSet<string> QuotaProviders = ["gscholar_serpapi"];
     private readonly FormModel _form = new();
     private List<ProviderChoice> _choices = [];
     private SearchRequestDto? _request;
@@ -535,7 +541,7 @@
             _choices = providers.Where(p => p.AccessMode == "api").Select(p => new ProviderChoice
             {
                 Id = p.Id, Name = p.DisplayName, Status = p.Status,
-                Selected = DefaultOn.Contains(p.Id) || (p.HasApiKey && p.Status != "not_configured"),
+                Selected = DefaultOn.Contains(p.Id) || (p.HasApiKey && p.Status != "not_configured" && !QuotaProviders.Contains(p.Id)),
             }).ToList();
         }
         catch (Exception ex)
@@ -761,6 +767,10 @@
             || r.Authors.Any(a => a.Name.Contains(w, StringComparison.OrdinalIgnoreCase))
             || (r.Identifiers.Doi?.Contains(w, StringComparison.OrdinalIgnoreCase) ?? false));
     }
+
+    /// <summary>Nama tampilan sumber (mis. "Google Scholar (via SerpApi)"), bukan ID internal.</summary>
+    private string Name(string? id) =>
+        id is null ? "" : _choices.FirstOrDefault(c => c.Id == id)?.Name ?? id;
 
     private List<string> CitationProviders() =>
         _records is null ? [] : _records.SelectMany(r => r.CitationCounts.Select(c => c.Provider)).Distinct().Order().ToList();

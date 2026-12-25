@@ -225,7 +225,8 @@ a.cn-timeline__title:hover { text-decoration: underline; }
 .cn-hint { margin: 4px 0 0; font-size: .6875rem; color: var(--cn-text-2); line-height: 1.45; }
 .cn-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .cn-checklist { list-style: none; margin: 0; padding: 0; }
-.cn-checklist li { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 32px; }
+.cn-checklist li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; min-height: 32px; }
+.cn-checklist__note { flex-basis: 100%; margin: -6px 0 4px 30px; line-height: 1.4; }
 .cn-checklist .mud-input-control { margin: 0; }
 .cn-linkbtn { border: 0; background: none; padding: 0; color: var(--cn-primary); font: inherit; font-size: .75rem; cursor: pointer; }
 .cn-linkbtn:hover { text-decoration: underline; }
