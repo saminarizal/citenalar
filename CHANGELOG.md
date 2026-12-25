@@ -4,6 +4,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [S
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-25 (rilis stabil)
+
+Catatan rilis: `docs/release-notes/v0.1.12.md`.
+
 ### Added
 - **Google Scholar lewat SerpApi** (opsional) sebagai sumber di Pencarian, dengan kunci API SerpApi Anda sendiri di menu API Akademik.
   - Kata kunci, frasa, `OR`, `-kata`, judul, penulis, jurnal, dan rentang tahun diterjemahkan ke sintaks Google Scholar.
