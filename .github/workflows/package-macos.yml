@@ -139,13 +139,13 @@ jobs:
           cp dist/engine/engine-manifest.json launch-check.txt out/
           ls -la out
       # DMG dan checksum sebagai artefak terpisah (DMG sudah terkompresi: compression-level 0).
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.release && 'citenalar-macos-arm64-release' || 'citenalar-macos-arm64-dev-adhoc' }}-installer
           path: out/CiteNalar-macos-arm64.dmg
           compression-level: 0
           retention-days: 14
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.release && 'citenalar-macos-arm64-release' || 'citenalar-macos-arm64-dev-adhoc' }}-checksums
           path: |

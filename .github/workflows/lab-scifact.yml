@@ -70,7 +70,7 @@ jobs:
             print({k: m[k] for k in ('n','macro_f1','macro_f1_ci95','accuracy','abstention_rate')}); \
             c=d.get('calibration'); c and print({'aurc': c['selective']['aurc'], 'risk@cov': c['selective']['risk_at_coverage'], \
             **{t: (c[t]['ece'], c[t]['brier'], c[t]['n']) for t in ('entail_supported','contradict_contradictory') if t in c}})"; done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: lab-scifact-runs

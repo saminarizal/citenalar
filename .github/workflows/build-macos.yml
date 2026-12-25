@@ -40,7 +40,7 @@ jobs:
         run: >
           dotnet build desktop/CiteNalar.Desktop/CiteNalar.Desktop.csproj
           -f net10.0-maccatalyst -c Release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: citenalar-desktop-maccatalyst-arm64-dev-unsigned
           path: desktop/CiteNalar.Desktop/bin/Release/net10.0-maccatalyst/maccatalyst-arm64/*.app
