@@ -15,7 +15,7 @@ async def main() -> None:
     print("koneksi:", c.status.value, "|", c.detail, "| paket:", c.access_level)
     q = SearchQuery(keywords='"citation hallucination" OR "fabricated references"', year_from=2023, max_results=10)
     r = await p.search(q)
-    print("kueri Scholar:", r.translation.params if r.translation else None, "| total:", r.total, "| peringatan:", r.warnings)
+    print("kueri Scholar:", r.translated_query, "| total:", r.total, "| peringatan:", r.warnings)
     for i, x in enumerate(r.items, 1):
         print(f"{i:2}. {x.title!r}\n    penulis={[a.name for a in x.authors]} tahun={x.year} venue={x.venue!r} "
               f"doi={x.identifiers.doi} sitasi={x.citation_count.count if x.citation_count else None} "
